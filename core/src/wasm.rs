@@ -143,10 +143,9 @@ impl Board {
 }
 
 // ------------------------------------------------------------------------------------------
-// Stuck-loop detection with the visited set held CORE-SIDE (the F3 design point, resolved per
-// the F6 note: keys never cross the boundary, so F5/F6 can delete stateKey/canonical from
-// JS). The store calls `stuck_reset` when a board is (re)installed, `stuck_visit` after every
-// applied move, and `stuck_check` when deriving status. wasm is single-threaded per
+// Stuck-loop detection with the visited set held CORE-SIDE, so no state key crosses the boundary.
+// The store calls `stuck_reset` when a board is (re)installed and `stuck_visit` after every
+// applied move. `Board::view` reads the set when it derives the status. wasm is single-threaded per
 // instantiation, so a thread_local RefCell is safe; the worker and main-thread copies each
 // hold their own registry (only the main thread uses this one).
 // ------------------------------------------------------------------------------------------
@@ -168,22 +167,6 @@ pub fn stuck_reset(cells: &[u8], bottles: u8, capacity: u8) {
 pub fn stuck_visit(cells: &[u8], bottles: u8, capacity: u8) {
     let (state, ..) = decode(cells, bottles, capacity, &[], &[], &[]);
     VISITED.with(|v| v.borrow_mut().visit(&state));
-}
-
-/// Whether the player is provably circling (every reachable state already visited this
-/// attempt, and no win among them). A search that exceeds the budget answers false. This export
-/// takes no concealment and no ice, so it treats the board as fully revealed and thawed.
-/// [`Board::view`] checks the board with all its overlays.
-#[wasm_bindgen]
-pub fn stuck_check(
-    cells: &[u8],
-    bottles: u8,
-    capacity: u8,
-    funnels: &[u8],
-    max_nodes: u32,
-) -> bool {
-    let board = Board::new(cells, bottles, capacity, &[], funnels, &[]);
-    board.is_stuck(max_nodes)
 }
 
 /// Registry size — for the E9 diagnostics readout and adapter tests.

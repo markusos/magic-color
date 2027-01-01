@@ -81,7 +81,6 @@ export const board_view: (a: number, b: number, c: number) => number;
 export const core_version: () => [number, number];
 export const generate_live: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;
 export const rng_sample: (a: number, b: number) => [number, number];
-export const stuck_check: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
 export const stuck_reset: (a: number, b: number, c: number, d: number) => void;
 export const stuck_visit: (a: number, b: number, c: number, d: number) => void;
 export const stuck_visited_count: () => number;
