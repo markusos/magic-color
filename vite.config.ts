@@ -61,8 +61,8 @@ export default defineConfig({
     css: true,
     // Vitest's default glob also matches `e2e/*.spec.ts` — but those are Playwright specs (run by
     // `npm run test:e2e`), not vitest. Scope discovery to the app's own suites and the
-    // tests of the `scripts/` tooling.
-    include: ['src/**/*.{test,spec}.{ts,tsx}', 'scripts/**/*.test.ts'],
+    // tests of the `scripts/` and `report/` tooling.
+    include: ['src/**/*.{test,spec}.{ts,tsx}', '{scripts,report}/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       // `npm run test:coverage` prints a terminal summary and writes an HTML report under coverage/.

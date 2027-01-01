@@ -48,8 +48,9 @@ export function committedLevels(): LevelProvenance[] {
 
 /**
  * Every available build for the pickers: the committed bake plus each archived history file
- * (`scripts/build-history/*.json`), newest first. If an archived file shares the committed hash it is
- * flagged as committed rather than duplicated.
+ * (`scripts/build-history/*.json`), newest first. An archived file with the committed levels is flagged
+ * as committed rather than duplicated. The hash cannot decide that, because the history keeps one file
+ * per set of levels and a later crate can bake the same set.
  */
 export function availableBuilds(): Build[] {
   const modules = import.meta.glob<ProvenanceFile>('../scripts/build-history/*.json', {
@@ -57,6 +58,7 @@ export function availableBuilds(): Build[] {
     import: 'default',
   });
 
+  const committed = JSON.stringify(committedLevels());
   const archived: Build[] = Object.entries(modules).map(([path, raw]) => {
     const file = normalize(raw);
     const hash = path.replace(/^.*\/(.+)\.json$/, '$1');
@@ -68,7 +70,7 @@ export function availableBuilds(): Build[] {
       count: file.count ?? file.levels.length,
       perShape: file.perShape,
       archivedAt: file.archivedAt,
-      committed: version === GENERATOR_VERSION,
+      committed: JSON.stringify(file.levels) === committed,
       levels: file.levels,
     };
   });
