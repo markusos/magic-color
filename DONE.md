@@ -213,3 +213,6 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   the campaign, needs a star. After an admin unlock with gaps, the normal win panel shows. Nothing is stored, so a replay
   shows it again. Level 240 always offers "Play Random", and the finale also "Home". A dialog that is taller than the
   screen now scrolls.
+- **"Below 3 stars" filter** (2027-01-01) — a toggle in the level list shows the solved levels with 1 or 2 stars in one
+  list across the chapters. Its address is `#/levels/below-3`, so Back and a reload keep it. The toggle is hidden when
+  nothing is solved. "Next Level" still goes to the next number.

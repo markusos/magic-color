@@ -6,8 +6,19 @@
  */
 import { useSyncExternalStore } from 'react';
 
-/** Each screen except Home, by its path. `settings/restore` is the Settings screen with the restore field open. */
-const SCREENS = ['play', 'daily', 'settings', 'settings/restore', 'levels', 'stats'] as const;
+/**
+ * Each screen except Home, by its path. `settings/restore` is the Settings screen with the restore field open.
+ * `levels/below-3` is the level list with only the solved levels below 3 stars.
+ */
+const SCREENS = [
+  'play',
+  'daily',
+  'settings',
+  'settings/restore',
+  'levels',
+  'levels/below-3',
+  'stats',
+] as const;
 
 export type Screen = 'home' | (typeof SCREENS)[number];
 

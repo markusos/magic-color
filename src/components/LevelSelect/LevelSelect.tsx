@@ -12,12 +12,15 @@ import styles from './LevelSelect.module.css';
 const PAGE_SIZE = CHAPTER_LEN;
 
 /**
- * Level selector: one chapter per page (its 30 levels with the chapter's short name), each level
+ * Level selector: one chapter per page (its levels with the chapter's short name), each level
  * showing its best star rating. Tapping a level replays it. Chevrons page between chapters; opens on
  * the chapter holding the player's frontier. The grid never extends past the last campaign level —
  * the post-campaign random mode lives elsewhere and doesn't unlock or save levels.
+ *
+ * With `below3`, one list across all chapters shows the solved levels that can still earn a star. This
+ * filter has its own address, so a reload and the Back button of the browser keep it.
  */
-export function LevelSelect() {
+export function LevelSelect({ below3 = false }: { below3?: boolean }) {
   const furthest = useGameStore((s) => s.furthest);
   const current = useGameStore((s) => s.level);
   const levelStars = useGameStore((s) => s.levelStars);
@@ -28,14 +31,20 @@ export function LevelSelect() {
   const [page, setPage] = useState(() => Math.floor((furthest - 1) / PAGE_SIZE));
   const gridRef = useRef<HTMLDivElement>(null);
 
-  // Jump the scroll back to the top whenever the page changes.
-  useEffect(() => {
-    gridRef.current?.scrollTo(0, 0);
-  }, [page]);
-
   const start = page * PAGE_SIZE + 1;
   const end = Math.min(furthest, start + PAGE_SIZE - 1);
-  const levels = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  const unlocked = Array.from({ length: furthest }, (_, i) => i + 1);
+  // With nothing solved there is nothing to filter, also at the address of the filter.
+  const canFilter = unlocked.some((level) => levelStars[level] !== undefined);
+  const filtered = below3 && canFilter;
+  const levels = filtered
+    ? unlocked.filter((level) => (levelStars[level] ?? 3) < 3)
+    : unlocked.slice(start - 1, end);
+
+  // Jump the scroll back to the top whenever the list changes.
+  useEffect(() => {
+    gridRef.current?.scrollTo(0, 0);
+  }, [page, filtered]);
 
   const play = (level: number) => {
     loadLevel(level);
@@ -52,13 +61,30 @@ export function LevelSelect() {
         >
           <ChevronLeft size={26} strokeWidth={2} aria-hidden />
         </button>
-        <h1 className={styles.title}>{chapterName(page)}</h1>
+        <h1 className={styles.title}>
+          {filtered
+            ? `${levels.length} ${levels.length === 1 ? 'level' : 'levels'} below 3 stars`
+            : chapterName(page)}
+        </h1>
         {/* `end` is the last UNLOCKED level on this page, not the chapter's last: the frontier page
-            is usually partial, and naming the full 30-level span above 7 tiles just reads as a bug. */}
-        <span className={styles.subtitle}>
-          Chapter {page + 1} · Levels {start}–{end}
-        </span>
+            is usually partial, and naming the full span above 7 tiles just reads as a bug. */}
+        {!filtered && (
+          <span className={styles.subtitle}>
+            Chapter {page + 1} · Levels {start}–{end}
+          </span>
+        )}
       </header>
+
+      {canFilter && (
+        <button
+          className={styles.filter}
+          aria-pressed={filtered}
+          onClick={() => navigate(filtered ? 'levels' : 'levels/below-3')}
+        >
+          Below 3 stars
+        </button>
+      )}
+      {filtered && levels.length === 0 && <p className={styles.empty}>Every solved level has 3 stars.</p>}
 
       <div className={styles.grid} ref={gridRef}>
         {levels.map((level) => {
@@ -76,7 +102,7 @@ export function LevelSelect() {
         })}
       </div>
 
-      {pageCount > 1 && (
+      {!filtered && pageCount > 1 && (
         <div className={styles.pager}>
           <button
             className={styles.pageBtn}

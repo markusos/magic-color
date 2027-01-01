@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 
-/** The end of a chapter and of the campaign, on the smallest phone. */
+/** The end of a chapter and of the campaign, and the filter for missing stars, on the smallest phone. */
 
 const LINES = JSON.parse(readFileSync(new URL('../scripts/levels.golden.json', import.meta.url), 'utf8')) as {
   level: number;
@@ -85,4 +85,31 @@ test('the end of a chapter shows its summary, and Next Level goes on', async ({ 
   await expect(next).toBeInViewport({ ratio: 1 });
   await next.click();
   await expect(page.getByText('Level 61')).toBeVisible();
+});
+
+test('the filter for missing stars survives Back and a reload, and a 3-star win leaves it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await startWith(page, 70, 2);
+  await page.goto('/#/levels');
+
+  const toggle = page.getByRole('button', { name: 'Below 3 stars' });
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/levels\/below-3$/);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toBeFocused();
+  expect((await toggle.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect(page.getByRole('heading', { name: '70 levels below 3 stars' })).toBeInViewport({ ratio: 1 });
+
+  await page.getByRole('button', { name: /^2\b/ }).click();
+  await win(page, 2);
+  await expect(page.getByRole('dialog', { name: 'Perfect!' })).toBeVisible();
+  await page.goBack();
+  const after = page.getByRole('heading', { name: '69 levels below 3 stars' });
+  await expect(after).toBeVisible();
+  await expect(page.getByRole('button', { name: /^2\b/ })).toHaveCount(0);
+  await page.reload();
+  await expect(after).toBeVisible();
 });
