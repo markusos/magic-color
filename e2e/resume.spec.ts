@@ -5,6 +5,7 @@ const tubes = (page: Page) =>
   page.getByLabel(/^bottle \d/).evaluateAll((all) => all.map((tube) => tube.getAttribute('aria-label')));
 
 test('two pours are still there after a reload and Continue', async ({ page }) => {
+  test.slow(); // a busy machine took 18 s of the default 30 s
   await page.goto('/');
   await page.evaluate(() =>
     localStorage.setItem('magic-color:v1', JSON.stringify({ version: 1, current: 2, hintsUsed: 1 })),
