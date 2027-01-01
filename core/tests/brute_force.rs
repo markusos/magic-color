@@ -88,10 +88,17 @@ fn random_board(shape: (usize, usize, u8), kinds: Kinds, seed: u32) -> Board {
     let ice = columns
         .iter()
         .map(|col| {
-            if kinds.ice && !col.is_empty() && rng.next_f64() < 0.35 {
+            if kinds.ice && rng.next_f64() < 0.35 {
+                // An empty tube keeps its ice, and the ice freezes what a pour puts there. Only the
+                // free-pour cheat can empty such a tube, but the searches must answer there too.
+                let limit = if col.is_empty() {
+                    capacity as usize
+                } else {
+                    col.len()
+                };
                 IceTube {
                     trigger: color(&mut rng),
-                    height: 1 + below(&mut rng, col.len()) as u8,
+                    height: 1 + below(&mut rng, limit) as u8,
                 }
             } else {
                 IceTube::NONE
@@ -320,6 +327,40 @@ fn run(kinds: Kinds) {
         t.dead,
         t.wrong,
     );
+}
+
+/// A search that takes the empty tube with ice for an ordinary one gives a wrong answer here.
+#[test]
+fn active_ice_on_an_empty_tube() {
+    let columns: [&[u8]; 4] = [&[0, 1, 1], &[], &[0, 1, 1], &[0, 0]];
+    let mut ice = vec![IceTube::NONE; 4];
+    ice[1] = IceTube {
+        trigger: 1,
+        height: 4,
+    };
+    let b = Board {
+        state: State {
+            tubes: columns.iter().map(|c| Tube::from_cells(c)).collect(),
+            capacity: 4,
+        },
+        hidden: vec![0; 4],
+        funnels: vec![NO_COLOR; 4],
+        ice,
+    };
+    let kinds = Kinds {
+        hidden: false,
+        funnels: false,
+        ice: true,
+    };
+    let g = explore(&b).expect("a small graph");
+    assert_eq!(g.distance[0], Some(5));
+    let mut visited = VisitedBoards::default();
+    g.nodes.iter().for_each(|(s, _)| visited.visit(s));
+    let mut t = Tally::default();
+    for at in 0..g.nodes.len() {
+        compare(&b, kinds, &g, &visited, at, &mut t);
+    }
+    assert!(t.wrong.is_empty(), "wrong answers: {:#?}", t.wrong);
 }
 
 macro_rules! brute_force {
