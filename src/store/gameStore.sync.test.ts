@@ -104,9 +104,21 @@ describe('progress from another tab', () => {
   });
 });
 
+it('Start Over begins a run that is newer than the stored one, even when its epoch is ahead', () => {
+  const ahead = Date.now() + 86_400_000; // the other tab wrote it before the clock was set back
+  localStorage.setItem(
+    KEY,
+    JSON.stringify({ version: 1, current: 40, best: { 39: 9 }, stars: { 39: 3 }, epoch: ahead }),
+  );
+  const other = createCampaign();
+  store().startOver(); // no event has told this tab about that run
+  other.recordHint();
+  expect(createCampaign().furthest).toBe(1);
+});
+
 it('Start Over removes the copy of an unreadable save', () => {
   localStorage.setItem(KEY, 'not json');
-  createCampaign();
+  createCampaign().reach(1);
   expect(Object.values({ ...localStorage })).toContain('not json');
   store().startOver();
   expect(Object.keys(localStorage)).toEqual([KEY]);

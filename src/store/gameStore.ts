@@ -40,6 +40,7 @@ import { starsFor, type Stars } from '../game/stars';
 import { cueForTap, deriveStatus, type GameStatus, planTap } from './session';
 import type { Difficulty, GameState, Mechanic, Move } from '../game/types';
 import { createCampaign } from './campaign';
+import { PROGRESS_KEY } from './progress';
 import { useSettings } from './settings';
 import type { CampaignStats } from './progressStats';
 import { deferAfterPaint } from './deferAfterPaint';
@@ -427,13 +428,13 @@ export const useGameStore = create<GameStore>((set, get) => {
   const installBoard = (generated: LoadedLevel, modeFields: Partial<GameStore>) => {
     autoSolver.stop(); // a board change ends any auto-solve run
     loadToken++; // a deferred load that still waits is now out of date
-    beforeLoad = null;
     const { board, overlays } = recolorBoard(generated.state, {
       hidden: generated.hidden,
       funnels: generated.funnels,
       ice: generated.ice,
     });
     commit(board, { ...freshBoardState(generated, board, overlays), ...modeFields });
+    beforeLoad = null; // only now: a commit that throws still needs it
   };
 
   /**
@@ -755,16 +756,16 @@ export const useGameStore = create<GameStore>((set, get) => {
     refreshDaily,
     reloadBoard,
     startOver: () => {
-      // Clean slate: drop every `magic-color:*` key (campaign progress, settings, the "already seen"
-      // intros/nudge, the install-banner dismissal, copies of unreadable saves), then reset every
-      // in-memory store to its factory defaults so the app looks like a first-ever launch.
-      // `campaign.reset()` writes a fresh progress blob whose epoch makes the other open tabs drop
-      // their copy; nothing from the prior run survives. Scoped to the namespace rather than
+      // Clean slate: reset the progress, drop every other `magic-color:*` key (settings, the "already
+      // seen" intros/nudge, the install-banner dismissal), then reset every in-memory store to its
+      // factory defaults so the app looks like a first-ever launch. `campaign.reset()` writes a fresh
+      // progress blob whose epoch makes the other open tabs drop their copy. It goes FIRST, because it
+      // must read the stored epoch to be newer. Nothing from the prior run survives. Scoped to the namespace rather than
       // `localStorage.clear()` on purpose — `base: './'` means this can also be served from a shared
       // origin, and no reset of OUR progress should take a co-tenant's data with it. Every key we
       // write carries the prefix, so it is still total.
-      clearOwnedStorage();
       campaign.reset(); // progress → defaults, as a new run
+      clearOwnedStorage(PROGRESS_KEY);
       enterNewRun();
     },
     campaignStats: () => campaign.stats(),

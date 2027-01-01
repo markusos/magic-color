@@ -17,6 +17,17 @@ vi.mock('../game/levelLoader', async (importOriginal) => {
     generateRandomLevel: orThrow(real.generateRandomLevel),
   };
 });
+const rules = vi.hoisted(() => ({ broken: false }));
+vi.mock('./session', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./session')>();
+  return {
+    ...real,
+    deriveStatus: (...args: Parameters<typeof real.deriveStatus>) => {
+      if (rules.broken) throw new Error('the board could not be read');
+      return real.deriveStatus(...args);
+    },
+  };
+});
 const { useGameStore } = await import('./gameStore');
 
 const store = () => useGameStore.getState();
@@ -43,6 +54,7 @@ function win() {
 
 beforeEach(() => {
   generator.broken = false;
+  rules.broken = false;
   vi.spyOn(console, 'error').mockImplementation(() => {});
   localStorage.clear();
   store().startOver();
@@ -121,6 +133,17 @@ describe('a generation that fails', () => {
     store().playRandom();
     await flushLoad();
     expect(store().loading).toBe(false);
+    expect(store().mode).toBe('campaign');
+    expect(store().current).toBe(before);
+  });
+
+  it('also puts the board back when the new one fails at install', async () => {
+    const before = store().current;
+    store().playDaily();
+    rules.broken = true;
+    await flushLoad();
+    expect(store().loading).toBe(false);
+    expect(store().loadFailed).toBe(true);
     expect(store().mode).toBe('campaign');
     expect(store().current).toBe(before);
   });
