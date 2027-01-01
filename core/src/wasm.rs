@@ -18,11 +18,12 @@ use wasm_bindgen::prelude::*;
 use crate::funnels::Funnels;
 use crate::ice::{Ice, IceTube};
 use crate::live::{pick_best, LiveConfig, LivePlan};
+use crate::mechanics::OverlaySet;
 use crate::progression::{Mechanic, MechanicDensity};
 use crate::rng::Mulberry32;
-use crate::search::{hint_move, Hint, Overlays};
+use crate::search::{hint_move, Hint};
 use crate::session::{force_pour, plan_tap, view, Status, TapOutcome};
-use crate::state::{Hidden, State, Tube};
+use crate::state::{Hidden, State};
 use crate::stuck::{is_stuck_in_loop, VisitedBoards};
 use crate::types::NO_COLOR;
 
@@ -51,17 +52,9 @@ fn decode(
     hidden: &[u16],
     funnels: &[u8],
     ice_pairs: &[u8],
-) -> (State, Hidden, Funnels, Ice) {
+) -> (State, OverlaySet) {
     let n = bottles as usize;
-    let cap = capacity as usize;
-    let tubes = (0..n)
-        .map(|b| {
-            let col = &cells[b * cap..(b + 1) * cap];
-            let fill = col.iter().take_while(|&&c| c != NO_COLOR).count();
-            Tube::from_cells(&col[..fill])
-        })
-        .collect();
-    let state = State { tubes, capacity };
+    let state = State::from_cells(cells, n, capacity);
     let hidden: Hidden = if hidden.is_empty() {
         vec![0; n]
     } else {
@@ -87,7 +80,12 @@ fn decode(
             })
             .collect()
     };
-    (state, hidden, funnels, ice)
+    let set = OverlaySet {
+        hidden,
+        funnels,
+        ice,
+    };
+    (state, set)
 }
 
 /// A decoded board + its overlays — the boundary handle for the per-action gameplay calls
@@ -97,9 +95,7 @@ fn decode(
 #[wasm_bindgen]
 pub struct Board {
     state: State,
-    hidden: Hidden,
-    funnels: Funnels,
-    ice: Ice,
+    set: OverlaySet,
 }
 
 #[wasm_bindgen]
@@ -113,30 +109,17 @@ impl Board {
         funnels: &[u8],
         ice_pairs: &[u8],
     ) -> Board {
-        let (state, hidden, funnels, ice) =
-            decode(cells, bottles, capacity, hidden, funnels, ice_pairs);
-        Board {
-            state,
-            hidden,
-            funnels,
-            ice,
-        }
-    }
-
-    fn overlays(&self) -> Overlays<'_> {
-        Overlays {
-            funnels: Some(&self.funnels),
-            ice: Some(&self.ice),
-        }
+        let (state, set) = decode(cells, bottles, capacity, hidden, funnels, ice_pairs);
+        Board { state, set }
     }
 
     fn is_stuck(&self, max_nodes: u32) -> bool {
         VISITED.with(|v| {
             is_stuck_in_loop(
                 &self.state,
-                &self.hidden,
+                &self.set.hidden,
                 &v.borrow(),
-                self.overlays(),
+                self.set.overlays(),
                 max_nodes as usize,
             )
         })
@@ -148,8 +131,8 @@ impl Board {
     pub fn hint(&self, max_nodes: u32) -> i32 {
         match hint_move(
             &self.state,
-            &self.hidden,
-            self.overlays(),
+            &self.set.hidden,
+            self.set.overlays(),
             max_nodes as usize,
         ) {
             Hint::Move(from, to) => ((from as i32) << 8) | to as i32,
@@ -160,10 +143,9 @@ impl Board {
 }
 
 // ------------------------------------------------------------------------------------------
-// Stuck-loop detection with the visited set held CORE-SIDE (the F3 design point, resolved per
-// the F6 note: keys never cross the boundary, so F5/F6 can delete stateKey/canonical from
-// JS). The store calls `stuck_reset` when a board is (re)installed, `stuck_visit` after every
-// applied move, and `stuck_check` when deriving status. wasm is single-threaded per
+// Stuck-loop detection with the visited set held CORE-SIDE, so no state key crosses the boundary.
+// The store calls `stuck_reset` when a board is (re)installed and `stuck_visit` after every
+// applied move. `Board::view` reads the set when it derives the status. wasm is single-threaded per
 // instantiation, so a thread_local RefCell is safe; the worker and main-thread copies each
 // hold their own registry (only the main thread uses this one).
 // ------------------------------------------------------------------------------------------
@@ -185,22 +167,6 @@ pub fn stuck_reset(cells: &[u8], bottles: u8, capacity: u8) {
 pub fn stuck_visit(cells: &[u8], bottles: u8, capacity: u8) {
     let (state, ..) = decode(cells, bottles, capacity, &[], &[], &[]);
     VISITED.with(|v| v.borrow_mut().visit(&state));
-}
-
-/// Whether the player is provably circling (every reachable state already visited this
-/// attempt, and no win among them). A search that exceeds the budget answers false. This export
-/// takes no concealment and no ice, so it treats the board as fully revealed and thawed.
-/// [`Board::view`] checks the board with all its overlays.
-#[wasm_bindgen]
-pub fn stuck_check(
-    cells: &[u8],
-    bottles: u8,
-    capacity: u8,
-    funnels: &[u8],
-    max_nodes: u32,
-) -> bool {
-    let board = Board::new(cells, bottles, capacity, &[], funnels, &[]);
-    board.is_stuck(max_nodes)
 }
 
 /// Registry size — for the E9 diagnostics readout and adapter tests.
@@ -235,9 +201,8 @@ impl Board {
     pub fn view(&self, selected: i32, stuck_max_nodes: u32) -> BoardView {
         let v = view(
             &self.state,
-            &self.hidden,
-            &self.funnels,
-            &self.ice,
+            &self.set.hidden,
+            self.set.overlays(),
             usize::try_from(selected).ok(),
             || self.is_stuck(stuck_max_nodes),
         );
@@ -290,9 +255,8 @@ impl Board {
     pub fn tap(&self, selected: i32, i: u8) -> TapResult {
         match plan_tap(
             &self.state,
-            &self.hidden,
-            &self.funnels,
-            &self.ice,
+            &self.set.hidden,
+            self.set.overlays(),
             usize::try_from(selected).ok(),
             i as usize,
         ) {
@@ -312,7 +276,7 @@ impl Board {
             } => TapResult {
                 kind: 3,
                 select_index: 0,
-                next_cells: encode_cells(&next),
+                next_cells: next.to_cells(),
                 next_hidden,
                 mv: vec![mv.from, mv.to, mv.count, mv.color],
                 thawed,
@@ -324,12 +288,12 @@ impl Board {
     /// The free-pour debug cheat (F6): engine-geometry-only move, mechanics ignored. Returns a
     /// pour-kind TapResult, or ignore-kind when nothing can move.
     pub fn force_pour(&self, from: u8, to: u8) -> TapResult {
-        match force_pour(&self.state, &self.hidden, from as usize, to as usize) {
+        match force_pour(&self.state, &self.set.hidden, from as usize, to as usize) {
             None => empty_tap(0),
             Some((next, revealed, mv)) => TapResult {
                 kind: 3,
                 select_index: 0,
-                next_cells: encode_cells(&next),
+                next_cells: next.to_cells(),
                 next_hidden: revealed,
                 mv: vec![mv.from, mv.to, mv.count, mv.color],
                 thawed: false,
@@ -337,18 +301,6 @@ impl Board {
             },
         }
     }
-}
-
-/// Board → flat cell bytes (the shared boundary layout).
-fn encode_cells(state: &State) -> Vec<u8> {
-    let cap = state.capacity as usize;
-    let mut cells = vec![NO_COLOR; state.tubes.len() * cap];
-    for (b, t) in state.tubes.iter().enumerate() {
-        for (i, &c) in t.cells().iter().enumerate() {
-            cells[b * cap + i] = c;
-        }
-    }
-    cells
 }
 
 // ------------------------------------------------------------------------------------------
@@ -392,7 +344,7 @@ pub struct LiveLevel {
 
 /// Run the live selection loop (`pickBest`) core-side. `mechanics_mask`: 1 = hidden,
 /// 2 = funnel, 4 = ice (registry order is fixed internally). Returns `undefined` when every
-/// salted pool comes up empty — the JS side then falls back to its light generator.
+/// salted pool comes up empty. There is no other generator, so the JS side then reports an error.
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)]
 pub fn generate_live(
@@ -453,7 +405,7 @@ pub fn generate_live(
 
     let m = &pick.metrics;
     Some(LiveLevel {
-        cells: encode_cells(state),
+        cells: state.to_cells(),
         bottles: state.tubes.len() as u8,
         capacity: state.capacity,
         solution,

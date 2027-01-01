@@ -2,4 +2,4 @@
 /** The levels hash of the core that baked the boards. It names their origin, and no test compares it. */
 export const GENERATOR_VERSION = 'bf5b8758457d1e53';
 /** The levels hash of the last complete `npm run levels:recheck`. `baked.test.ts` compares it. */
-export const LEVELS_CHECKED_VERSION = 'fced53cb80b0b3d3';
+export const LEVELS_CHECKED_VERSION = '108e51d67a0214e8';

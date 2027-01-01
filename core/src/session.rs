@@ -5,10 +5,10 @@
 //! concealment, and the cue facts). After this lands, JS keeps ZERO rule semantics: the store
 //! applies outcomes and the components render the snapshot.
 
-use crate::engine::{can_pour, is_won, pour};
-use crate::funnels::{accepts, Funnels};
-use crate::hidden::{any_hidden, is_capped, known_top_run, reveal_exposed};
-use crate::ice::{any_frozen, capped_colors, frozen_masks, Ice};
+use crate::engine::{is_won, pour};
+use crate::hidden::{is_capped, pourable_run, reveal_exposed};
+use crate::ice::{capped_colors, frozen_masks_under};
+use crate::overlays::Overlays;
 use crate::state::{Hidden, State};
 use crate::types::Move;
 
@@ -39,25 +39,38 @@ pub struct View {
     pub pour_targets: Vec<bool>,
 }
 
-/// Whether the player has no legal pour — mirrors `noPlayerMove` exactly: a capped or
-/// blocked-topped tube is no source; a mechanic-rejected destination is no escape.
-fn no_player_move(state: &State, blocked: &[u16], funnels: &Funnels) -> bool {
-    let n = state.tubes.len();
-    for (from, (src, &mask)) in state.tubes.iter().zip(blocked).enumerate() {
-        if src.is_empty() || is_capped(src, state.capacity, mask) {
-            continue;
-        }
-        if known_top_run(src, mask) == 0 {
-            continue;
-        }
-        let color = src.top().unwrap();
-        for to in 0..n {
-            if from != to && can_pour(state, from, to) && accepts(Some(funnels), to, color) {
-                return false;
-            }
+/// What stops a pour on a board. The cells are per-tube bitmasks.
+struct Blocks {
+    /// The capped colors as a color mask. They thaw the ice that waits for them.
+    capped: u16,
+    frozen: Vec<u16>,
+    /// Frozen or concealed.
+    blocked: Vec<u16>,
+}
+
+impl Blocks {
+    fn of(state: &State, hidden: &Hidden, overlays: Overlays) -> Self {
+        let capped = capped_colors(state, hidden, overlays.ice);
+        let frozen = match overlays.ice {
+            None => vec![0; state.tubes.len()],
+            Some(ice) => frozen_masks_under(state, ice, capped),
+        };
+        let blocked = hidden.iter().zip(&frozen).map(|(h, f)| h | f).collect();
+        Blocks {
+            capped,
+            frozen,
+            blocked,
         }
     }
-    true
+
+    /// The segments that the player may pour from tube `b`, 0 if it is no source.
+    fn pourable(&self, state: &State, b: usize) -> usize {
+        pourable_run(&state.tubes[b], state.capacity, self.blocked[b])
+    }
+
+    fn frozen_cells(&self) -> u32 {
+        self.frozen.iter().map(|m| m.count_ones()).sum()
+    }
 }
 
 /// The full board snapshot. `stuck` is the caller-provided loop-check verdict (consulted only
@@ -65,21 +78,22 @@ fn no_player_move(state: &State, blocked: &[u16], funnels: &Funnels) -> bool {
 pub fn view(
     state: &State,
     hidden: &Hidden,
-    funnels: &Funnels,
-    ice: &Ice,
+    overlays: Overlays,
     selected: Option<usize>,
     stuck: impl FnOnce() -> bool,
 ) -> View {
-    let frozen = frozen_masks(state, hidden, ice);
-    let blocked: Vec<u16> = hidden.iter().zip(&frozen).map(|(h, f)| h | f).collect();
+    let n = state.tubes.len();
+    let blocks = Blocks::of(state, hidden, overlays);
+    let selectable: Vec<bool> = (0..n).map(|b| blocks.pourable(state, b) > 0).collect();
+    let can_move = || {
+        (0..n).any(|from| selectable[from] && (0..n).any(|to| overlays.may_pour(state, from, to)))
+    };
 
-    let won = is_won(state);
-    let blocks_completion = any_hidden(hidden) || any_frozen(state, hidden, ice);
-    let status = if won && !blocks_completion {
+    let status = if overlays.is_solved(state, hidden) {
         Status::Won
-    } else if no_player_move(state, &blocked, funnels) {
+    } else if !can_move() {
         Status::Deadlocked
-    } else if won {
+    } else if is_won(state) {
         Status::Playing // sorted but mechanic-blocked, and a thawing/revealing move remains
     } else if stuck() {
         Status::Stuck
@@ -87,38 +101,23 @@ pub fn view(
         Status::Playing
     };
 
-    let selectable: Vec<bool> = state
+    let capped = state
         .tubes
         .iter()
-        .enumerate()
-        .map(|(b, t)| {
-            !t.is_empty()
-                && !is_capped(t, state.capacity, blocked[b])
-                && known_top_run(t, blocked[b]) > 0
-        })
+        .zip(&blocks.blocked)
+        .map(|(t, &blocked)| is_capped(t, state.capacity, blocked))
         .collect();
-    let capped: Vec<bool> = state
-        .tubes
-        .iter()
-        .enumerate()
-        .map(|(b, t)| is_capped(t, state.capacity, hidden[b]) && frozen[b] == 0)
-        .collect();
-    let pour_targets: Vec<bool> = match selected {
-        Some(from) if from < state.tubes.len() && selectable[from] => {
-            let color = state.tubes[from].top().unwrap();
-            (0..state.tubes.len())
-                .map(|to| {
-                    from != to && can_pour(state, from, to) && accepts(Some(funnels), to, color)
-                })
-                .collect()
-        }
-        _ => vec![false; state.tubes.len()],
+    let pour_targets = match selected {
+        Some(from) if from < n && selectable[from] => (0..n)
+            .map(|to| overlays.may_pour(state, from, to))
+            .collect(),
+        _ => vec![false; n],
     };
 
     View {
         status,
-        blocked,
-        frozen,
+        blocked: blocks.blocked,
+        frozen: blocks.frozen,
         selectable,
         capped,
         pour_targets,
@@ -149,19 +148,12 @@ pub enum TapOutcome {
 pub fn plan_tap(
     state: &State,
     hidden: &Hidden,
-    funnels: &Funnels,
-    ice: &Ice,
+    overlays: Overlays,
     selected: Option<usize>,
     i: usize,
 ) -> TapOutcome {
-    let frozen = frozen_masks(state, hidden, ice);
-    let blocked: Vec<u16> = hidden.iter().zip(&frozen).map(|(h, f)| h | f).collect();
-    let is_selectable = |b: usize| {
-        let t = &state.tubes[b];
-        !t.is_empty()
-            && !is_capped(t, state.capacity, blocked[b])
-            && known_top_run(t, blocked[b]) > 0
-    };
+    let blocks = Blocks::of(state, hidden, overlays);
+    let is_selectable = |b: usize| blocks.pourable(state, b) > 0;
 
     let Some(from) = selected else {
         return if is_selectable(i) {
@@ -175,27 +167,18 @@ pub fn plan_tap(
     }
 
     // The selection can be stale: only a tube that is a source now can pour.
-    if is_selectable(from)
-        && can_pour(state, from, i)
-        && accepts(Some(funnels), i, state.tubes[from].top().unwrap())
-    {
-        let cap = known_top_run(&state.tubes[from], blocked[from]);
-        let (next, mv) = pour(state, from, i, cap);
+    let run = blocks.pourable(state, from);
+    if run > 0 && overlays.may_pour(state, from, i) {
+        let (next, mv) = pour(state, from, i, run);
         let next_hidden = reveal_exposed(&next, hidden);
         // Cue facts against the post-pour, post-reveal board (same inputs as `cueForTap`).
-        let frozen_before: u32 = frozen.iter().map(|m| m.count_ones()).sum();
-        let frozen_after: u32 = frozen_masks(&next, &next_hidden, ice)
-            .iter()
-            .map(|m| m.count_ones())
-            .sum();
-        let capped_before = capped_colors(state, hidden, ice).count_ones();
-        let capped_after = capped_colors(&next, &next_hidden, ice).count_ones();
+        let after = Blocks::of(&next, &next_hidden, overlays);
         return TapOutcome::Pour {
             next,
             next_hidden,
             mv,
-            thawed: frozen_after < frozen_before,
-            newly_capped: capped_after > capped_before,
+            thawed: after.frozen_cells() < blocks.frozen_cells(),
+            newly_capped: after.capped.count_ones() > blocks.capped.count_ones(),
         };
     }
 
@@ -246,8 +229,8 @@ pub fn force_pour(
 mod tests {
     use super::*;
     use crate::ice::IceTube;
+    use crate::mechanics::empty_overlays;
     use crate::state::Tube;
-    use crate::types::NO_COLOR;
 
     fn state(tubes: Vec<&[u8]>, capacity: u8) -> State {
         State {
@@ -255,42 +238,41 @@ mod tests {
             capacity,
         }
     }
-    fn clear(state: &State) -> (Hidden, Funnels, Ice) {
-        let n = state.tubes.len();
-        (vec![0; n], vec![NO_COLOR; n], vec![IceTube::NONE; n])
-    }
 
     #[test]
     fn view_statuses_mirror_derive_status() {
         // Won: fully sorted, nothing blocking.
         let s = state(vec![&[1, 1, 1, 1], &[]], 4);
-        let (h, f, i) = clear(&s);
-        assert_eq!(view(&s, &h, &f, &i, None, || false).status, Status::Won);
+        let clear = empty_overlays(&s);
+        assert_eq!(
+            view(&s, &clear.hidden, clear.overlays(), None, || false).status,
+            Status::Won
+        );
 
         // Sorted but concealed ⇒ still playing.
         let h2 = vec![0b0010u16, 0];
         assert_eq!(
-            view(&s, &h2, &f, &i, None, || false).status,
+            view(&s, &h2, clear.overlays(), None, || false).status,
             Status::Playing
         );
 
         // No legal move ⇒ deadlocked.
         let s3 = state(vec![&[1, 2, 1, 2], &[2, 1, 2, 1]], 4);
-        let (h3, f3, i3) = clear(&s3);
+        let clear3 = empty_overlays(&s3);
         assert_eq!(
-            view(&s3, &h3, &f3, &i3, None, || false).status,
+            view(&s3, &clear3.hidden, clear3.overlays(), None, || false).status,
             Status::Deadlocked
         );
 
         // Playing board flips to stuck only via the injected check.
         let s4 = state(vec![&[1, 2], &[2, 1], &[]], 4);
-        let (h4, f4, i4) = clear(&s4);
+        let clear4 = empty_overlays(&s4);
         assert_eq!(
-            view(&s4, &h4, &f4, &i4, None, || true).status,
+            view(&s4, &clear4.hidden, clear4.overlays(), None, || true).status,
             Status::Stuck
         );
         assert_eq!(
-            view(&s4, &h4, &f4, &i4, None, || false).status,
+            view(&s4, &clear4.hidden, clear4.overlays(), None, || false).status,
             Status::Playing
         );
     }
@@ -298,8 +280,8 @@ mod tests {
     #[test]
     fn view_masks_and_targets() {
         let s = state(vec![&[1, 1], &[2], &[]], 4);
-        let (h, f, i) = clear(&s);
-        let v = view(&s, &h, &f, &i, Some(0), || false);
+        let clear = empty_overlays(&s);
+        let v = view(&s, &clear.hidden, clear.overlays(), Some(0), || false);
         assert_eq!(v.selectable, vec![true, true, false]);
         // From tube 0 (top color 1): tube 1 clashes, tube 2 is empty — only 2 accepts.
         assert_eq!(v.pour_targets, vec![false, false, true]);
@@ -309,8 +291,8 @@ mod tests {
     fn plan_tap_pours_capped_to_visible_run_and_reveals() {
         let s = state(vec![&[2, 1, 1], &[], &[]], 4);
         let hidden = vec![0b0001u16, 0, 0]; // floor of tube 0 concealed
-        let (_, f, i) = clear(&s);
-        match plan_tap(&s, &hidden, &f, &i, Some(0), 1) {
+        let clear = empty_overlays(&s);
+        match plan_tap(&s, &hidden, clear.overlays(), Some(0), 1) {
             TapOutcome::Pour {
                 next,
                 next_hidden,
@@ -328,16 +310,22 @@ mod tests {
     #[test]
     fn plan_tap_select_deselect_semantics() {
         let s = state(vec![&[1], &[2], &[]], 4);
-        let (h, f, i) = clear(&s);
-        assert_eq!(plan_tap(&s, &h, &f, &i, None, 2), TapOutcome::Ignore); // empty tube
+        let clear = empty_overlays(&s);
         assert_eq!(
-            plan_tap(&s, &h, &f, &i, None, 0),
+            plan_tap(&s, &clear.hidden, clear.overlays(), None, 2),
+            TapOutcome::Ignore
+        ); // empty tube
+        assert_eq!(
+            plan_tap(&s, &clear.hidden, clear.overlays(), None, 0),
             TapOutcome::Select { index: 0 }
         );
-        assert_eq!(plan_tap(&s, &h, &f, &i, Some(0), 0), TapOutcome::Deselect);
+        assert_eq!(
+            plan_tap(&s, &clear.hidden, clear.overlays(), Some(0), 0),
+            TapOutcome::Deselect
+        );
         // Illegal pour onto a selectable tube switches the selection.
         assert_eq!(
-            plan_tap(&s, &h, &f, &i, Some(0), 1),
+            plan_tap(&s, &clear.hidden, clear.overlays(), Some(0), 1),
             TapOutcome::Select { index: 1 }
         );
     }
@@ -362,15 +350,32 @@ mod tests {
         // Tube 0 is frozen up to its top, tube 1 is finished. Neither can be a source, but a
         // stale selection can still name them.
         let s = state(vec![&[1, 1], &[0, 0, 0, 0], &[2], &[]], 4);
-        let (hidden, funnels, mut ice) = clear(&s);
-        ice[0] = IceTube {
+        let mut set = empty_overlays(&s);
+        set.ice[0] = IceTube {
             trigger: 2,
             height: 2,
         };
         for from in [0, 1] {
-            let tap = |i| plan_tap(&s, &hidden, &funnels, &ice, Some(from), i);
+            let tap = |i| plan_tap(&s, &set.hidden, set.overlays(), Some(from), i);
             assert_eq!(tap(3), TapOutcome::Deselect);
             assert_eq!(tap(2), TapOutcome::Select { index: 2 });
+        }
+    }
+    #[test]
+    fn a_pour_reports_a_capped_color_with_and_without_overlays() {
+        let s = state(vec![&[1, 1, 1], &[1], &[0]], 4);
+        let set = empty_overlays(&s);
+        for overlays in [set.overlays(), Overlays::default()] {
+            let tap = plan_tap(&s, &set.hidden, overlays, Some(1), 0);
+            let TapOutcome::Pour {
+                thawed,
+                newly_capped,
+                ..
+            } = tap
+            else {
+                panic!("expected pour, got {tap:?}");
+            };
+            assert!(newly_capped && !thawed);
         }
     }
 }

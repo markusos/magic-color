@@ -7,14 +7,13 @@
 //! live path is a JS-side change, same as today.
 
 use crate::difficulty::{
-    assign_slots, composite_scores, measure_metrics, MetricOptions, Metrics, Slotable,
+    assign_slots, composite_scores, measure_metrics, quantile, star_cutoffs, MetricOptions,
+    Metrics, Slotable, StarCutoffs,
 };
-use crate::generator::{generate_candidates, GeneratedLevel, DEFAULT_CAPACITY};
-use crate::hidden::capped_solve_moves;
-use crate::jsnum::js_round;
+use crate::generator::{generate_candidates, GeneratedLevel};
 use crate::mechanics::{build_overlays, OverlaySet};
 use crate::progression::{seed_for_level, Mechanic, MechanicDensity};
-use crate::search::{near_optimal_cutoffs, optimal_capped_moves, Overlays};
+use crate::types::DEFAULT_CAPACITY;
 
 /// `LiveGenConfig` — the coarse pool size, fine finalists, and fine dead-end samples.
 #[derive(Clone, Copy, Debug)]
@@ -63,46 +62,34 @@ const CHEAP_METRICS: MetricOptions = MetricOptions {
     dead_end_seed: 1,
 };
 
-/// Score at percentile `p` (`percentileScore` — JS `Math.round` semantics).
+/// Score at percentile `p` of an unsorted pool (`percentileScore`).
 fn percentile_score(scores: &[f64], p: f64) -> f64 {
-    if scores.is_empty() {
-        return 0.0;
-    }
     let mut sorted = scores.to_vec();
     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let raw = js_round(p * (sorted.len() - 1) as f64);
-    sorted[(raw.max(0.0) as usize).min(sorted.len() - 1)]
+    quantile(&sorted, p)
 }
 
-/// The live star cutoffs (`cutoffsFor`): exact A* + tier sweep on small standard boards,
-/// capped-replay proxy + `+2` band elsewhere.
-fn cutoffs_for(level: &GeneratedLevel, overlays: &OverlaySet) -> (u32, u32) {
-    let stat = Overlays {
-        funnels: Some(&overlays.funnels),
-        ice: Some(&overlays.ice),
-    };
+/// The live star cutoffs (`cutoffsFor`). A board that is large or tall gets no search at load time,
+/// so it keeps the replay of its solution and the `+2` band.
+fn cutoffs_for(level: &GeneratedLevel, overlays: &OverlaySet) -> StarCutoffs {
     let small = level.bottles <= EXACT_OPTIMAL_MAX_BOTTLES && level.capacity <= DEFAULT_CAPACITY;
-    let optimal = if small {
-        optimal_capped_moves(&level.state, &overlays.hidden, RUNTIME_OPTIMAL_BUDGET, stat)
+    let (optimal_budget, tier_budget) = if small {
+        (RUNTIME_OPTIMAL_BUDGET, RUNTIME_TIER_BUDGET)
     } else {
-        None
-    }
-    .unwrap_or_else(|| capped_solve_moves(&level.state, &level.solution, &overlays.hidden) as u32);
-    if small {
-        if let Some(tiers) =
-            near_optimal_cutoffs(&level.state, &overlays.hidden, RUNTIME_TIER_BUDGET, stat)
-        {
-            if tiers.optimal == optimal {
-                return (optimal, tiers.two_star_max);
-            }
-        }
-    }
-    (optimal, optimal + 2)
+        (0, 0)
+    };
+    star_cutoffs(
+        &level.state,
+        &overlays.hidden,
+        &level.solution,
+        optimal_budget,
+        tier_budget,
+        overlays.overlays(),
+    )
 }
 
 /// Coarse-to-fine best-of-N — port of `pickBest`, draw-for-draw and sort-for-sort (stable
-/// finalist ordering, single-slot assignment). `None` when every salted pool comes up empty
-/// (the JS side then falls back to its light generator).
+/// finalist ordering, single-slot assignment). `None` when every salted pool comes up empty.
 pub fn pick_best(plan: &LivePlan, target: f64, config: &LiveConfig) -> Option<LivePick> {
     for salt in 0..8u32 {
         let pool_seed = if salt == 0 {
@@ -143,11 +130,13 @@ pub fn pick_best(plan: &LivePlan, target: f64, config: &LiveConfig) -> Option<Li
         let coarse_metrics: Vec<Metrics> = built
             .iter()
             .map(|(g, o)| {
-                let stat = Overlays {
-                    funnels: Some(&o.funnels),
-                    ice: Some(&o.ice),
-                };
-                measure_metrics(&g.state, &o.hidden, &g.solution, &CHEAP_METRICS, stat)
+                measure_metrics(
+                    &g.state,
+                    &o.hidden,
+                    &g.solution,
+                    &CHEAP_METRICS,
+                    o.overlays(),
+                )
             })
             .collect();
         let coarse = composite_scores(&coarse_metrics);
@@ -173,11 +162,7 @@ pub fn pick_best(plan: &LivePlan, target: f64, config: &LiveConfig) -> Option<Li
             .iter()
             .map(|&i| {
                 let (g, o) = &built[i];
-                let stat = Overlays {
-                    funnels: Some(&o.funnels),
-                    ice: Some(&o.ice),
-                };
-                measure_metrics(&g.state, &o.hidden, &g.solution, &fine_opts, stat)
+                measure_metrics(&g.state, &o.hidden, &g.solution, &fine_opts, o.overlays())
             })
             .collect();
         let fine = composite_scores(&fine_measured);
@@ -191,12 +176,12 @@ pub fn pick_best(plan: &LivePlan, target: f64, config: &LiveConfig) -> Option<Li
         let idx = assign_slots(&slotables, &[target])[0];
 
         let (level, overlays) = built[order[idx]].clone();
-        let (optimal, two_star_max) = cutoffs_for(&level, &overlays);
+        let cutoffs = cutoffs_for(&level, &overlays);
         return Some(LivePick {
             level,
             overlays,
-            optimal,
-            two_star_max,
+            optimal: cutoffs.optimal,
+            two_star_max: cutoffs.two_star_max,
             score: fine[idx],
             metrics: fine_measured[idx].clone(),
         });

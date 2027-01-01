@@ -710,7 +710,7 @@ export function core_version() {
 /**
  * Run the live selection loop (`pickBest`) core-side. `mechanics_mask`: 1 = hidden,
  * 2 = funnel, 4 = ice (registry order is fixed internally). Returns `undefined` when every
- * salted pool comes up empty — the JS side then falls back to its light generator.
+ * salted pool comes up empty. There is no other generator, so the JS side then reports an error.
  * @param {number} level
  * @param {number} colors
  * @param {number} bottles
@@ -743,27 +743,6 @@ export function rng_sample(seed, n) {
     var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
     return v1;
-}
-
-/**
- * Whether the player is provably circling (every reachable state already visited this
- * attempt, and no win among them). A search that exceeds the budget answers false. This export
- * takes no concealment and no ice, so it treats the board as fully revealed and thawed.
- * [`Board::view`] checks the board with all its overlays.
- * @param {Uint8Array} cells
- * @param {number} bottles
- * @param {number} capacity
- * @param {Uint8Array} funnels
- * @param {number} max_nodes
- * @returns {boolean}
- */
-export function stuck_check(cells, bottles, capacity, funnels, max_nodes) {
-    const ptr0 = passArray8ToWasm0(cells, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray8ToWasm0(funnels, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.stuck_check(ptr0, len0, bottles, capacity, ptr1, len1, max_nodes);
-    return ret !== 0;
 }
 
 /**

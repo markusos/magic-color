@@ -16,7 +16,7 @@
 use std::collections::HashSet;
 
 use magic_color_core::engine::is_complete;
-use magic_color_core::solver::canonical;
+use magic_color_core::solver::key_without_overlays;
 use magic_color_core::types::NO_COLOR;
 
 #[path = "shared/level_file.rs"]
@@ -42,12 +42,7 @@ fn main() {
 
     for l in &levels {
         let board = decode(l);
-        let Board {
-            state,
-            funnels,
-            ice,
-            ..
-        } = &board;
+        let Board { state, set } = &board;
 
         // --- G4: static checks ---
         if state.tubes.iter().all(|t| is_complete(t, state.capacity)) {
@@ -69,10 +64,10 @@ fn main() {
                 &format!("twoStarMax {} <= optimal {}", l.two_star_max, l.optimal),
             );
         }
-        if l.mechanics.iter().any(|m| m == "funnel") && funnels.iter().all(|&f| f == NO_COLOR) {
+        if l.mechanics.iter().any(|m| m == "funnel") && set.funnels.iter().all(|&f| f == NO_COLOR) {
             fail(l.level, "funnel chapter level shows no funnel");
         }
-        if l.mechanics.iter().any(|m| m == "ice") && ice.iter().all(|t| t.trigger == NO_COLOR) {
+        if l.mechanics.iter().any(|m| m == "ice") && set.ice.iter().all(|t| t.trigger == NO_COLOR) {
             fail(l.level, "ice chapter level shows no ice");
         }
 
@@ -101,7 +96,7 @@ fn main() {
     // Distinct-board sanity across the whole committed set (mirrors the bake's per-pool dedupe).
     let mut seen: HashSet<Vec<u128>> = HashSet::new();
     for l in &levels {
-        if !seen.insert(canonical(&decode(l).state)) {
+        if !seen.insert(key_without_overlays(&decode(l).state)) {
             fail(l.level, "duplicate board in the committed set");
         }
     }

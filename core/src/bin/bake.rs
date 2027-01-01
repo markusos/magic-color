@@ -29,8 +29,8 @@ use magic_color_core::progression::{
     campaign_density, chapter_for_level, phase_for_level, seed_for_level, target_percentile,
     Mechanic, CAMPAIGN_LENGTH, CHAPTER_LEN, MECHANIC_SETS, SHAPES,
 };
-use magic_color_core::search::{optimal_capped_line, Overlays};
-use magic_color_core::solver::canonical;
+use magic_color_core::search::optimal_capped_line;
+use magic_color_core::solver::key_without_overlays;
 use magic_color_core::state::State;
 use magic_color_core::types::{color_index, color_name, NO_COLOR};
 use magic_color_core::CORE_VERSION;
@@ -115,10 +115,10 @@ struct GoldenLineOut {
     line: Vec<(u8, u8)>,
 }
 
-/// Content hash of the crate sources (FNV-1a 64, hex) — the Rust analogue of
-/// `currentGeneratorVersion()`: names this bake's provenance in `scripts/build-history/` so
-/// distinct crate versions never collide, and seeds the G5 freshness check. Compile-time
-/// `CARGO_MANIFEST_DIR` is fine here — the bake is a dev-machine tool run from the repo.
+/// Content hash of the crate sources (FNV-1a 64, hex). It names the core in the `provenance.json` of
+/// this bake folder only. No freshness check reads it: `scripts/emit-baked-from-rust.ts` stamps the
+/// committed levels with the hash from `scripts/levelVersion.ts`. Compile-time `CARGO_MANIFEST_DIR`
+/// is fine here — the bake is a dev-machine tool run from the repo.
 fn crate_source_hash() -> String {
     const MANIFEST: &str = env!("CARGO_MANIFEST_DIR");
     let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(format!("{MANIFEST}/src"))
@@ -250,10 +250,7 @@ fn main() {
                             dead_end_node_budget: 50_000,
                             dead_end_seed: tag as u32,
                         },
-                        Overlays {
-                            funnels: Some(&overlays.funnels),
-                            ice: Some(&overlays.ice),
-                        },
+                        overlays.overlays(),
                     );
                     Candidate {
                         level,
@@ -395,10 +392,7 @@ fn main() {
                     state,
                     &chosen.overlays.hidden,
                     GOLDEN_LINE_BUDGET,
-                    Overlays {
-                        funnels: Some(&chosen.overlays.funnels),
-                        ice: Some(&chosen.overlays.ice),
-                    },
+                    chosen.overlays.overlays(),
                 )
                 .unwrap_or_else(|| panic!("no golden line for the exact optimum (L{level_no})"))
             } else {
@@ -430,7 +424,7 @@ fn main() {
                 )
             })
             .collect();
-        let key = canonical(&State {
+        let key = key_without_overlays(&State {
             tubes,
             capacity: b.capacity,
         });

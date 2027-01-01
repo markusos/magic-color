@@ -199,8 +199,8 @@ ever flags this path, which nothing suggests.
   `difficultyForPercentile(p): Difficulty` in `types.ts` (bake-irrelevant, alongside the `Difficulty`
   type); `phaseForLevel` (progression) and the load path's random/daily phase both call it, and the
   duplicated `phaseForTarget` is gone.
-- **Rust cell encoding — addressed.** `generate_live` (wasm.rs) now calls `encode_cells` instead of
-  a second copy of its body.
+- **Rust cell encoding — addressed.** `State::to_cells` and `State::from_cells` (state.rs) hold the flat cell
+  layout, and `wasm.rs` calls them.
 
 #### M4 — Move the ice-art data out of `Bottle.tsx`
 
@@ -261,7 +261,7 @@ Everything with real value has been implemented this pass:
 - ~~**M1**~~ unify board-install paths — **done** (`installBoard`).
 - ~~**M2**~~ memoize the `viewOf` wasm crossing — **done** (the `useMemo`; the structural split
   deliberately not built).
-- ~~**M3** phase bucketer~~ — **done** (`difficultyForPercentile`). The Rust `encode_cells`
+- ~~**M3** phase bucketer~~ — **done** (`difficultyForPercentile`). The Rust cell encoding
   dedup is **done** too.
 - ~~**M4**~~ ice-art extraction — **done** (`iceGeometry.ts`).
 

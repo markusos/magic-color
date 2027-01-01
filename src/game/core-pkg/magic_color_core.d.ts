@@ -126,7 +126,7 @@ export function core_version(): string;
 /**
  * Run the live selection loop (`pickBest`) core-side. `mechanics_mask`: 1 = hidden,
  * 2 = funnel, 4 = ice (registry order is fixed internally). Returns `undefined` when every
- * salted pool comes up empty — the JS side then falls back to its light generator.
+ * salted pool comes up empty. There is no other generator, so the JS side then reports an error.
  */
 export function generate_live(level: number, colors: number, bottles: number, capacity: number, seed: number, mechanics_mask: number, density_hidden: number, density_funnel: number, density_ice: number, target: number, pool_size: number, finalists: number, fine_dead_end_samples: number): LiveLevel | undefined;
 
@@ -135,14 +135,6 @@ export function generate_live(level: number, colors: number, bottles: number, ca
  * self-check the adapter can assert at init.
  */
 export function rng_sample(seed: number, n: number): Float64Array;
-
-/**
- * Whether the player is provably circling (every reachable state already visited this
- * attempt, and no win among them). A search that exceeds the budget answers false. This export
- * takes no concealment and no ice, so it treats the board as fully revealed and thawed.
- * [`Board::view`] checks the board with all its overlays.
- */
-export function stuck_check(cells: Uint8Array, bottles: number, capacity: number, funnels: Uint8Array, max_nodes: number): boolean;
 
 /**
  * Start a fresh attempt: clear the registry and record the initial board.
@@ -244,7 +236,6 @@ export interface InitOutput {
     readonly core_version: () => [number, number];
     readonly generate_live: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;
     readonly rng_sample: (a: number, b: number) => [number, number];
-    readonly stuck_check: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly stuck_reset: (a: number, b: number, c: number, d: number) => void;
     readonly stuck_visit: (a: number, b: number, c: number, d: number) => void;
     readonly stuck_visited_count: () => number;

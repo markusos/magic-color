@@ -7,12 +7,11 @@ use std::collections::HashSet;
 
 use crate::engine::{is_complete, is_won};
 use crate::rng::Mulberry32;
-use crate::solver::{bfs_optimal, canonical, solve, DEFAULT_MAX_NODES};
+use crate::solver::{bfs_optimal, key_without_overlays, solve, DEFAULT_MAX_NODES};
 use crate::state::{Key, State, Tube, MAX_CAP, MAX_TUBES};
-use crate::types::Move;
+use crate::types::{Move, PALETTE};
 
-pub const DEFAULT_CAPACITY: u8 = 4;
-pub const MAX_COLORS: usize = 12; // palette size
+pub const MAX_COLORS: usize = PALETTE.len();
 const MAX_RETRIES: usize = 300;
 const PAR_SAMPLE_CAP: usize = 50;
 
@@ -263,7 +262,7 @@ pub fn generate_candidates(
         else {
             continue;
         };
-        if !seen.insert(canonical(&state)) {
+        if !seen.insert(key_without_overlays(&state)) {
             continue;
         }
         candidates.push(GeneratedLevel {
@@ -313,7 +312,7 @@ mod tests {
     fn candidates_are_distinct() {
         let out = generate_candidates(3, 5, 4, 999, 5, 200).unwrap();
         assert!(out.len() >= 2);
-        let keys: HashSet<Key> = out.iter().map(|l| canonical(&l.state)).collect();
+        let keys: HashSet<Key> = out.iter().map(|l| key_without_overlays(&l.state)).collect();
         assert_eq!(keys.len(), out.len());
     }
 

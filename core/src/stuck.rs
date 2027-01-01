@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use crate::overlays::Overlays;
-use crate::search::{capped_successors, is_solved};
+use crate::search::capped_successors;
 use crate::state::{canonical_key, state_key, tube_words, Hidden, Key, State};
 
 /// The boards the player reached in this attempt.
@@ -75,7 +75,7 @@ pub fn is_stuck_in_loop(
             return false; // inconclusive — don't nag
         }
         for next in capped_successors(&state, &hidden, overlays) {
-            if is_solved(&next.state, &next.hidden, overlays) {
+            if overlays.is_solved(&next.state, &next.hidden) {
                 return false;
             }
             if !visited.contains(&state_key(&next.state, None, overlays)) {

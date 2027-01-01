@@ -164,6 +164,34 @@ pub fn two_star_max(
     }
 }
 
+/// The star cutoffs of a board and where they come from.
+pub struct StarCutoffs {
+    /// The 3-star cutoff.
+    pub optimal: u32,
+    /// `false`: the search ran out of budget, so `optimal` is the replay of the stored solution.
+    pub optimal_exact: bool,
+    pub two_star_max: u32,
+}
+
+/// The star cutoffs under two node budgets. With an A* budget of 0 only a solved board has an exact
+/// optimum, and a tier budget of 0 skips the tier sweep.
+pub fn star_cutoffs(
+    state: &State,
+    hidden: &Hidden,
+    solution: &[Move],
+    optimal_budget: usize,
+    tier_budget: usize,
+    overlays: Overlays,
+) -> StarCutoffs {
+    let exact = optimal_capped_moves(state, hidden, optimal_budget, overlays);
+    let optimal = exact.unwrap_or_else(|| capped_solve_moves(state, solution, hidden) as u32);
+    StarCutoffs {
+        optimal,
+        optimal_exact: exact.is_some(),
+        two_star_max: two_star_max(state, hidden, optimal, tier_budget, overlays),
+    }
+}
+
 /// Measure a candidate's difficulty metrics — port of `measureMetrics` (same fallbacks,
 /// same tier-trust rule).
 pub fn measure_metrics(
@@ -174,12 +202,18 @@ pub fn measure_metrics(
     overlays: Overlays,
 ) -> Metrics {
     let colors = distinct_colors(state);
-    let exact = optimal_capped_moves(state, hidden, opts.optimal_node_budget, overlays);
-    let optimal = exact.unwrap_or_else(|| capped_solve_moves(state, solution, hidden) as u32);
+    let cutoffs = star_cutoffs(
+        state,
+        hidden,
+        solution,
+        opts.optimal_node_budget,
+        opts.tier_node_budget,
+        overlays,
+    );
     Metrics {
-        optimal,
-        optimal_exact: exact.is_some(),
-        two_star_max: two_star_max(state, hidden, optimal, opts.tier_node_budget, overlays),
+        optimal: cutoffs.optimal,
+        optimal_exact: cutoffs.optimal_exact,
+        two_star_max: cutoffs.two_star_max,
         forced_move_ratio: forced_move_ratio(state, solution, overlays),
         dead_end_density: dead_end_density(
             state,
@@ -197,7 +231,7 @@ pub fn measure_metrics(
     }
 }
 
-/// `SCORE_WEIGHTS` — shared constants, G5-checked.
+/// The weights of the composite score. Only the core has them.
 pub const W_DEAD_END: f64 = 1.5;
 pub const W_FORCED: f64 = 1.0;
 pub const W_MOVES_PER_COLOR: f64 = 1.0;
@@ -273,7 +307,8 @@ pub struct Slotable<'a> {
 
 const ROTATION_PENALTY: f64 = 0.05;
 
-fn quantile(sorted_asc: &[f64], p: f64) -> f64 {
+/// The value at percentile `p` of an ascending list (JS `Math.round` semantics), 0 for an empty one.
+pub(crate) fn quantile(sorted_asc: &[f64], p: f64) -> f64 {
     if sorted_asc.is_empty() {
         return 0.0;
     }
