@@ -136,8 +136,10 @@ interface SettingsStore extends Persisted {
    */
   resetAll: () => void;
   toggleInspector: () => void;
-  /** Expand/collapse the inspector overlay without disabling it (the ⓘ button + the panel's ✕). */
+  /** Open or close the inspector popover without disabling it (the ⓘ button). */
   toggleInspectorOpen: () => void;
+  /** Close the inspector popover. Safe to call again while it animates out. */
+  closeInspector: () => void;
   toggleRevealHidden: () => void;
   toggleFreePour: () => void;
 }
@@ -226,6 +228,7 @@ export const useSettings = create<SettingsStore>((set, get) => {
       save(persistedOf(get())); // inspectorOpen + the cheats are ephemeral, excluded from persistedOf
     },
     toggleInspectorOpen: () => set({ inspectorOpen: !get().inspectorOpen }),
+    closeInspector: () => set({ inspectorOpen: false }),
     toggleRevealHidden: () => set({ revealHidden: !get().revealHidden }),
     toggleFreePour: () => set({ freePour: !get().freePour }),
   };
