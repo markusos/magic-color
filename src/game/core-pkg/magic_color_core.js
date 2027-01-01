@@ -29,9 +29,9 @@ export class Board {
         return TapResult.__wrap(ret);
     }
     /**
-     * First move of an optimal continuation (the in-game hint / auto-solve step), or `-1` when
-     * there is nothing to suggest (solved, stuck, or node budget exhausted). Encoded as
-     * `(from << 8) | to` — bottle counts are ≤ 15, so a byte each is generous.
+     * First move of a shortest win (the in-game hint / auto-solve step), encoded as
+     * `(from << 8) | to`. `-1` means that no move helps: the board is solved, or no win is
+     * reachable. `-2` means that the search used its node budget, so there is no verdict.
      * @param {number} max_nodes
      * @returns {number}
      */
@@ -747,8 +747,9 @@ export function rng_sample(seed, n) {
 
 /**
  * Whether the player is provably circling (every reachable state already visited this
- * attempt) — the core-side `isStuckInLoop`, same conservative semantics (budget-inconclusive
- * ⇒ false).
+ * attempt, and no win among them). A search that exceeds the budget answers false. This export
+ * takes no concealment and no ice, so it treats the board as fully revealed and thawed.
+ * [`Board::view`] checks the board with all its overlays.
  * @param {Uint8Array} cells
  * @param {number} bottles
  * @param {number} capacity

@@ -1,8 +1,9 @@
 /**
  * Tube-order shuffle: a display transform that randomizes the left-to-right position of a board's
- * bottles. Like {@link ./recolor}, it changes only presentation — a tube has no identity, so
- * permuting positions is invisible to the engine and solver (every pour simply relabels with the
- * permutation). Solvability, par, and the optimal move count are all preserved. Re-rolled on every
+ * bottles. Like {@link ./recolor}, it changes only presentation. A tube's identity is its cells plus
+ * its funnel, ice and concealment, not its position. So the overlays must move with the bottles: then
+ * every pour simply relabels with the permutation, and solvability, par, and the optimal move count
+ * are all preserved. Re-rolled on every
  * restart, it stops a solved level from being replayed purely from positional muscle memory, the
  * same reason colors are re-rolled.
  *

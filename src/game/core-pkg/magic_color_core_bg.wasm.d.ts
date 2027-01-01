@@ -85,9 +85,9 @@ export const stuck_check: (a: number, b: number, c: number, d: number, e: number
 export const stuck_reset: (a: number, b: number, c: number, d: number) => void;
 export const stuck_visit: (a: number, b: number, c: number, d: number) => void;
 export const stuck_visited_count: () => number;
-export const __wbg_set_tapresult_next_hidden: (a: number, b: number, c: number) => void;
-export const __wbg_set_tapresult_mv: (a: number, b: number, c: number) => void;
 export const __wbg_get_tapresult_mv: (a: number) => [number, number];
+export const __wbg_set_tapresult_mv: (a: number, b: number, c: number) => void;
+export const __wbg_set_tapresult_next_hidden: (a: number, b: number, c: number) => void;
 export const __wbg_get_tapresult_next_hidden: (a: number) => [number, number];
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;

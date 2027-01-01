@@ -438,13 +438,6 @@ pub fn generate_live(
 
     let pick = pick_best(&plan, target, &config)?;
     let state = &pick.level.state;
-    let cap = state.capacity as usize;
-    let mut cells = vec![NO_COLOR; state.tubes.len() * cap];
-    for (b, t) in state.tubes.iter().enumerate() {
-        for (i, &c) in t.cells().iter().enumerate() {
-            cells[b * cap + i] = c;
-        }
-    }
     let mut solution = Vec::with_capacity(pick.level.solution.len() * 4);
     for m in &pick.level.solution {
         solution.extend_from_slice(&[m.from, m.to, m.count, m.color]);
@@ -457,7 +450,7 @@ pub fn generate_live(
 
     let m = &pick.metrics;
     Some(LiveLevel {
-        cells,
+        cells: encode_cells(state),
         bottles: state.tubes.len() as u8,
         capacity: state.capacity,
         solution,

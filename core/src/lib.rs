@@ -4,8 +4,9 @@
 //! level bake), `wasm-pack build` produces the in-browser worker module. All shared logic is
 //! target-agnostic; platform slivers (threads, IO, JS bindings) live behind `cfg`.
 //!
-//! The JS core (`src/game/*.ts`) stays authoritative until cutover (PLAN.md F4); everything
-//! here is validated against it via the `exe/test` gate (shared vectors + conformance traces).
+//! This crate is the only implementation of the game rules. The app reaches it through the wasm,
+//! and the JS core it was ported from is gone. The `exe/test` gate pins it with golden vectors and
+//! compares its searches with a brute-force reference.
 
 pub mod difficulty;
 pub mod engine;
