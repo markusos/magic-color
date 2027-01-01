@@ -10,7 +10,7 @@
  * as its `autoSolve` / `cancelAutoSolve` actions, and calls `stop()` from every path that takes over
  * the board (a manual tap, undo, restart, a board load).
  */
-import type { GameState } from '../game/types';
+import type { Pour } from './attempt';
 import { cueForTap, planTap } from './session';
 import { feedback } from '../audio/feedback';
 import { solveMove, type SolveOutcome } from './solverWorker';
@@ -37,8 +37,8 @@ const AUTO_SOLVE_NOTICE_MS = 5_000;
 export interface AutoSolveDeps {
   get: () => GameStore;
   set: (partial: Partial<GameStore>) => void;
-  /** The store's board-commit: applies a new board, derives status, and records a win. */
-  commit: (current: GameState, extra: Partial<GameStore>) => void;
+  /** Play a pour on the board in play, exactly as a tap does: undo history, status, and the win record. */
+  applyPour: (pour: Pour) => void;
 }
 
 export interface AutoSolveController {
@@ -48,7 +48,7 @@ export interface AutoSolveController {
   stop: () => void;
 }
 
-export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveController {
+export function createAutoSolve({ get, set, applyPour }: AutoSolveDeps): AutoSolveController {
   // `gen` is bumped on every start/stop; in-flight worker callbacks and the between-move timer capture
   // the generation they belong to and no-op if it has moved on (so a stale solve from a cancelled run
   // can never apply a move to the current board).
@@ -115,14 +115,7 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
         halt('No further moves');
         return;
       }
-      commit(plan.next, {
-        history: [...get().history, current],
-        hiddenHistory: [...get().hiddenHistory, hidden],
-        hidden: plan.revealedHidden,
-        moves: [...get().moves, plan.move],
-        selected: null,
-        hint: null,
-      });
+      applyPour(plan);
       applied++;
       // Play the move's natural cue — including the win chime on the final move.
       const cue = cueForTap(plan, get().status, from, to);

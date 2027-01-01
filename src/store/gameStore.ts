@@ -45,6 +45,7 @@ import { useSettings } from './settings';
 import type { CampaignStats } from './progressStats';
 import { deferAfterPaint } from './deferAfterPaint';
 import { feedback } from '../audio/feedback';
+import { afterPour, type Pour } from './attempt';
 import { createAutoSolve } from './autoSolve';
 import { createHint, type HintUnavailableReason } from './hint';
 import { clearOwnedStorage } from '../storage';
@@ -355,20 +356,21 @@ export const useGameStore = create<GameStore>((set, get) => {
    * whatever it keeps (see {@link MODES}). EVERY board change comes through here (a pour, an undo, a
    * restart, a fresh board), so this is where a pending hint for the old board is cancelled.
    */
-  const commit = (current: GameState, extra: Partial<GameStore>) => {
+  const commit = (change: Pick<GameStore, 'current'> & Partial<GameStore>) => {
     hintCtl.cancel();
-    const hidden = extra.hidden ?? get().hidden;
-    const funnels = extra.funnels ?? get().funnels;
-    const ice = extra.ice ?? get().ice;
+    const { current, hidden, funnels, ice } = { ...get(), ...change };
     // Record every committed board into the core's visited registry (inserts are idempotent,
     // so undo targets are fine), then derive status — F6: one core call; the stuck check
     // consults the same registry internally.
     wasmStuck.visit(current);
     const status = deriveStatus(current, { hidden, funnels, ice });
-    set({ current, status, ...extra });
+    set({ status, ...change });
 
     if (status === 'won') MODES[get().mode].recordWin();
   };
+
+  /** Play a pour that the core has decided. */
+  const applyPour = (pour: Pour) => commit(afterPour(get(), pour));
 
   /**
    * The reset fields shared by every "install a freshly generated board" path (`applyLevel`,
@@ -411,7 +413,7 @@ export const useGameStore = create<GameStore>((set, get) => {
   // and the `autoSolve` action below cancels the hint in turn. Every path that takes over the board ends
   // both: `commit` and `beginLoad` cancel the hint, and the takeover paths stop the auto-solve run
   // (`commit` itself must not, because the run commits its own pours).
-  const autoSolver = createAutoSolve({ get, set, commit });
+  const autoSolver = createAutoSolve({ get, set, applyPour });
   const hintCtl = createHint({
     get,
     set,
@@ -439,7 +441,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       funnels: generated.funnels,
       ice: generated.ice,
     });
-    commit(board, { ...freshBoardState(generated, board, overlays), ...modeFields });
+    commit({ current: board, ...freshBoardState(generated, board, overlays), ...modeFields });
     beforeLoad = null; // only now: a commit that throws still needs it
   };
 
@@ -806,14 +808,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           set({ selected: current.bottles[i]!.length > 0 ? i : null, hint: null });
           return;
         }
-        commit(fp.next, {
-          history: [...get().history, current],
-          hiddenHistory: [...get().hiddenHistory, hidden],
-          hidden: fp.revealedHidden,
-          moves: [...get().moves, fp.move],
-          selected: null,
-          hint: null,
-        });
+        applyPour(fp);
         feedback('pour', fp.next.bottles[i]!.length / fp.next.capacity);
         return;
       }
@@ -839,17 +834,9 @@ export const useGameStore = create<GameStore>((set, get) => {
           });
           break;
         }
-        case 'pour': {
-          commit(plan.next, {
-            history: [...get().history, current],
-            hiddenHistory: [...get().hiddenHistory, hidden],
-            hidden: plan.revealedHidden,
-            moves: [...get().moves, plan.move],
-            selected: null,
-            hint: null,
-          });
+        case 'pour':
+          applyPour(plan);
           break;
-        }
       }
 
       // Fire the matching audio/haptic cue off the (now-applied) outcome — a thin adapter over the
@@ -871,7 +858,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       // Undo rewinds the board but NOT the rating: `undos` keeps climbing (it counts toward the
       // star score), and `visited` stays monotonic so re-treading the same branch still reads as
       // circling. `visited` already holds `previous`, so the rewound board is never falsely `stuck`.
-      commit(previous, {
+      commit({
+        current: previous,
         history: history.slice(0, -1),
         hiddenHistory: hiddenHistory.slice(0, -1),
         hidden: hiddenHistory[hiddenHistory.length - 1]!,
@@ -895,7 +883,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       const { board, overlays } = recolorBoard(shuffled.state, shuffled.overlays);
       const first = get().initialFirstMove;
       wasmStuck.reset(board); // restart = a fresh attempt: re-seed the visited registry
-      commit(board, {
+      commit({
+        current: board,
         ...clearedAttempt(),
         hidden: overlays.hidden,
         funnels: overlays.funnels,
