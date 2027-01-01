@@ -3,8 +3,13 @@
 //!
 //! Two tubes with equal cells are interchangeable only if their funnel and their ice are equal
 //! too. A locked empty tube takes one color, and an unlocked empty tube takes all of them, so a
-//! pour that swaps their contents can be progress. State keys and move prunes both use
-//! [`Overlays::tube_class`], so they always agree on that answer.
+//! pour that swaps their contents can be progress. Each state key and each move prune asks
+//! [`Overlays::tube_class`].
+//!
+//! The answers differ in one point: thawed ice. The player-move prunes and the node store of the A*
+//! pass the thawed colors, so that ice does not count. `state_key` does not know them, so there it
+//! still counts. That key is finer: it can keep two equal boards apart, but it never merges two
+//! different ones.
 
 use crate::funnels::{accepts, Funnels};
 use crate::ice::{capped_colors, Ice};

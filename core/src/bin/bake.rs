@@ -115,10 +115,10 @@ struct GoldenLineOut {
     line: Vec<(u8, u8)>,
 }
 
-/// Content hash of the crate sources (FNV-1a 64, hex) — the Rust analogue of
-/// `currentGeneratorVersion()`: names this bake's provenance in `scripts/build-history/` so
-/// distinct crate versions never collide, and seeds the G5 freshness check. Compile-time
-/// `CARGO_MANIFEST_DIR` is fine here — the bake is a dev-machine tool run from the repo.
+/// Content hash of the crate sources (FNV-1a 64, hex). It names the core in the `provenance.json` of
+/// this bake folder only. No freshness check reads it: `scripts/emit-baked-from-rust.ts` stamps the
+/// committed levels with the hash from `scripts/levelVersion.ts`. Compile-time `CARGO_MANIFEST_DIR`
+/// is fine here — the bake is a dev-machine tool run from the repo.
 fn crate_source_hash() -> String {
     const MANIFEST: &str = env!("CARGO_MANIFEST_DIR");
     let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(format!("{MANIFEST}/src"))

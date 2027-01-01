@@ -1,8 +1,9 @@
 //! Campaign config — port of `src/game/progression.ts`: the shape menu, chapters, mechanic
-//! densities, level seeds (xmur3), and the difficulty curve. These constants
-//! are shared with JS and G5-checked; `seedForLevel` is exact (integer hash), while
-//! `targetPercentile` goes through `pow` and is only tolerance-comparable cross-language
-//! (deterministic across our own targets via libm — see `jsnum`).
+//! densities, level seeds (xmur3), and the difficulty curve. The bake uses
+//! these constants, and live boards use the copy in `progression.ts`, so change both together.
+//! `seedForLevel` is exact (integer hash), while `targetPercentile` goes through `pow` and is only
+//! tolerance-comparable cross-language (deterministic across our own targets via libm — see
+//! `jsnum`).
 
 use crate::jsnum::pow;
 

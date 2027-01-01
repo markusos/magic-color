@@ -123,6 +123,7 @@ pub type Hidden = Vec<u16>;
 /// Order-independent canonical key for a (board, concealment) state under its overlays. Sorted
 /// per-tube `(packed cells, hidden mask, overlay class)` words. The class is 0 for an ordinary
 /// tube, so a board without overlays has the same key with or without an all-clear overlay set.
+/// Thawed ice still counts here (see the module docs of `overlays`).
 pub type Key = Vec<u128>;
 
 pub fn state_key(state: &State, hidden: Option<&Hidden>, overlays: Overlays) -> Key {

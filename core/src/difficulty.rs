@@ -197,7 +197,7 @@ pub fn measure_metrics(
     }
 }
 
-/// `SCORE_WEIGHTS` — shared constants, G5-checked.
+/// The weights of the composite score. Only the core has them.
 pub const W_DEAD_END: f64 = 1.5;
 pub const W_FORCED: f64 = 1.0;
 pub const W_MOVES_PER_COLOR: f64 = 1.0;
