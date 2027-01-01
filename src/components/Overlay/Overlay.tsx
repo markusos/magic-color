@@ -1,6 +1,7 @@
 import { useId, type ComponentProps, type ComponentType, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { type GameMode, useGameStore } from '../../store/gameStore';
+import { CAMPAIGN_LENGTH } from '../../game/progression';
 import { rateAttempt } from '../../game/stars';
 import { Modal } from '../Modal';
 import { campaignEnd } from './campaignEnd';
@@ -22,7 +23,9 @@ const WIN_PANELS: Record<GameMode, ComponentType<ComponentProps<typeof WinPanel>
  */
 export function Overlay({ boardRef }: { boardRef?: RefObject<HTMLElement | null> }) {
   const status = useGameStore((s) => s.status);
-  const WinContents = WIN_PANELS[useGameStore((s) => s.mode)];
+  const mode = useGameStore((s) => s.mode);
+  const WinContents = WIN_PANELS[mode];
+  const lastLevel = useGameStore((s) => s.level >= CAMPAIGN_LENGTH);
   const moves = useGameStore((s) => s.moves.length);
   const undos = useGameStore((s) => s.undos);
   const optimal = useGameStore((s) => s.optimal);
@@ -30,17 +33,26 @@ export function Overlay({ boardRef }: { boardRef?: RefObject<HTMLElement | null>
   const hintUsed = useGameStore((s) => s.hintUsed);
   const rescuing = useGameStore((s) => s.rescuing);
   const rescueTimedOut = useGameStore((s) => s.rescueResult === 'timeout');
-  // A prop keeps its value during the exit animation. The store then already holds the next board.
   const ending = useGameStore(useShallow(campaignEnd));
   const titleId = useId();
   const { score, stars } = rateAttempt({ moves, undos, hintUsed, optimal, twoStarMax });
 
   // No `onDismiss`: the attempt is over and the panel exists to make the player choose what happens
   // next (Next Level / Restart / Go Back / Share), so there is nothing sensible for Escape to do.
+  // The win panel gets its board as props: they keep their values during the exit animation, when the store
+  // already holds the next board.
   return (
     <Modal open={status !== 'playing'} titleId={titleId} fallbackFocusRef={boardRef}>
       {status === 'won' ? (
-        <WinContents stars={stars} score={score} ending={ending} titleId={titleId} />
+        <WinContents
+          mode={mode}
+          stars={stars}
+          score={score}
+          optimal={optimal}
+          lastLevel={lastLevel}
+          ending={ending}
+          titleId={titleId}
+        />
       ) : (
         <DeadEndPanel
           stuck={status === 'stuck'}

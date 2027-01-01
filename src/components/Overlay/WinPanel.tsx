@@ -10,9 +10,8 @@
  */
 import { motion } from 'framer-motion';
 import { CalendarDays, Check, Home, Share, Trophy } from 'lucide-react';
-import { useGameStore } from '../../store/gameStore';
+import { type GameMode, useGameStore } from '../../store/gameStore';
 import { dailyShareText } from '../../game/daily';
-import { CAMPAIGN_LENGTH } from '../../game/progression';
 import { navigate } from '../../useHashRoute';
 import type { Stars as StarCount } from '../../game/stars';
 import { Stars } from '../Stars/Stars';
@@ -23,22 +22,26 @@ import modal from '../Modal.module.css';
 import styles from './Overlay.module.css';
 
 export function WinPanel({
+  mode,
   stars,
   score,
+  optimal,
+  lastLevel,
   ending,
   titleId,
 }: {
+  mode: GameMode;
   stars: StarCount;
   score: number;
+  optimal: number;
+  /** Whether the campaign has no level after this one. */
+  lastLevel: boolean;
   ending: CampaignEnd | null;
   titleId: string;
 }) {
-  const optimal = useGameStore((s) => s.optimal);
   const newBest = useGameStore((s) => s.newBest);
   const nextLevel = useGameStore((s) => s.nextLevel);
-  const mode = useGameStore((s) => s.mode);
   const endlessStreak = useGameStore((s) => s.endlessStreak);
-  const lastLevel = useGameStore((s) => s.level >= CAMPAIGN_LENGTH);
   const dailyKey = useGameStore((s) => s.dailyKey);
   const dailyLate = useGameStore((s) => s.dailyLate);
   const dailyStreak = useGameStore((s) => s.dailyStreak);

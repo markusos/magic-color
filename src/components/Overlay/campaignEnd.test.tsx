@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CAMPAIGN_LENGTH, CHAPTER_LEN } from '../../game/progression';
 import type { Stars } from '../../game/stars';
@@ -127,5 +127,26 @@ describe('the end of the campaign', () => {
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Perfect!');
     expect(screen.getByRole('button', { name: 'Play Random' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Home' })).not.toBeInTheDocument();
+  });
+
+  it('shows no finale on a level past the campaign', () => {
+    solve(1, CAMPAIGN_LENGTH, 2);
+    winLevel(CAMPAIGN_LENGTH + 1);
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Perfect!');
+    expect(screen.getByRole('button', { name: 'Play Random' })).toBeInTheDocument();
+  });
+});
+
+describe('while the panel leaves', () => {
+  it.each([
+    { level: CAMPAIGN_LENGTH - 1, first: 1, button: 'Next Level' },
+    { level: CAMPAIGN_LENGTH, first: 1, button: 'Play Random' },
+    { level: CAMPAIGN_LENGTH, first: 2, button: 'Play Random' },
+  ])('keeps its text on level $level, solved from $first', ({ level, first, button }) => {
+    solve(first, level - 1, 2);
+    winLevel(level);
+    const { textContent } = screen.getByRole('dialog');
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(textContent ?? '', { normalizeWhitespace: false });
   });
 });
