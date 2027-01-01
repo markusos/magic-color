@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 /** A winning line: one `[from, to]` pair of tube indices for each pour. */
 export type Line = [number, number][];
 
-/** `null` marks a board for which no line is known. `verify` then checks its static facts only. */
+/** `null` marks a board that the bake found no line for. A committed board must have a line. */
 export interface GoldenLine {
   level: number;
   line: Line | null;
@@ -51,19 +51,23 @@ export function mergeGoldenLines(
   }));
 }
 
-/** Write the `verify` input. Throws if a level has no entry, because `verify` would skip it in silence. */
-export function writeVerifyInput(
-  dir: string,
-  levels: readonly Board[],
-  golden: readonly GoldenLine[],
-): { withoutLine: number[] } {
-  const lines = new Map(golden.map((l) => [l.level, l.line]));
-  const missing = levels.filter((l) => !lines.has(l.level)).map((l) => l.level);
-  if (missing.length > 0) {
-    throw new Error(`levels.golden.json has no entry for level ${missing.join(', ')}. Run exe/levels.`);
-  }
+/** Throw if a level has no winning line. `verify` would skip its replay and still pass. */
+export function requireLines(levels: readonly Board[], golden: readonly GoldenLine[]): void {
+  const proven = new Set(golden.filter((l) => l.line !== null).map((l) => l.level));
+  const missing = levels.filter((l) => !proven.has(l.level)).map((l) => l.level);
+  if (missing.length === 0) return;
+  throw new Error(
+    `No winning line for level ${missing.join(', ')}, so nothing proves that the board can be won. ` +
+      'The bake writes no line for a board that is too hard for its exact solver, and the old line is ' +
+      'valid only while the board does not change. Make core/src/bin/bake.rs write the replay of the ' +
+      'stored solution for these boards, then run exe/levels.',
+  );
+}
+
+/** Write the `verify` input. Throws if a level has no winning line. */
+export function writeVerifyInput(dir: string, levels: readonly Board[], golden: readonly GoldenLine[]): void {
+  requireLines(levels, golden);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'levels.json'), JSON.stringify(levels));
   writeFileSync(join(dir, 'golden-lines.json'), JSON.stringify(golden));
-  return { withoutLine: levels.filter((l) => lines.get(l.level) === null).map((l) => l.level) };
 }
