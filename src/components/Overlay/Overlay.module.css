@@ -43,6 +43,7 @@
 
 .sub {
   color: var(--text-dim);
+  text-wrap: balance;
   margin: 0 0 var(--space-4);
 }
 

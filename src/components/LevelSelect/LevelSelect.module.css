@@ -19,6 +19,7 @@
   /* Keep clear of the Back button in the corner. */
   margin: 0 36px;
   text-align: center;
+  text-wrap: balance;
   font-size: 1.3rem;
   font-weight: 700;
   color: var(--text);

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
 /** The end of a chapter and of the campaign, and the filter for missing stars, on the smallest phone. */
 
@@ -24,6 +24,12 @@ async function startWith(page: Page, solved: number, stars: number) {
   );
 }
 
+/** The layer with the confetti. It is a direct child of the body, and hidden from screen readers. */
+const confetti = (page: Page) => page.locator('body > div[aria-hidden="true"]');
+
+/** The height in the layout. The entrance of a panel scales its box on the screen. */
+const heightOf = (button: Locator) => button.evaluate((el: HTMLElement) => el.offsetHeight);
+
 /** Win the level in play with the committed winning line. */
 async function win(page: Page, level: number) {
   const line = LINES.find((entry) => entry.level === level)?.line ?? [];
@@ -34,6 +40,7 @@ async function win(page: Page, level: number) {
 
 test('the finale fits a small phone, and large text scrolls to both buttons', async ({ page }) => {
   test.slow(); // 29 pours
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 320, height: 568 });
   await startWith(page, 239, 2);
   await page.goto('/#/play');
@@ -45,9 +52,10 @@ test('the finale fits a small phone, and large text scrolls to both buttons', as
   await expect(dialog).toBeInViewport({ ratio: 1 });
   await expect(page.getByText(/^All 240 levels solved · \d+ of 720 stars$/)).toBeInViewport({ ratio: 1 });
   await expect(random).toBeFocused();
+  await expect(confetti(page)).toHaveCount(0); // reduced motion
   for (const button of [random, home]) {
     await expect(button).toBeInViewport({ ratio: 1 });
-    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    expect(await heightOf(button)).toBeGreaterThanOrEqual(44);
   }
   expect(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 
@@ -80,6 +88,7 @@ test('the end of a chapter shows its summary, and Next Level goes on', async ({ 
   await win(page, 60);
 
   await expect(page.getByRole('dialog', { name: 'Chapter 1 complete' })).toBeInViewport({ ratio: 1 });
+  await expect(confetti(page)).toHaveCount(1);
   await expect(page.getByText(/^1\d\d of 180 stars · /)).toBeInViewport({ ratio: 1 });
   const next = page.getByRole('button', { name: 'Next Level' });
   await expect(next).toBeInViewport({ ratio: 1 });
@@ -100,7 +109,7 @@ test('the filter for missing stars survives Back and a reload, and a 3-star win 
   await expect(page).toHaveURL(/#\/levels\/below-3$/);
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(toggle).toBeFocused();
-  expect((await toggle.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  expect(await heightOf(toggle)).toBeGreaterThanOrEqual(44);
   await expect(page.getByRole('heading', { name: '70 levels below 3 stars' })).toBeInViewport({ ratio: 1 });
 
   await page.getByRole('button', { name: /^2\b/ }).click();
