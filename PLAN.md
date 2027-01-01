@@ -90,7 +90,7 @@ TypeScript (`src/`, unless the path says otherwise):
 - `game/progression.ts` and `core/src/progression.rs`: `MECHANIC_SETS` and the densities. Change both.
 - `game/chapters.ts`: the chapter name.
 - `game/coreWasm.ts`: encode the overlay for `Board`, and decode it from the live pick.
-- `store/hint.ts`, `store/autoSolve.ts`, `store/attempt.ts`: the compiler asks for the new overlay field.
+- `store/hint.ts`, `store/rescue.ts`, `store/autoSolve.ts`, `store/attempt.ts`: the compiler asks for the new overlay field.
   Check that each passes the overlay of the board in play, not an empty one.
 - `components/GameBoard/GameBoard.tsx` and `components/Bottle/Bottle.tsx`: the optional props, the styles,
   a cue that is not a color, and the text in `bottleLabel`.

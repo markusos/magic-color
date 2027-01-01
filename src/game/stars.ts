@@ -40,8 +40,8 @@ export interface Attempt {
 }
 
 /**
- * The score and the rating of an attempt, finished or not. An undo counts toward the score, and a hint
- * caps the rating at 1 star. The live stars, the win panel and the saved record all use this.
+ * The score and the rating of an attempt, finished or not. An undo counts toward the score, and help
+ * (a hint or a "Go Back") caps the rating at 1 star. The live stars, the win panel and the saved record all use this.
  */
 export function rateAttempt({ moves, undos, hintUsed, optimal, twoStarMax }: Attempt): {
   score: number;

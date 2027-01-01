@@ -6,8 +6,8 @@ import styles from './Stats.module.css';
 /**
  * Live star rating for the current attempt, shown under the level header. Starts at three stars
  * and dims as the score crosses each threshold — a running preview of the rating you're heading
- * for. The score counts undos too (`moves + undos`), so the stars visibly drop when you undo. Taking
- * a hint caps the preview (and the recorded result) to 1 star for the rest of the attempt.
+ * for. The score counts undos too (`moves + undos`), so the stars visibly drop when you undo. A hint
+ * or a "Go Back" caps the preview (and the recorded result) to 1 star for the rest of the attempt.
  */
 export function Stats() {
   const moves = useGameStore((s) => s.moves.length);

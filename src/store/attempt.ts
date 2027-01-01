@@ -35,6 +35,29 @@ export function afterPour(
   };
 }
 
+/** The fields that change when the player returns to an earlier board of the attempt. */
+export type Rewound = PlayedBoard & Pick<GameStore, 'undos' | 'selected' | 'hint'>;
+
+/**
+ * The attempt back at the board after `pours` pours. Each pour that it takes back counts as one undo, so
+ * the score stays the same and the rating cannot get better.
+ */
+export function rewindTo(
+  { current, hidden, history, hiddenHistory, moves, undos }: PlayedBoard & Pick<GameStore, 'undos'>,
+  pours: number,
+): Rewound {
+  return {
+    current: history[pours] ?? current,
+    hidden: hiddenHistory[pours] ?? hidden,
+    history: history.slice(0, pours),
+    hiddenHistory: hiddenHistory.slice(0, pours),
+    moves: moves.slice(0, pours),
+    undos: undos + (moves.length - pours),
+    selected: null,
+    hint: null,
+  };
+}
+
 /**
  * The per-attempt fields, cleared.
  *
@@ -61,6 +84,8 @@ type ClearedAttempt = Pick<
   | 'hintLoading'
   | 'hintUnavailable'
   | 'hintUnavailableReason'
+  | 'rescuing'
+  | 'rescueResult'
   | 'autoSolving'
   | 'autoSolveNotice'
   | 'loadFailed'
@@ -80,6 +105,8 @@ export const clearedAttempt = (): ClearedAttempt => ({
   hintLoading: false,
   hintUnavailable: false,
   hintUnavailableReason: null,
+  rescuing: false,
+  rescueResult: null,
   autoSolving: false,
   autoSolveNotice: null,
   loadFailed: false,

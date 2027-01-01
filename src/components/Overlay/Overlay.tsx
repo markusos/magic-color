@@ -26,17 +26,26 @@ export function Overlay({ boardRef }: { boardRef?: RefObject<HTMLElement | null>
   const optimal = useGameStore((s) => s.optimal);
   const twoStarMax = useGameStore((s) => s.twoStarMax);
   const hintUsed = useGameStore((s) => s.hintUsed);
+  const rescuing = useGameStore((s) => s.rescuing);
+  const rescueTimedOut = useGameStore((s) => s.rescueResult === 'timeout');
   const titleId = useId();
   const { score, stars } = rateAttempt({ moves, undos, hintUsed, optimal, twoStarMax });
 
   // No `onDismiss`: the attempt is over and the panel exists to make the player choose what happens
-  // next (Next Level / Restart / Share), so there is nothing sensible for Escape to do.
+  // next (Next Level / Restart / Go Back / Share), so there is nothing sensible for Escape to do.
   return (
     <Modal open={status !== 'playing'} titleId={titleId} fallbackFocusRef={boardRef}>
       {status === 'won' ? (
         <WinContents stars={stars} score={score} titleId={titleId} />
       ) : (
-        <DeadEndPanel stuck={status === 'stuck'} titleId={titleId} />
+        <DeadEndPanel
+          stuck={status === 'stuck'}
+          canGoBack={moves >= 2}
+          starsCapped={hintUsed}
+          searching={rescuing}
+          timedOut={rescueTimedOut}
+          titleId={titleId}
+        />
       )}
     </Modal>
   );

@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Overlay } from './Overlay';
 import { useGameStore } from '../../store/gameStore';
+import { color } from '../../test/board';
 
 /**
  * The end-of-attempt modal. `score = moves.length + undos`, so these specs drive the rating by
@@ -16,6 +17,8 @@ function setState(overrides: Partial<Parameters<typeof useGameStore.setState>[0]
     optimal: 16,
     twoStarMax: 18,
     hintUsed: false,
+    rescuing: false,
+    rescueResult: null,
     mode: 'campaign',
     endlessStreak: 0,
     dailyKey: null,
@@ -188,6 +191,79 @@ describe('game over', () => {
     setState({ status: 'stuck' });
     render(<Overlay />);
     expect(screen.getByText('No way forward')).toBeInTheDocument();
+    expect(screen.getByText('Every move just loops back.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /undo/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('going back from a dead end', () => {
+  const pour = { from: 0, to: 1, count: 1, color: color('r') };
+  const deadEnd = (overrides: Parameters<typeof setState>[0] = {}) =>
+    setState({
+      status: 'deadlocked',
+      moves: [pour, pour],
+      goBack: vi.fn(),
+      cancelGoBack: vi.fn(),
+      ...overrides,
+    });
+
+  const goBackButton = () => screen.getByRole('button', { name: 'Go Back' });
+
+  it.each(['deadlocked', 'stuck'] as const)(
+    'is the second choice when %s, with its price',
+    async (status) => {
+      const goBack = vi.fn();
+      deadEnd({ status, goBack });
+      render(<Overlay />);
+      expect(screen.getByRole('button', { name: 'Restart Level' })).toHaveFocus();
+      expect(goBackButton()).toHaveAccessibleDescription(
+        'Return to a board that you can still win. This attempt then earns 1 star at most.',
+      );
+      await userEvent.tab();
+      expect(goBackButton()).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      expect(goBack).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('names no price when the attempt already earns 1 star at most', () => {
+    deadEnd({ hintUsed: true });
+    render(<Overlay />);
+    expect(goBackButton()).toHaveAccessibleDescription('Return to a board that you can still win.');
+  });
+
+  it('is not offered after one pour', () => {
+    deadEnd({ moves: [pour] });
+    render(<Overlay />);
+    expect(screen.queryByRole('button', { name: 'Go Back' })).not.toBeInTheDocument();
+  });
+
+  it('says that it searches, and then that it found nothing in time', () => {
+    deadEnd();
+    render(<Overlay />);
+    act(() => useGameStore.setState({ rescuing: true }));
+    expect(screen.getByRole('status')).toHaveTextContent('Looking for a way back…');
+    expect(goBackButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Restart Level' })).toBeEnabled();
+
+    act(() => useGameStore.setState({ rescuing: false, rescueResult: 'timeout' }));
+    expect(screen.getByRole('status')).toHaveTextContent('No way back was found in time.');
+    expect(goBackButton()).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  it('keeps the focus while it searches', async () => {
+    deadEnd({ goBack: () => useGameStore.setState({ rescuing: true }) });
+    render(<Overlay />);
+    await userEvent.click(goBackButton());
+    expect(goBackButton()).toHaveFocus();
+  });
+
+  it('ends the search when the player leaves the screen', () => {
+    const cancelGoBack = vi.fn();
+    deadEnd({ rescuing: true, cancelGoBack });
+    const { unmount } = render(<Overlay />);
+    expect(cancelGoBack).not.toHaveBeenCalled();
+    unmount();
+    expect(cancelGoBack).toHaveBeenCalledOnce();
   });
 });
