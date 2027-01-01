@@ -4,10 +4,18 @@ import userEvent from '@testing-library/user-event';
 import { Settings } from './Settings';
 import { useGameStore } from '../../store/gameStore';
 import { useSettings } from '../../store/settings';
+import type { Backup } from '../../store/backup';
+import { ONE_DAILY_WIN, statsOf } from '../../test/progress';
+
+/** What the store holds for a player with this saved progress. */
+const saved = (progress: Partial<Backup>) => ({
+  furthest: progress.current ?? 1,
+  campaignStats: () => statsOf(progress),
+});
 
 function setGame(overrides: Partial<Parameters<typeof useGameStore.setState>[0]> = {}) {
   useGameStore.setState({
-    furthest: 1,
+    ...saved({}),
     startOver: vi.fn(),
     unlockUpTo: vi.fn(),
     loadLevel: vi.fn(),
@@ -57,15 +65,26 @@ describe('preference toggles persist to the store', () => {
 });
 
 describe('Start Over', () => {
-  it('is disabled with nothing to reset (fresh frontier)', () => {
-    setGame({ furthest: 1 });
+  it('is disabled for a new player, who has nothing to reset', () => {
     render(<Settings />);
     expect(screen.getByRole('button', { name: 'Start Over' })).toBeDisabled();
+    expect(screen.getByText(/nothing to reset yet/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['only daily wins', ONE_DAILY_WIN, /^Erase your daily results/],
+    ['a level reached', { current: 20 }, /reached level 20/],
+  ])('is ready for a player with %s, and says what it erases', (_, progress, text) => {
+    setGame(saved(progress));
+    render(<Settings />);
+    expect(screen.getByRole('button', { name: 'Start Over' })).toBeEnabled();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/nothing to reset/)).not.toBeInTheDocument();
   });
 
   it('resets and routes to play when confirmed', async () => {
     const startOver = vi.fn();
-    setGame({ furthest: 20, startOver });
+    setGame({ ...saved({ current: 20 }), startOver });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<Settings />);
 
@@ -76,7 +95,7 @@ describe('Start Over', () => {
 
   it('does nothing when the confirm is dismissed', async () => {
     const startOver = vi.fn();
-    setGame({ furthest: 20, startOver });
+    setGame({ ...saved({ current: 20 }), startOver });
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<Settings />);
 

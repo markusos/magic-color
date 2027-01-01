@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Home } from './Home';
 import { useGameStore } from '../../store/gameStore';
 import { shareOrCopy } from '../../share';
+import { ONE_DAILY_WIN, statsOf } from '../../test/progress';
 import { resetStore } from '../../test/store';
 
 // The share helper hits navigator APIs; stub it so specs assert Home's reaction, not the platform.
@@ -14,6 +15,7 @@ function setState(overrides: Partial<Parameters<typeof useGameStore.setState>[0]
     level: 1,
     mode: 'campaign',
     furthest: 1,
+    campaignStats: () => statsOf(),
     dailyStreak: 0,
     dailyResult: null,
     campaignComplete: false,
@@ -41,11 +43,20 @@ describe('primary action', () => {
   });
 
   it('a returning player sees "Continue · Level N" plus Levels/Stats', () => {
-    setState({ furthest: 12 });
+    setState({ furthest: 12, campaignStats: () => statsOf({ current: 12 }) });
     render(<Home />);
     expect(screen.getByRole('button', { name: 'Continue · Level 12' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Levels' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Stats' })).toBeInTheDocument();
+  });
+
+  // Only level 1 is open, so a list of levels would say nothing. The daily wins are in Stats.
+  it('a player with only daily wins sees "Play" and Stats, and no Levels', () => {
+    setState({ campaignStats: () => statsOf(ONE_DAILY_WIN) });
+    render(<Home />);
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stats' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Levels' })).not.toBeInTheDocument();
   });
 
   it('a cleared campaign swaps the primary action for "Play Random"', async () => {

@@ -102,6 +102,24 @@ test('a short landscape screen reaches all of Home and of the help text', async 
   await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 });
 });
 
+test('a short landscape screen shows each tube whole, between the stars and the toolbar', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await resumeAt(page, 11); // 15 tubes
+  await page.goto('/#/play');
+  await expect(tubes(page)).toHaveCount(15);
+  const stars = await page.getByRole('img', { name: /of 3 stars/ }).boundingBox();
+  const toolbar = await page.getByRole('contentinfo').boundingBox();
+  if (!stars || !toolbar) throw new Error('expected the stars and the toolbar');
+  for (const tube of await tubes(page).all()) {
+    const box = await tube.boundingBox();
+    if (!box) throw new Error('expected a visible tube');
+    expect(box.y).toBeGreaterThanOrEqual(stars.y + stars.height);
+    expect(box.y + box.height).toBeLessThanOrEqual(toolbar.y);
+  }
+});
+
 test.describe('in iOS Safari', () => {
   // Only this browser shows the install card without a native prompt.
   test.use({

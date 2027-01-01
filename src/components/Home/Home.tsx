@@ -26,8 +26,10 @@ export function Home() {
   const campaignComplete = useGameStore((s) => s.campaignComplete);
   const refreshDaily = useGameStore((s) => s.refreshDaily);
   const fresh = furthest <= 1;
+  // A player on level 1 can have daily wins, and Stats shows them.
+  const started = useGameStore((s) => hasProgress(s.campaignStats()));
   // A Home Screen app that starts empty may belong to a player with progress in the browser.
-  const offerRestore = useGameStore((s) => !hasProgress(s.campaignStats())) && isStandaloneDisplay();
+  const offerRestore = !started && isStandaloneDisplay();
   const { share, copied, failureText } = useShare();
 
   // The daily rolls over at 00:00 UTC, and an installed PWA can sit on this screen right through it —
@@ -138,7 +140,7 @@ export function Home() {
                 Levels
               </button>
             )}
-            {!fresh && (
+            {started && (
               <button className={styles.secondary} onClick={() => navigate('stats')}>
                 Stats
               </button>

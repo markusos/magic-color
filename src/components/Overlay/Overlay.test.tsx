@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import App from '../../App';
 import { Overlay } from './Overlay';
 import { useGameStore } from '../../store/gameStore';
 import { color } from '../../test/board';
@@ -234,6 +235,37 @@ describe('win — daily mode', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Share Result' }));
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+});
+
+describe('leaving the win panel for another screen', () => {
+  const waitForTaps = () => act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+  // jsdom has no ResizeObserver, and the board behind the panel measures itself with one.
+  beforeEach(() =>
+    vi.stubGlobal(
+      'ResizeObserver',
+      vi.fn(() => ({ observe: vi.fn(), disconnect: vi.fn() })),
+    ),
+  );
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await waitForTaps(); // the next spec taps too
+  });
+
+  // The panel goes away at once, so the second tap of a double tap lands on a button of the next screen.
+  it.each([
+    ['Home', false, 'Settings', '#/', '#/settings'],
+    ['Calendar', true, 'Back', '#/daily', '#/'],
+  ])('a double tap on "%s" presses nothing there', async (leave, dailyLate, next, at, after) => {
+    window.location.hash = '#/play';
+    setState({ mode: 'daily', dailyKey: '2026-07-13', dailyLate });
+    render(<App />);
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: leave }));
+    await userEvent.click(screen.getByRole('button', { name: next }));
+    expect(window.location.hash).toBe(at);
+    await waitForTaps();
+    await userEvent.click(screen.getByRole('button', { name: next }));
+    expect(window.location.hash).toBe(after);
   });
 
   it('the Home button routes home', async () => {

@@ -32,7 +32,7 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   hidden `?` stays plain. Pure render-layer (`patterns` flag threaded GameBoard→Bottle→LiquidSegment);
   no engine/bake touch. Dark-only app, palette already ΔE-tuned, so the contrast pass was a no-op.
 - **Track B1 — real stats screen** (2026-06-24) — `StatsScreen` at route `stats` (linked from Home,
-  shown once past level 1). Aggregation is a pure, tested fold `aggregateProgress(progress)` in
+  shown once there is progress, which can be a daily win). Aggregation is a pure, tested fold `aggregateProgress(progress)` in
   `store/progressStats.ts`, exposed via `campaign.stats()` → `gameStore.campaignStats()` so the
   component never touches localStorage directly. Shows levels cleared, stars earned, 3-star clears,
   current position, per-chapter breakdown, **lifetime hints used**, and the random best streak (B3).

@@ -130,8 +130,11 @@ describe('the card for several mechanics', () => {
 });
 
 describe('the live modes', () => {
-  // The daily depends on the date. The board of this day has all three mechanics.
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-01T12:00:00Z') }));
+  // The daily depends on the date. The board of this day has all three mechanics. The clock goes on, because
+  // jsdom takes the time of a tap from it.
+  beforeEach(() =>
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-01T12:00:00Z'), shouldAdvanceTime: true }),
+  );
   afterEach(() => vi.useRealTimers());
 
   it('explains the daily to a new player with one card, when the board is ready', async () => {

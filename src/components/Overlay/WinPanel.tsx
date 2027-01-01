@@ -12,14 +12,24 @@ import { motion } from 'framer-motion';
 import { CalendarDays, Check, Home, Share, Trophy } from 'lucide-react';
 import { type GameMode, useGameStore } from '../../store/gameStore';
 import { dailyShareText } from '../../game/daily';
-import { navigate } from '../../useHashRoute';
+import { navigate, type Screen } from '../../useHashRoute';
 import type { Stars as StarCount } from '../../game/stars';
+import { ignoreTaps } from '../ignoreTaps';
 import { Stars } from '../Stars/Stars';
 import { Confetti } from '../Confetti/Confetti';
 import { useShare } from '../useShare';
 import type { CampaignEnd } from './campaignEnd';
 import modal from '../Modal.module.css';
 import styles from './Overlay.module.css';
+
+/**
+ * Go to another screen. The panel goes away at once, without its exit animation, so a second tap would
+ * press what is at the same place on the new screen.
+ */
+function leaveFor(screen: Screen) {
+  navigate(screen);
+  ignoreTaps(); // not in an effect: the cleanup of this panel would end it at once
+}
 
 export function WinPanel({
   mode,
@@ -118,7 +128,7 @@ export function WinPanel({
           <button className={modal.primary} onClick={nextLevel}>
             Play Random
           </button>
-          <button className={styles.secondary} onClick={() => navigate('home')}>
+          <button className={styles.secondary} onClick={() => leaveFor('home')}>
             <Home size={18} strokeWidth={2} aria-hidden />
             Home
           </button>
@@ -145,12 +155,12 @@ export function WinPanel({
             )}
           </button>
           {dailyLate ? (
-            <button className={styles.secondary} onClick={() => navigate('daily')}>
+            <button className={styles.secondary} onClick={() => leaveFor('daily')}>
               <CalendarDays size={18} strokeWidth={2} aria-hidden />
               Calendar
             </button>
           ) : (
-            <button className={styles.secondary} onClick={() => navigate('home')}>
+            <button className={styles.secondary} onClick={() => leaveFor('home')}>
               <Home size={18} strokeWidth={2} aria-hidden />
               Home
             </button>

@@ -9,7 +9,62 @@ const COLS = TUBES_PER_ROW;
 // Matches NECK_FACTOR in the layout solver (bottle height = segments + neck/base).
 const NECK_FACTOR = 0.4;
 
-describe('computeMetrics (fixed-column, no-scroll layout)', () => {
+/** Each shape of a level (tubes, capacity), and the guided board. */
+const SHAPES = [
+  [5, 4],
+  [5, 6],
+  [5, 8],
+  [5, 10],
+  [10, 4],
+  [15, 4],
+  [3, 4],
+] as const;
+
+// Each board area below is measured in the browser, at the window size in its name.
+describe('a phone in landscape', () => {
+  it.each([
+    ['568x320', 536, 177],
+    ['844x340', 812, 197],
+    ['667x375', 635, 232],
+    ['844x390', 812, 247],
+    ['667x375 with 200% text', 635, 173],
+    ['568x320 with 200% text', 536, 118],
+  ])('fits the whole board, and the room to lift a tube, at %s', (_, areaW, areaH) => {
+    for (const [count, capacity] of SHAPES) {
+      const m = computeMetrics(areaW, areaH, count, capacity, COLS);
+      const rows = Math.ceil(count / m.columns);
+      const tube = m.segmentHeight * (capacity + NECK_FACTOR);
+      const lift = m.width * 0.5;
+      expect(m.columns * m.width + (m.columns - 1) * m.colGap).toBeLessThanOrEqual(areaW + 0.01);
+      expect(rows * tube + (rows - 1) * m.rowGap + lift).toBeLessThanOrEqual(areaH + 0.01);
+    }
+  });
+
+  it.each([
+    ['568x320', 536, 177, 27],
+    ['667x375', 635, 232, 32],
+    ['844x390', 812, 247, 41],
+  ])('makes 15 tubes as large as the free width allows at %s', (_, areaW, areaH, width) => {
+    expect(computeMetrics(areaW, areaH, 15, 4, COLS).width).toBeGreaterThanOrEqual(width);
+  });
+});
+
+it.each([
+  ['320x568', 288, 425],
+  ['320x568 with 200% text', 288, 366],
+  ['375x667', 343, 524],
+  ['390x844', 358, 701],
+  ['430x932', 398, 789],
+  ['768x1024', 736, 881],
+  ['1024x768', 992, 625],
+  ['1440x900', 1408, 757],
+])('keeps rows of 5 tubes at %s', (_, areaW, areaH) => {
+  for (const [count, capacity] of SHAPES) {
+    expect(computeMetrics(areaW, areaH, count, capacity, COLS).columns).toBe(Math.min(COLS, count));
+  }
+});
+
+describe('computeMetrics (no-scroll layout)', () => {
   // 5 tubes -> 1 row, 10 -> 2 rows, 15 -> 3 rows.
   it.each([
     [5, 1],

@@ -1,12 +1,12 @@
 import { useEffect, useId, type ReactNode, type RefObject } from 'react';
 import { motion } from 'framer-motion';
-import { mechanicsOnBoard } from '../../game/mechanics';
 import type { Mechanic } from '../../game/types';
 import { useGameStore } from '../../store/gameStore';
 import { knownMechanics, useOnboarding } from '../../store/onboarding';
 import { ignoreTaps } from '../ignoreTaps';
 import { MECHANIC_INFO } from '../mechanicInfo';
 import { Modal } from '../Modal';
+import { useOpeningMechanics } from '../useOpeningMechanics';
 import modal from '../Modal.module.css';
 import styles from './MechanicCard.module.css';
 
@@ -16,10 +16,7 @@ import styles from './MechanicCard.module.css';
  * panel. Only the player's own answer records them as seen: a new board behind the card does not.
  */
 export function MechanicCard({ boardRef }: { boardRef?: RefObject<HTMLElement | null> }) {
-  // The opening board: a pour can reveal the last hidden cell of the board in play.
-  const hidden = useGameStore((s) => s.initialHidden);
-  const funnels = useGameStore((s) => s.initialFunnels);
-  const ice = useGameStore((s) => s.initialIce);
+  const mechanics = useOpeningMechanics();
   const ready = useGameStore((s) => !s.loading && s.status === 'playing');
   const stars = useGameStore((s) => s.levelStars);
   const seen = useOnboarding((s) => s.seenMechanics);
@@ -27,7 +24,7 @@ export function MechanicCard({ boardRef }: { boardRef?: RefObject<HTMLElement | 
   const titleId = useId();
 
   const known = knownMechanics(stars, seen);
-  const unknown = mechanicsOnBoard({ hidden, funnels, ice }).filter((m) => !known.includes(m));
+  const unknown = mechanics.filter((m) => !known.includes(m));
   const [first, ...others] = unknown;
   const open = ready && first !== undefined;
   // The second tap of a double tap on "Next Level" can land on the new card.
