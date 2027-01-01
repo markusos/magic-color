@@ -35,7 +35,8 @@ import { type IceGrid } from '../game/ice';
 import { rateAttempt, type Stars } from '../game/stars';
 import { cueForTap, deriveStatus, type GameStatus, planTap } from './session';
 import type { Difficulty, GameState, Mechanic, Move } from '../game/types';
-import { createCampaign } from './campaign';
+import type { Backup } from './backup';
+import { createCampaign, type WriteOutcome } from './campaign';
 import { PROGRESS_KEY } from './progress';
 import { useSettings } from './settings';
 import type { CampaignStats } from './progressStats';
@@ -248,6 +249,11 @@ export interface GameStore {
   reloadBoard: () => void;
   /** Wipe saved progress and return to level 1. */
   startOver: () => void;
+  /**
+   * Add a backup to the saved progress (see `Campaign.restore`). The board and the attempt stay. On
+   * `dropped`, another tab had started over, and this tab then does the same. A second call works.
+   */
+  restoreProgress: (backup: Backup) => WriteOutcome;
   /** Read-only aggregate of all saved progress, for the stats screen. Computed on demand. */
   campaignStats: () => CampaignStats;
   /**
@@ -614,6 +620,13 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     loadLevel(1);
   };
 
+  /** Show progress that did not come from the attempt in play. The board and the attempt stay. */
+  const showProgress = () => {
+    const { mode, level } = get();
+    set({ ...progressMirror(), ...(mode === 'campaign' ? campaign.recordFor(level) : {}) });
+    refreshDaily();
+  };
+
   /**
    * Another tab changed the progress. Show it here, but leave the board and the attempt alone. After a
    * "Start Over" there, start over here too: this board and these settings belong to the wiped run.
@@ -623,9 +636,7 @@ const initGame: StateCreator<GameStore> = (set, get) => {
       enterNewRun();
       return;
     }
-    const { mode, level } = get();
-    set({ ...progressMirror(), ...(mode === 'campaign' ? campaign.recordFor(level) : {}) });
-    refreshDaily();
+    showProgress();
   };
 
   // Initial level: resume where the player left off. The displayed board gets fresh random hues;
@@ -676,6 +687,11 @@ const initGame: StateCreator<GameStore> = (set, get) => {
       campaign.reset(); // progress → defaults, as a new run
       clearOwnedStorage(PROGRESS_KEY);
       enterNewRun();
+    },
+    restoreProgress: (backup) => {
+      const outcome = campaign.restore(backup);
+      if (outcome !== 'dropped') showProgress();
+      return outcome;
     },
     campaignStats: () => campaign.stats(),
 
