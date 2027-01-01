@@ -52,6 +52,11 @@ export interface Campaign {
   readonly levelStars: Record<number, Stars>;
   /** Longest win streak in the endless "Random Hard" mode. */
   readonly randomHardBestStreak: number;
+  /**
+   * The run that the board in this tab belongs to (see `Progress.epoch`). After a "Start Over" in another
+   * tab it stays the old run until this tab has started over too.
+   */
+  readonly epoch: number;
   /** The player's saved record for a level. */
   recordFor: (level: number) => LevelRecord;
   /** Read-only aggregate of all saved progress, for the stats screen. */
@@ -188,6 +193,9 @@ export function createCampaign(onExternalChange?: (change: ExternalChange) => vo
     },
     get randomHardBestStreak() {
       return progress.randomHardBestStreak;
+    },
+    get epoch() {
+      return reportedEpoch;
     },
     recordFor,
     stats: () => aggregateProgress(progress),
