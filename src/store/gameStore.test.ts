@@ -459,6 +459,18 @@ describe('daily challenge mode', () => {
       expect(store()).toMatchObject({ dailyStreak: 1, dailyResult: null });
     });
 
+    it('stays on time when the player taps its day after midnight UTC without a pour before', async () => {
+      vi.setSystemTime(new Date(`${yesterday}T23:58:00Z`));
+      await open();
+      const { current } = store();
+      vi.setSystemTime(new Date(`${today}T00:03:00Z`));
+      await open(yesterday);
+      expect(store()).toMatchObject({ dailyKey: yesterday, dailyLate: false });
+      expect(store().current).toBe(current);
+      await open(); // "Daily Challenge" still opens the board of today
+      expect(store()).toMatchObject({ dailyKey: today, dailyLate: false });
+    });
+
     it('is late when the tap comes after midnight UTC, also from a calendar that is out of date', async () => {
       vi.setSystemTime(new Date(`${today}T00:00:00Z`));
       await open(yesterday);

@@ -7,6 +7,7 @@
  * deleted, and the caller then loads a fresh board. Nothing here throws, commits or records.
  */
 import { coreWasmReady, type HintMove } from '../game/coreWasm';
+import { isDateKey } from '../game/daily';
 import { BAKED_LEVEL_COUNT, getLevel } from '../game/levelLoader';
 import { GENERATOR_VERSION } from '../game/levels.meta';
 import type { OverlaySet } from '../game/mechanics';
@@ -173,7 +174,7 @@ function isSavedAttempt(value: unknown): value is SavedAttempt {
   };
   const isBoardId =
     mode === 'daily'
-      ? typeof dailyKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dailyKey)
+      ? typeof dailyKey === 'string' && isDateKey(dailyKey)
       : mode === 'campaign' && dailyKey === null;
   return (
     isBoardId &&

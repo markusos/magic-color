@@ -54,9 +54,10 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   - **Calendar** (2027-01-01) — the screen `#/daily` (`components/DailyCalendar/`) shows one month with the
     stars of each day, and plays each day from 2026-06-24 until today. Home opens it from the button that
     carries the streak. The dates are in `game/calendar.ts`, all in UTC. `playDaily(key)` decides at the
-    start if the board is `late`. The streak counts on-time results only. A late replay can improve a result,
-    but it never makes an on-time day late. A record without `late` is on time. An app version from before
-    this field drops it when it writes.
+    start if the board is `late`. An on-time board stays on time after Restart, also after midnight.
+    The streak counts on-time results only. A late replay can improve a result, but it never makes an
+    on-time day late. A record without `late` is on time. An app version from before this field drops it
+    when it writes.
   - **Fixed boards** (2027-01-01) — `dailyPlan(key)` in `levelLoader.ts` has its own shapes, mechanics and
     densities, because a change to the campaign tables must not change the boards of past dates.
     `levelLoader.test.ts` compares one date per shape with fixed values.

@@ -389,6 +389,7 @@ describe('a slot that cannot be used', () => {
     ['a foreign object', () => ({ hello: 'world' })],
     ['an unknown version', edit((s) => ({ ...s, v: 2 }))],
     ['no version', edit((s) => ({ ...s, v: undefined }))],
+    ['a daily date that does not exist', edit((s) => ({ ...s, mode: 'daily', dailyKey: '2026-13-45' }))],
     ['a mode that is not saved', edit((s) => ({ ...s, mode: 'endless' }))],
     ['a level that does not exist', edit((s) => ({ ...s, level: 9999 }))],
     ['the board of another level', edit((s) => ({ ...s, level: 199 }))],
@@ -774,6 +775,13 @@ describe('a past day', () => {
     pourAny(store, 1);
     store.getState().playDaily(PAST);
     expect(attempt(store)).toEqual(past);
+  });
+
+  it.each(['daily', 'archive'])('a board of a future day in the %s slot does not open', (slot) => {
+    const state = board([['r', 'r'], ['r'], []], 3);
+    const at = (dailyKey: string) => ({ [`attempt:${slot}`]: dailyAttempt(state, { dailyKey }) });
+    expect(bootStore(at('2026-07-04')).getState()).toMatchObject({ mode: 'daily' });
+    expect(bootStore(at('2026-07-05')).getState()).toMatchObject({ mode: 'campaign', moves: [] });
   });
 
   it('a daily slot with no `late` goes on as on time', () => {

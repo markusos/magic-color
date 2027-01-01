@@ -643,6 +643,8 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     const today = todayKey();
     const key = day ?? today;
     refreshDaily(); // midnight UTC can have passed since the last look
+    // The untouched board in play is in no slot. Keep it, because a new one could be late.
+    if (get().mode === 'daily' && get().dailyKey === key && !isPlayed(get())) return;
     const saved = savedDaily(key);
     if (saved) {
       restoreAttempt(saved);
@@ -811,12 +813,11 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
   });
 
   // The board at the start: the newest saved attempt, else the frontier level. An attempt above the
-  // frontier is not from this progress. A daily board counts for its own day, so it can always go on. A
-  // fresh board gets new random hues; `initial` stays canonical so Restart re-rolls them. A baked start
+  // frontier is not from this progress. A daily board counts for its own day, so it can go on later, but not
+  // before that day: the clock was then wrong at the save, or is wrong now. A fresh board gets new random hues; `initial` stays canonical so Restart re-rolls them. A baked start
   // loads instantly; a tail start shows the spinner and generates on the next macrotask (mirrors `loadLevel`).
-  const resumed = newestAttempt(
-    campaign.epoch,
-    ({ mode, level }) => mode === 'daily' || level <= campaign.furthest,
+  const resumed = newestAttempt(campaign.epoch, ({ level, dailyKey }) =>
+    dailyKey === null ? level <= campaign.furthest : dailyKey <= todayKey(),
   );
   const startLevel = resumed?.saved.level ?? campaign.furthest;
   const startsNow = resumed !== null || hasBakedLevel(startLevel);
