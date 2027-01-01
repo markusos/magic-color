@@ -13,8 +13,7 @@
 import type { GameState } from '../game/types';
 import { cueForTap, planTap } from './session';
 import { feedback } from '../audio/feedback';
-import { solveMove } from './solverWorker';
-import type { HintMove } from '../game/coreWasm';
+import { solveMove, type SolveOutcome } from './solverWorker';
 import type { GameStore } from './gameStore';
 
 /**
@@ -55,6 +54,8 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
   // can never apply a move to the current board).
   let gen = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // Ends the solve of the current step, so a stopped run does not keep the worker busy.
+  let cancelSolve: (() => void) | null = null;
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const stop = () => {
@@ -63,6 +64,8 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
       clearTimeout(timer);
       timer = null;
     }
+    cancelSolve?.();
+    cancelSolve = null;
     if (get().autoSolving) set({ autoSolving: false });
   };
 
@@ -136,8 +139,8 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
       }
     };
 
-    // Solve the next move OFF-THREAD (like a hint) so a slow board never janks the page; a wall-clock
-    // timeout backstops a hung solve. Falls back to a synchronous solve when there's no worker (tests).
+    // Solve the next move OFF-THREAD (like a hint) so a slow board never janks the page. The solver
+    // ends the search at the time limit. It answers synchronously when there's no worker (tests).
     const step = () => {
       timer = null;
       if (!live()) {
@@ -145,36 +148,28 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
         return;
       }
       const { current, hidden, funnels, ice } = get();
-      const overlays = { funnels, ice };
       const t0 = performance.now();
-      let settled = false;
-      const done = (move: HintMove | null, reason?: 'timeout' | 'superseded') => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
-        // A hint (or a newer run) claimed the shared worker — this solve has no answer coming. End
-        // the run silently: it was superseded, not stopped by a real failure, so no notice fires.
-        if (reason === 'superseded') {
+      const done = (outcome: SolveOutcome) => {
+        // `superseded`: another solve took the worker. End the run silently, because nothing failed.
+        if (outcome.kind === 'superseded' || !live()) {
           finishRun();
           return;
         }
-        if (!live()) {
-          finishRun();
+        if (outcome.kind !== 'move') {
+          halt(outcome.kind === 'timeout' ? 'Solver timed out' : 'No further moves');
           return;
         }
-        if (!move) {
-          halt(reason === 'timeout' ? 'Solver timed out' : 'No further moves');
-          return;
-        }
+        const { move } = outcome;
         // Per-move timing at debug level, so the default console stays minimal (start/end only).
         console.debug(
           `[auto-solve] #${applied + 1} ${move.from}→${move.to} (${Math.round(performance.now() - t0)}ms)`,
         );
         apply(move.from, move.to);
       };
-      const timeout = setTimeout(() => done(null, 'timeout'), AUTO_SOLVE_MOVE_TIMEOUT_MS);
-      solveMove({ state: current, hidden, overlays, maxNodes: AUTO_SOLVE_NODE_BUDGET }, (move, superseded) =>
-        done(move, superseded ? 'superseded' : undefined),
+      cancelSolve = solveMove(
+        { state: current, hidden, overlays: { funnels, ice }, maxNodes: AUTO_SOLVE_NODE_BUDGET },
+        AUTO_SOLVE_MOVE_TIMEOUT_MS,
+        done,
       );
     };
 

@@ -1,21 +1,23 @@
 /**
- * The hint/auto-solve worker: same request/response contract as the retired JS
- * `hintWorker.ts` (Track F5 deleted it), but the A* runs in the Rust core. If the wasm fails
- * to initialize, every request answers `null` ("no hint") — the store already treats that as
- * unavailable.
+ * The hint/auto-solve worker: one request in, one reply out, with the A* running in the Rust core.
+ *
+ * A wasm that fails to initialize is a broken worker and not a board without a hint. Raise it as an
+ * uncaught error, so that `solverWorker` discards this worker, answers from the main thread, and
+ * tries a new worker next time.
  */
-import {
-  initCoreWasm,
-  wasmHintMove,
-  type HintMove,
-  type HintWorkerReply,
-  type HintWorkerRequest,
-} from './coreWasm';
+import { initCoreWasm, wasmHintMove, type HintWorkerReply, type HintWorkerRequest } from './coreWasm';
 
 self.onmessage = (e: MessageEvent<HintWorkerRequest>) => {
   const { id, state, hidden, overlays, maxNodes } = e.data;
   void initCoreWasm().then((ok) => {
-    const move: HintMove | null = ok ? wasmHintMove(state, hidden, overlays, maxNodes) : null;
+    if (!ok) {
+      // A throw inside a promise does not fire the owner's `onerror`. A throw from a timer does.
+      setTimeout(() => {
+        throw new Error('[hint-worker] the core wasm did not initialize');
+      });
+      return;
+    }
+    const move = wasmHintMove(state, hidden, overlays, maxNodes);
     // Echo the request id so the caller can tell this answer from a superseded solve's.
     (self as unknown as Worker).postMessage({ id, move } satisfies HintWorkerReply);
   });

@@ -45,7 +45,7 @@ import type { CampaignStats } from './progressStats';
 import { deferAfterPaint } from './deferAfterPaint';
 import { feedback } from '../audio/feedback';
 import { createAutoSolve } from './autoSolve';
-import { createHint } from './hint';
+import { createHint, type HintUnavailableReason } from './hint';
 import { clearOwnedStorage } from '../storage';
 
 export type { GameStatus };
@@ -119,14 +119,16 @@ export interface GameStore {
    * True while the hint A* is running AND has taken longer than the spinner threshold — drives a
    * small spinner on the Hint button (NOT the full-screen level-load spinner). The compute runs in a
    * worker, so this only flips on once a `setTimeout` has had a chance to fire (a fast hint never
-   * shows a spinner). Cleared the instant the worker answers.
+   * shows a spinner). Cleared when the worker answers, at the hint time limit, and on a board change.
    */
   hintLoading: boolean;
   /**
-   * True when the last hint request found nothing to suggest (genuinely stuck, or the node budget was
-   * exhausted) — drives a transient "No hint available" popover that auto-dismisses after 2s.
+   * True when the last hint request gave no move — drives a transient popover that auto-dismisses
+   * after 2s. {@link hintUnavailableReason} says why, so the popover can use the honest words.
    */
   hintUnavailable: boolean;
+  /** Why the last hint request gave no move, or null while {@link hintUnavailable} is false. */
+  hintUnavailableReason: HintUnavailableReason | null;
   /**
    * True while an auto-solve run is in progress (admin/E4) — drives a "solving…" spinner on the game
    * screen. The per-move solve runs off-thread in the hint worker (so it never freezes the page), and
@@ -235,12 +237,12 @@ export interface GameStore {
   undo: () => void;
   restart: () => void;
   /**
-   * Surface one optimal next pour for the current board and pulse those two tubes. Computed lazily on
-   * demand (no solver kept running). A no-op when the board isn't in play; on a won/stuck board there's
-   * no move to show, so it just fires the muted "invalid" cue.
+   * Surface one optimal next pour for the current board and pulse those two tubes. Computed on demand
+   * (no solver kept running). Does nothing when the board isn't in play or a request already runs. A
+   * board change cancels a pending request: no pulse, no star cap, no tally.
    */
   requestHint: () => void;
-  /** Dismiss the transient "No hint available" popover early (the UI also auto-fades it after 2s). */
+  /** Dismiss the transient "no hint" popover early (the UI also auto-fades it after 2s). */
   dismissHintUnavailable: () => void;
   /**
    * Admin/testing (E4): play the board to completion, applying the optimal next move at a fixed
@@ -287,6 +289,7 @@ type ClearedAttempt = Pick<
   | 'hintUsed'
   | 'hintLoading'
   | 'hintUnavailable'
+  | 'hintUnavailableReason'
   | 'autoSolving'
   | 'autoSolveNotice'
 >;
@@ -304,6 +307,7 @@ const clearedAttempt = (): ClearedAttempt => ({
   hintUsed: false,
   hintLoading: false,
   hintUnavailable: false,
+  hintUnavailableReason: null,
   autoSolving: false,
   autoSolveNotice: null,
 });
@@ -321,9 +325,11 @@ export const useGameStore = create<GameStore>((set, get) => {
 
   /**
    * Commit a new board: set the synchronously-known status, and on a win let the active mode record
-   * whatever it keeps (see {@link MODES}).
+   * whatever it keeps (see {@link MODES}). EVERY board change comes through here (a pour, an undo, a
+   * restart, a fresh board), so this is where a pending hint for the old board is cancelled.
    */
   const commit = (current: GameState, extra: Partial<GameStore>) => {
+    hintCtl.cancel();
     const hidden = extra.hidden ?? get().hidden;
     const funnels = extra.funnels ?? get().funnels;
     const ice = extra.ice ?? get().ice;
@@ -373,7 +379,9 @@ export const useGameStore = create<GameStore>((set, get) => {
   // Off-thread solver orchestration lives in its own controllers (H1): auto-solve owns its run
   // generation + timers; hint owns its in-flight guard + spinner. Auto-solve is created first because
   // the hint controller cancels it (a hint and an auto-solve must not fight over the shared worker),
-  // and both are cancelled from every path that takes over the board.
+  // and the `autoSolve` action below cancels the hint in turn. Every path that takes over the board ends
+  // both: `commit` and `beginLoad` cancel the hint, and the takeover paths stop the auto-solve run
+  // (`commit` itself must not, because the run commits its own pours).
   const autoSolver = createAutoSolve({ get, set, commit });
   const hintCtl = createHint({
     get,
@@ -414,6 +422,7 @@ export const useGameStore = create<GameStore>((set, get) => {
    */
   const beginLoad = (pending: Partial<GameStore>) => {
     autoSolver.stop(); // the outgoing board is gone — don't let a run apply another move to it
+    hintCtl.cancel(); // ...or a hint describe it
     set({ loading: true, status: 'playing', ...clearedAttempt(), ...pending });
   };
 
@@ -826,7 +835,10 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     dismissHintUnavailable: hintCtl.dismissUnavailable,
 
-    autoSolve: autoSolver.start,
+    autoSolve: () => {
+      hintCtl.cancel();
+      autoSolver.start();
+    },
 
     cancelAutoSolve: autoSolver.stop,
   };

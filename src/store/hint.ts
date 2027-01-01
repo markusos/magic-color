@@ -3,26 +3,38 @@
  * kick the shared off-thread solver, drive the button's delayed spinner, then either pulse the
  * suggested pour (and mark the attempt as hinted) or pop the transient "no hint" notice.
  *
- * The store wires this in and exposes `request`/`dismissUnavailable` as its `requestHint` /
- * `dismissHintUnavailable` actions; all the mutable orchestration state (the in-flight guard, the
- * spinner timer) lives here rather than in the store closure.
+ * The store exposes `request`/`dismissUnavailable` as its `requestHint` / `dismissHintUnavailable`
+ * actions, and calls `cancel` from every path that changes the board. All the mutable orchestration
+ * state (the pending solve, the spinner timer) lives here rather than in the store closure.
  */
-import type { HintMove } from '../game/coreWasm';
 import { feedback } from '../audio/feedback';
-import { solveMove } from './solverWorker';
+import { solveMove, type SolveOutcome } from './solverWorker';
 import type { GameStore } from './gameStore';
 
 /**
- * Node budget for the on-demand hint A*. The search runs in a worker (see `solverWorker`), so a long
- * solve no longer janks the tap handler — the cap only bounds how long the spinner can spin. Set high
- * enough that a hard-but-solvable board (e.g. a 15-tube, heavily-iced level whose ~50-move optimum
- * needs ~500k nodes to surface even a first move) yields a real hint instead of a false "no hint";
- * still bounded so a genuinely deadlocked board returns "no hint" in a few seconds rather than hanging.
+ * Node budget for the on-demand hint A*. It is high, so that a hard-but-solvable board (for example a
+ * 15-tube, heavily-iced level whose ~50-move optimum needs ~500k nodes to surface even a first move)
+ * can yield a real hint on a fast device. It does NOT bound the wait: one board needed 94 s for this
+ * many nodes. {@link HINT_TIMEOUT_MS} bounds the wait.
  */
 const HINT_NODE_BUDGET = 1_000_000;
 
+/**
+ * How long a player waits for a hint at most. Around ten seconds is the usual limit for holding
+ * attention on one task, and a phone that computes for longer gets hot for an answer that the player
+ * no longer waits for. Auto-solve keeps its own, longer limit, because an admin watches it on purpose.
+ */
+const HINT_TIMEOUT_MS = 10_000;
+
 /** Wait this long before showing the hint spinner — a fast solve resolves first and never flashes it. */
 const HINT_SPINNER_DELAY_MS = 500;
+
+/**
+ * Why the last hint request gave no move. `timeout`: the search stopped at its limit, so a hint may
+ * still exist. `no-move`: the solver reported no continuation. The core also reports that when the
+ * node budget runs out, so do not tell the player that the board is unsolvable.
+ */
+export type HintUnavailableReason = 'no-move' | 'timeout';
 
 export interface HintDeps {
   get: () => GameStore;
@@ -35,75 +47,100 @@ export interface HintDeps {
 
 export interface HintController {
   /**
-   * Surface one optimal next pour for the current board and pulse those two tubes. Computed lazily on
-   * demand (no solver kept running). A no-op when the board isn't in play; on a won/stuck board there's
-   * no move to show, so it just fires the muted "invalid" cue.
+   * Surface one optimal next pour for the current board and pulse those two tubes. Computed on demand
+   * (no solver kept running). Does nothing when the board isn't in play or a request already runs.
    */
   request: () => void;
-  /** Dismiss the transient "No hint available" popover early (the UI also auto-fades it after 2s). */
+  /**
+   * Drop the pending request: no pulse, no penalty, no tally, no notice. The store calls this whenever
+   * the board changes, because the answer would describe a board that is gone.
+   */
+  cancel: () => void;
+  /** Dismiss the transient "no hint" popover early (the UI also auto-fades it after 2s). */
   dismissUnavailable: () => void;
 }
 
 export function createHint({ get, set, recordHint, stopAutoSolve }: HintDeps): HintController {
-  // True while a hint solve is in flight — guards against a double-tap kicking off a second worker
-  // round-trip (and a duplicate `recordHint`) before the first answers.
-  let pending = false;
+  // Ends the running solve, or null when none runs. Also the guard against a double tap, which would
+  // otherwise start a second solve (and a duplicate `recordHint`) before the first answers.
+  let cancelSolve: (() => void) | null = null;
+  let spinnerTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Forget the running request and take its spinner down. */
+  const standDown = () => {
+    cancelSolve = null;
+    if (spinnerTimer !== null) {
+      clearTimeout(spinnerTimer);
+      spinnerTimer = null;
+    }
+    if (get().hintLoading) set({ hintLoading: false });
+  };
+
+  const cancel = () => {
+    if (!cancelSolve) return;
+    cancelSolve();
+    standDown();
+  };
+
+  const showUnavailable = (reason: HintUnavailableReason) => {
+    set({ hintUnavailable: true, hintUnavailableReason: reason });
+    feedback('invalid');
+  };
 
   const request = () => {
     stopAutoSolve(); // don't let a hint and an auto-solve run fight over the shared worker
     const { current, hidden, funnels, ice, status } = get();
     // Ignore re-taps while a hint is already in flight, and only hint a live board.
-    if (status !== 'playing' || pending) return;
-    pending = true;
+    if (status !== 'playing' || cancelSolve) return;
     // Clear any lingering "no hint" popover from a previous press.
-    set({ hintUnavailable: false });
+    set({ hintUnavailable: false, hintUnavailableReason: null });
 
-    const overlays = { funnels, ice };
-
-    // Show the spinner only if the solve is slow (>500 ms). The timer can fire because the heavy
-    // work runs off-thread in the worker; a fast hint resolves first and cancels it, so the button
-    // never flickers a spinner for the common instant case.
-    let spinnerTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+    // Show the spinner only if the solve is slow. The timer can fire because the heavy work runs
+    // off-thread in the worker. A fast hint resolves first and cancels it, so the button never
+    // flickers a spinner for the common instant case.
+    spinnerTimer = setTimeout(() => {
       spinnerTimer = null;
       set({ hintLoading: true });
     }, HINT_SPINNER_DELAY_MS);
 
-    // Settle one request: stop the spinner timer, then either pulse the move or pop the
-    // "no hint" notice. Optimal *from the current board* (after any undos / partial solve) under the
-    // live overlays — not necessarily the baked solution's next move.
-    const finish = (move: HintMove | null, superseded?: boolean) => {
-      pending = false;
-      if (spinnerTimer) {
-        clearTimeout(spinnerTimer);
-        spinnerTimer = null;
-      }
-      // An auto-solve run claimed the shared worker before this hint was answered. There is no
-      // verdict to report — just stand down quietly (no "no hint" popover, no cue), leaving the
-      // button live so the player can simply ask again.
-      if (superseded) {
-        set({ hintLoading: false });
-        return;
-      }
-      if (move) {
-        // Taking a hint caps this attempt's rating to 1 star (see `hintUsed`) and adds to the
-        // persisted lifetime hint tally surfaced on the stats screen.
-        recordHint();
-        set({ hint: move, selected: null, hintUsed: true, hintLoading: false });
-        feedback('select');
-      } else {
-        // Won is filtered out above; stuck/budget-exhausted → no continuation to offer. Flag the
-        // transient popover (the UI fades it out after 2s) and nudge toward Undo/Restart.
-        set({ hintLoading: false, hintUnavailable: true });
-        feedback('invalid');
+    let settled = false;
+    const finish = (outcome: SolveOutcome) => {
+      settled = true;
+      standDown();
+      // The move is optimal for the board that was sent, and wrong for any other. `cancel` covers the
+      // known paths, and this check covers a path that forgets to call it.
+      if (get().current !== current) return;
+      switch (outcome.kind) {
+        case 'move':
+          // Taking a hint caps this attempt's rating to 1 star (see `hintUsed`) and adds to the
+          // persisted lifetime hint tally surfaced on the stats screen.
+          recordHint();
+          set({ hint: outcome.move, selected: null, hintUsed: true });
+          feedback('select');
+          break;
+        case 'none':
+          showUnavailable('no-move');
+          break;
+        case 'timeout':
+          showUnavailable('timeout');
+          break;
+        case 'superseded':
+          break; // another solve took the worker: there is no verdict to report
       }
     };
 
-    solveMove({ state: current, hidden, overlays, maxNodes: HINT_NODE_BUDGET }, finish);
+    const cancelThis = solveMove(
+      { state: current, hidden, overlays: { funnels, ice }, maxNodes: HINT_NODE_BUDGET },
+      HINT_TIMEOUT_MS,
+      finish,
+    );
+    // Without a worker, `finish` has already run.
+    if (!settled) cancelSolve = cancelThis;
   };
 
   const dismissUnavailable = () => {
-    if (get().hintUnavailable) set({ hintUnavailable: false });
+    if (get().hintUnavailable) set({ hintUnavailable: false, hintUnavailableReason: null });
   };
 
-  return { request, dismissUnavailable };
+  return { request, cancel, dismissUnavailable };
 }
