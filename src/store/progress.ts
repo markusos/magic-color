@@ -8,8 +8,18 @@ import type { DailyRecord } from '../game/daily';
 import type { Stars } from '../game/stars';
 import { storageKey } from '../storage';
 
-const KEY = storageKey('v1');
+/** The blob's storage key. Exported for the `storage` event, which names the key that changed. */
+export const PROGRESS_KEY = storageKey('v1');
 const VERSION = 1;
+
+/**
+ * Copies of blobs that this version cannot read: the FIRST one ever seen and the LATEST one. The first
+ * usually holds the most progress, because play restarts from level 1 after it. The latest matters when
+ * a newer version of the app in another tab keeps writing. Both are in the namespace, so "Start Over"
+ * removes them.
+ */
+const FIRST_BACKUP_KEY = storageKey('v1:unreadable:first');
+const LATEST_BACKUP_KEY = storageKey('v1:unreadable:latest');
 
 export interface Progress {
   version: number;
@@ -25,6 +35,12 @@ export interface Progress {
   hintsUsed: number;
   /** Best daily-challenge result keyed by UTC date string (`YYYY-MM-DD`); presence means "solved". */
   daily: Record<string, DailyRecord>;
+  /**
+   * Which run this is: 0 for a player who never used "Start Over", else the time of the last one (ms).
+   * A tab that still holds the progress from before the wipe has a smaller epoch, so its copy loses
+   * (see {@link reconcileProgress}).
+   */
+  epoch: number;
 }
 
 function defaults(): Progress {
@@ -36,11 +52,24 @@ function defaults(): Progress {
     randomHardBestStreak: 0,
     hintsUsed: 0,
     daily: {},
+    epoch: 0,
   };
 }
 
-function asRecord<T>(value: unknown): Record<number, T> {
-  return value && typeof value === 'object' ? (value as Record<number, T>) : {};
+const asStars = (n: number): Stars => Math.min(3, Math.max(1, Math.floor(n))) as Stars;
+
+/** A whole number of at least `min`, or `min` when the value is missing or malformed. */
+const asCount = (value: unknown, min = 0): number =>
+  typeof value === 'number' ? Math.max(min, Math.floor(value)) : min;
+
+/** Parse a per-level map, keeping only the numeric entries. */
+function asLevelMap<T extends number>(value: unknown, convert: (n: number) => T): Record<number, T> {
+  const out: Record<number, T> = {};
+  if (!value || typeof value !== 'object') return out;
+  for (const [level, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof raw === 'number') out[Number(level)] = convert(raw);
+  }
+  return out;
 }
 
 /** Parse the daily-results map, keeping only well-formed `{ stars, moves }` entries. */
@@ -51,43 +80,61 @@ function asDaily(value: unknown): Record<string, DailyRecord> {
     if (!raw || typeof raw !== 'object') continue;
     const { stars, moves } = raw as { stars?: unknown; moves?: unknown };
     if (typeof stars !== 'number' || typeof moves !== 'number') continue;
-    const s = Math.min(3, Math.max(1, Math.floor(stars))) as Stars;
-    out[key] = { stars: s, moves: Math.max(0, Math.floor(moves)) };
+    out[key] = { stars: asStars(stars), moves: Math.max(0, Math.floor(moves)) };
   }
   return out;
 }
 
-/** Load progress, returning fresh defaults on any error or shape mismatch. */
+/** Read a serialized blob. Null when this version cannot read it (bad JSON, other version or shape). */
+export function parseProgress(raw: string): Progress | null {
+  let parsed: Partial<Progress> | null;
+  try {
+    parsed = JSON.parse(raw) as Partial<Progress> | null;
+  } catch {
+    return null;
+  }
+  if (parsed?.version !== VERSION || typeof parsed.current !== 'number') return null;
+  return {
+    version: VERSION,
+    current: asCount(parsed.current, 1),
+    best: asLevelMap(parsed.best, (n) => n),
+    stars: asLevelMap(parsed.stars, asStars),
+    // Additive fields — older saves lack them and get the default, no version bump needed.
+    randomHardBestStreak: asCount(parsed.randomHardBestStreak),
+    hintsUsed: asCount(parsed.hintsUsed),
+    daily: asDaily(parsed.daily),
+    epoch: asCount(parsed.epoch),
+  };
+}
+
+/** Copy an unreadable blob aside, because the next {@link saveProgress} replaces it. */
+function backUpUnreadable(raw: string): void {
+  const first = localStorage.getItem(FIRST_BACKUP_KEY);
+  if (first === null) localStorage.setItem(FIRST_BACKUP_KEY, raw);
+  else if (first !== raw) localStorage.setItem(LATEST_BACKUP_KEY, raw);
+}
+
+/**
+ * Load progress. Returns fresh defaults when nothing is stored, when storage is unavailable, and when
+ * this version cannot read the blob. In the last case the original text is copied aside first.
+ */
 export function loadProgress(): Progress {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(PROGRESS_KEY);
     if (!raw) return defaults();
-    const parsed = JSON.parse(raw) as Partial<Progress>;
-    if (parsed.version !== VERSION || typeof parsed.current !== 'number') return defaults();
-    return {
-      version: VERSION,
-      current: Math.max(1, Math.floor(parsed.current)),
-      best: asRecord<number>(parsed.best),
-      stars: asRecord<Stars>(parsed.stars),
-      // Additive field — older saves (which lack it) just default to 0, no version bump needed.
-      randomHardBestStreak:
-        typeof parsed.randomHardBestStreak === 'number'
-          ? Math.max(0, Math.floor(parsed.randomHardBestStreak))
-          : 0,
-      // Additive field — older saves default to 0, no version bump needed.
-      hintsUsed: typeof parsed.hintsUsed === 'number' ? Math.max(0, Math.floor(parsed.hintsUsed)) : 0,
-      // Additive field — older saves (which lack it) default to an empty map, no version bump needed.
-      daily: asDaily(parsed.daily),
-    };
+    const progress = parseProgress(raw);
+    if (progress) return progress;
+    backUpUnreadable(raw);
   } catch {
-    return defaults();
+    // Storage unavailable — play from defaults.
   }
+  return defaults();
 }
 
 /** Persist progress. Silently no-ops if storage is unavailable. */
 export function saveProgress(progress: Progress): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(progress));
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
   } catch {
     // Storage unavailable (private mode / quota) — progress just won't survive a reload.
   }
@@ -125,16 +172,79 @@ export function recordHint(progress: Progress): Progress {
  */
 export function recordDaily(progress: Progress, key: string, stars: Stars, moves: number): Progress {
   const prev = progress.daily[key];
-  // Better = more stars, or the same stars in fewer moves.
-  const improved = !prev || stars > prev.stars || (stars === prev.stars && moves < prev.moves);
-  if (!improved) return progress;
-  return { ...progress, daily: { ...progress.daily, [key]: { stars, moves } } };
+  const next: DailyRecord = { stars, moves };
+  if (prev && betterDaily(prev, next) === prev) return progress;
+  return { ...progress, daily: { ...progress.daily, [key]: next } };
 }
 
-/** Clear all saved progress (the Home screen's "Start Over"). */
+/** The better of two results for one day: more stars, or the same stars in fewer moves. Ties keep `a`. */
+function betterDaily(a: DailyRecord, b: DailyRecord): DailyRecord {
+  return b.stars > a.stars || (b.stars === a.stars && b.moves < a.moves) ? b : a;
+}
+
+/** The union of two maps. `pick` decides an entry that both have. */
+function union<K extends PropertyKey, V>(
+  a: Record<K, V>,
+  b: Record<K, V>,
+  pick: (a: V, b: V) => V,
+): Record<K, V> {
+  const out = { ...a };
+  for (const key of Object.keys(b) as K[]) {
+    out[key] = Object.hasOwn(a, key) ? pick(a[key], b[key]) : b[key];
+  }
+  return out;
+}
+
+/**
+ * Merge two saves and keep the best of each field: the highest frontier, the fewest moves and the most
+ * stars per level, the longest streak, and the better result per daily. Pure. The order does not matter,
+ * and merging the same save again changes nothing.
+ *
+ * `hintsUsed` takes the LARGER count. Two saves usually share most of their hints, so a sum would count
+ * those twice. Tabs lose nothing by this: each one merges what is stored BEFORE it adds its own hint.
+ * Only two saves that grew apart (two devices) can show too few.
+ *
+ * This ignores what "Start Over" means: use {@link reconcileProgress} for two copies of one device's
+ * save. Call this directly to add a backup to the current progress on purpose.
+ */
+export function mergeProgress(a: Progress, b: Progress): Progress {
+  return {
+    version: VERSION,
+    current: Math.max(a.current, b.current),
+    best: union(a.best, b.best, Math.min),
+    stars: union(a.stars, b.stars, (x, y) => (x >= y ? x : y)),
+    randomHardBestStreak: Math.max(a.randomHardBestStreak, b.randomHardBestStreak),
+    hintsUsed: Math.max(a.hintsUsed, b.hintsUsed),
+    daily: union(a.daily, b.daily, betterDaily),
+    epoch: Math.max(a.epoch, b.epoch),
+  };
+}
+
+/**
+ * Combine this tab's copy with the stored one. Copies of the same run merge. After a "Start Over" in
+ * one tab the epochs differ, and the newer run wins alone: merging would bring the wiped progress back.
+ */
+export function reconcileProgress(a: Progress, b: Progress): Progress {
+  if (a.epoch === b.epoch) return mergeProgress(a, b);
+  return a.epoch > b.epoch ? a : b;
+}
+
+/**
+ * Wipe the save and begin a new run, newer than both `previous` and the stored one. The fresh blob is
+ * written at once, because its epoch is what tells the other tabs that their copy is out of date.
+ */
+export function startNewRun(previous: Progress): Progress {
+  const epoch = Math.max(Date.now(), previous.epoch + 1, loadProgress().epoch + 1);
+  clearProgress();
+  const fresh = { ...defaults(), epoch };
+  saveProgress(fresh);
+  return fresh;
+}
+
+/** Remove the saved progress and the copies of unreadable saves. */
 export function clearProgress(): void {
   try {
-    localStorage.removeItem(KEY);
+    for (const key of [PROGRESS_KEY, FIRST_BACKUP_KEY, LATEST_BACKUP_KEY]) localStorage.removeItem(key);
   } catch {
     // ignore
   }

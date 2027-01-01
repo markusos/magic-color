@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   clearProgress,
   loadProgress,
+  mergeProgress,
+  parseProgress,
+  reconcileProgress,
   recordDaily,
   recordHint,
   recordRandomHardStreak,
@@ -18,6 +21,7 @@ const base = (over: Partial<Progress> = {}): Progress => ({
   randomHardBestStreak: 0,
   hintsUsed: 0,
   daily: {},
+  epoch: 0,
   ...over,
 });
 
@@ -33,6 +37,7 @@ describe('progress persistence', () => {
       randomHardBestStreak: 0,
       hintsUsed: 0,
       daily: {},
+      epoch: 0,
     });
   });
 
@@ -48,6 +53,7 @@ describe('progress persistence', () => {
       randomHardBestStreak: 4,
       hintsUsed: 9,
       daily: {},
+      epoch: 0,
     });
   });
 
@@ -56,6 +62,16 @@ describe('progress persistence', () => {
     expect(loadProgress().randomHardBestStreak).toBe(0);
     expect(loadProgress().hintsUsed).toBe(0);
     expect(loadProgress().daily).toEqual({});
+    expect(loadProgress().epoch).toBe(0);
+  });
+
+  it('drops malformed best and star entries, so a merge never compares garbage', () => {
+    localStorage.setItem(
+      'magic-color:v1',
+      JSON.stringify({ version: 1, current: 3, best: { 1: 9, 2: 'x' }, stars: { 1: 7, 2: null } }),
+    );
+    expect(loadProgress().best).toEqual({ 1: 9 });
+    expect(loadProgress().stars).toEqual({ 1: 3 });
   });
 
   it('round-trips and sanitizes the daily map (dropping malformed entries)', () => {
@@ -152,5 +168,112 @@ describe('progress persistence', () => {
     saveProgress(base({ current: 9 }));
     clearProgress();
     expect(loadProgress().current).toBe(1);
+  });
+
+  // The next write replaces the blob, so the original must be somewhere else by then.
+  describe('a blob that this version cannot read', () => {
+    const KEY = 'magic-color:v1';
+    const backups = () =>
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith('magic-color:v1:'))
+        .map((key) => localStorage.getItem(key));
+
+    it.each([
+      ['a newer version', JSON.stringify({ version: 2, current: 80 })],
+      ['a truncated write', '{"version":1,"current":80,"best":{"1":'],
+      ['a wrong shape', JSON.stringify({ version: 1, best: { 1: 9 } })],
+      ['JSON null', 'null'],
+    ])('keeps a copy of %s before a write replaces it', (_label, raw) => {
+      localStorage.setItem(KEY, raw);
+      saveProgress(loadProgress());
+      expect(loadProgress().current).toBe(1);
+      expect(backups()).toEqual([raw]);
+    });
+
+    it('keeps the first copy and the latest copy', () => {
+      for (const raw of ['first', 'second', 'third', 'third']) {
+        localStorage.setItem(KEY, raw);
+        loadProgress();
+      }
+      expect(backups().sort()).toEqual(['first', 'third']);
+    });
+
+    it('makes no copy of a readable blob', () => {
+      saveProgress(base({ current: 4 }));
+      loadProgress();
+      expect(backups()).toEqual([]);
+    });
+
+    it('clearProgress removes the copies too', () => {
+      localStorage.setItem(KEY, 'not json');
+      loadProgress();
+      clearProgress();
+      expect(localStorage.length).toBe(0);
+    });
+  });
+
+  it('parseProgress returns null for text it cannot read', () => {
+    expect(parseProgress('not json')).toBeNull();
+    expect(parseProgress(JSON.stringify({ version: 99, current: 2 }))).toBeNull();
+    expect(parseProgress(JSON.stringify(base({ current: 6 })))?.current).toBe(6);
+  });
+});
+
+describe('mergeProgress', () => {
+  const day1 = '2026-06-23';
+  const day2 = '2026-06-24';
+  const a = base({
+    current: 9,
+    best: { 1: 10, 2: 20 },
+    stars: { 1: 3, 2: 1 },
+    randomHardBestStreak: 2,
+    hintsUsed: 7,
+    daily: { [day1]: { stars: 2, moves: 14 } },
+  });
+  const b = base({
+    current: 4,
+    best: { 2: 15, 3: 30 },
+    stars: { 1: 2, 2: 2, 3: 1 },
+    randomHardBestStreak: 5,
+    hintsUsed: 4,
+    daily: { [day1]: { stars: 2, moves: 11 }, [day2]: { stars: 1, moves: 30 } },
+  });
+  const merged = base({
+    current: 9,
+    best: { 1: 10, 2: 15, 3: 30 },
+    stars: { 1: 3, 2: 2, 3: 1 },
+    randomHardBestStreak: 5,
+    hintsUsed: 7, // the larger count: a sum would count shared hints twice
+    daily: { [day1]: { stars: 2, moves: 11 }, [day2]: { stars: 1, moves: 30 } },
+  });
+
+  it('keeps the best of each field, in either order', () => {
+    expect(mergeProgress(a, b)).toEqual(merged);
+    expect(mergeProgress(b, a)).toEqual(merged);
+  });
+
+  it('changes nothing when it repeats', () => {
+    expect(mergeProgress(merged, a)).toEqual(merged);
+    expect(mergeProgress(merged, merged)).toEqual(merged);
+  });
+
+  it('does not mutate its inputs', () => {
+    const before = structuredClone([a, b]);
+    mergeProgress(a, b);
+    expect([a, b]).toEqual(before);
+  });
+});
+
+describe('reconcileProgress', () => {
+  const old = base({ current: 50, best: { 49: 12 }, hintsUsed: 8 });
+  const restarted = base({ current: 2, epoch: 1_700_000_000_000 });
+
+  it('merges two copies of the same run', () => {
+    expect(reconcileProgress(old, base({ current: 51 })).current).toBe(51);
+  });
+
+  it('keeps only the newer run after a Start Over, in either order', () => {
+    expect(reconcileProgress(old, restarted)).toEqual(restarted);
+    expect(reconcileProgress(restarted, old)).toEqual(restarted);
   });
 });

@@ -13,6 +13,7 @@ const base = (over: Partial<Progress> = {}): Progress => ({
   randomHardBestStreak: 0,
   hintsUsed: 0,
   daily: {},
+  epoch: 0,
   ...over,
 });
 
