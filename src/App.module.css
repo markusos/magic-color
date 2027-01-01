@@ -4,6 +4,9 @@
      100dvh launch bug; 100dvh is the fallback for first paint / non-JS. */
   height: var(--app-height, 100dvh);
   overflow: hidden;
+  /* `hidden` still scrolls when code or focus asks for it, and the glow of the board is wider than a
+     phone. `clip` never scrolls. Browsers that do not know it use the line above. */
+  overflow: clip;
   display: flex;
   flex-direction: column;
   /* Safe-area top inset clears the translucent status bar. The bottom inset is handled by

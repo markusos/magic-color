@@ -8,17 +8,27 @@
   margin: var(--space-2) auto;
 }
 
-/* Always two lines high, also with a short text or none, so the board below never moves. */
-.text {
-  position: relative;
+/* All texts share one cell, and the longest one sets its height. So the board below never moves. */
+.texts {
   flex: 1;
   min-width: 0;
-  display: flex;
+  display: grid;
   align-items: center;
-  height: 2.6em;
-  margin: 0;
   font-size: 0.95rem;
   line-height: 1.3;
+}
+
+.texts > * {
+  grid-area: 1 / 1;
+}
+
+.spacer {
+  visibility: hidden;
+}
+
+.text {
+  position: relative;
+  margin: 0;
 }
 
 /* Visually hidden, but still in the accessibility tree. */

@@ -87,6 +87,17 @@ describe('a new player', () => {
     expect(store()).toMatchObject({ mode: 'campaign', current });
   });
 
+  it('keeps a level 1 whose pours are all undone', () => {
+    playBoard(board([['r', 'g'], ['g'], ['r']]));
+    tap(0, 1);
+    store().undo();
+    const { current } = store();
+    expect(store()).toMatchObject({ moves: [], undos: 1 });
+    store().continueCampaign();
+    expect(store()).toMatchObject({ mode: 'campaign', undos: 1 });
+    expect(store().current).toBe(current);
+  });
+
   it('sees the guide again after Start Over', () => {
     store().continueCampaign();
     followMarks();
