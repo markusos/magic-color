@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { GameBoard } from '../GameBoard/GameBoard';
 import { Loader } from '../Loader/Loader';
@@ -28,6 +29,10 @@ export function GameScreen() {
   const autoSolving = useGameStore((s) => s.autoSolving);
   const autoSolveNotice = useGameStore((s) => s.autoSolveNotice);
   const cancelAutoSolve = useGameStore((s) => s.cancelAutoSolve);
+
+  // This element stays mounted while the tubes inside it remount on each new board. Focus goes here
+  // when a dialog closes over a board that replaced the focused tube, and the next Tab goes to a tube.
+  const boardRef = useRef<HTMLDivElement>(null);
 
   return (
     <>
@@ -67,7 +72,9 @@ export function GameScreen() {
         <Stats />
       </header>
 
-      {loading ? <Loader /> : <GameBoard />}
+      <div className={styles.boardRegion} ref={boardRef} role="group" aria-label="Board" tabIndex={-1}>
+        {loading ? <Loader /> : <GameBoard />}
+      </div>
 
       {autoSolving && (
         <div className={styles.autoSolve} role="status">
@@ -89,8 +96,8 @@ export function GameScreen() {
         <Toolbar />
       </footer>
 
-      <Overlay />
-      <ChapterIntro />
+      <Overlay boardRef={boardRef} />
+      <ChapterIntro boardRef={boardRef} />
     </>
   );
 }
