@@ -1,8 +1,9 @@
 /**
  * Computes the largest bottle size that fits ALL tubes inside the available board area
- * without scrolling, using a FIXED number of columns. With 5 columns and the tier tube
- * counts (5 / 10 / 15) this yields exactly 1 / 2 / 3 rows. Re-measures via ResizeObserver
- * so it adapts to any phone size.
+ * without scrolling. The board has 5 columns, and with the tier tube counts (5 / 10 / 15) this
+ * yields exactly 1 / 2 / 3 rows. Only when these tubes are too narrow for a finger, and more
+ * columns make them larger, the board gets more columns: a phone in landscape. Re-measures via
+ * ResizeObserver so it adapts to any phone size.
  */
 import { useEffect, useState, type RefObject } from 'react';
 
@@ -27,7 +28,8 @@ const COL_GAP_F = 0.34; // column gap / width
 // extra rise and the spring overshoot, or a selected lower-row tube pokes into the row above.
 const ROW_GAP_F = 0.72;
 const LIFT_ROOM_F = 0.5; // headroom above the top row for the lifted/selected bottle
-const MIN_WIDTH = 20;
+const UNMEASURED_WIDTH = 20; // for an area without a size
+const TOUCH_WIDTH = 44; // tubes of this width need no more columns
 // Upper clamp on tube width. Phones are always width-bound well below this (5 tubes across a ~360px
 // row is ~56px each), so this only bites on WIDE screens (desktop / tablet), where the old 88px cap
 // left the board a small column stranded in a large field. Raising it lets the board grow to fill
@@ -41,8 +43,9 @@ function heightFactor(capacity: number): number {
 
 /**
  * Pure layout solver — exported for unit testing. Lays the tubes out in `columns`
- * columns (clamped to the tube count) and sizes the bottle so the whole grid fits the
- * area in both dimensions.
+ * columns (clamped to the tube count), or in more when that makes narrow tubes larger, and
+ * sizes the bottle so the whole grid fits the area in both dimensions. There is no smallest
+ * width: a larger tube would hide its lowest color behind the toolbar.
  */
 export function computeMetrics(
   areaW: number,
@@ -51,22 +54,24 @@ export function computeMetrics(
   capacity: number,
   columns: number,
 ): BottleMetrics {
-  const cols = Math.max(1, Math.min(columns, count));
-  if (areaW <= 0 || areaH <= 0 || count <= 0) {
-    return {
-      width: MIN_WIDTH,
-      segmentHeight: MIN_WIDTH * SEG_ASPECT,
-      columns: cols,
-      colGap: MIN_WIDTH * COL_GAP_F,
-      rowGap: MIN_WIDTH * ROW_GAP_F,
-    };
-  }
-
-  const rows = Math.ceil(count / cols);
   const hf = heightFactor(capacity);
-  const wByWidth = areaW / (cols + COL_GAP_F * (cols - 1));
-  const wByHeight = areaH / (rows * hf + ROW_GAP_F * (rows - 1) + LIFT_ROOM_F);
-  const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.min(wByWidth, wByHeight)));
+  const widthWith = (cols: number) => {
+    const rows = Math.ceil(count / cols);
+    const wByWidth = areaW / (cols + COL_GAP_F * (cols - 1));
+    const wByHeight = areaH / (rows * hf + ROW_GAP_F * (rows - 1) + LIFT_ROOM_F);
+    return Math.min(MAX_WIDTH, wByWidth, wByHeight);
+  };
+
+  let cols = Math.max(1, Math.min(columns, count));
+  const measured = areaW > 0 && areaH > 0 && count > 0;
+  let width = measured ? widthWith(cols) : UNMEASURED_WIDTH;
+  // More columns win only on a wide, low area. On a phone in portrait they make the tubes smaller.
+  if (width < TOUCH_WIDTH && measured) {
+    for (let more = cols + 1; more <= count; more++) {
+      const wider = widthWith(more);
+      if (wider > width) [cols, width] = [more, wider];
+    }
+  }
 
   return {
     width,
