@@ -159,22 +159,29 @@ export function Bottle({
   // One spring drives the tube's tilt; the liquid reads the exact negation every frame, so the
   // counter-rotation cancels the tilt perfectly throughout the animation (two independent springs
   // drift apart mid-transition and make the surface wobble). The liquid stays world-level.
+  // MotionConfig does not cover `animate()` on a motion value, so reduced motion is handled here: the
+  // tilt still marks the selected tube, but it is set at once.
+  const reduceMotion = useReducedMotion();
   const tubeRotate = useMotionValue(0);
   const liquidRotate = useTransform(tubeRotate, (r) => -r);
   useEffect(() => {
-    const controls = animate(tubeRotate, selected ? -TILT_DEG : 0, {
+    const target = selected ? -TILT_DEG : 0;
+    if (reduceMotion) {
+      tubeRotate.set(target);
+      return;
+    }
+    const controls = animate(tubeRotate, target, {
       type: 'spring',
       stiffness: 420,
       damping: 26,
     });
     return () => controls.stop();
-  }, [selected, tubeRotate]);
+  }, [selected, tubeRotate, reduceMotion]);
 
   // Reject shake (U7): a quick side-to-side jitter of the whole tube when it was tapped as an illegal
   // pour target. Driven by `shakeToken` changing to a non-zero value; the amplitude scales with the
   // tube so tiny boards don't over-swing. Skipped under reduced-motion. `shakeX` translates the tube
   // (glass + liquid together), independent of the tilt rotation, so the two never fight.
-  const reduceMotion = useReducedMotion();
   const shakeX = useMotionValue(0);
   // Only a token that CHANGES while mounted is a fresh rejection. A tube that MOUNTS already holding
   // a non-zero token is re-entering a board that was left mid-rejection (Home → Continue remounts the
@@ -444,9 +451,9 @@ export function Bottle({
             key="hintChip"
             className={`${styles.hintChip} ${hintRole === 'from' ? styles.hintChipFrom : styles.hintChipTo}`}
             aria-hidden
-            initial={{ opacity: 0, y: 6, scale: 0.8 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.8 }}
+            initial={{ x: '-50%', opacity: 0, y: 6, scale: 0.8 }}
+            animate={{ x: '-50%', opacity: 1, y: 0, scale: 1 }}
+            exit={{ x: '-50%', opacity: 0, y: 6, scale: 0.8 }}
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
           >
             {hintRole === 'from' ? (

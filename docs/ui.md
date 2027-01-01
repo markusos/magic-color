@@ -53,8 +53,10 @@ These are load-bearing strengths. Keep them as the bar for new visual work.
 3. **Live star preview.** The header stars dim as the running score crosses each threshold
    (`Stats.tsx`), so the player always knows the rating they're heading for. Elegant and quiet.
 4. **Accessibility groundwork.** The `.cb-pattern` colorblind texture system (`theme/tokens.css`) is
-   thorough and calm, and `prefers-reduced-motion` is already respected across animations. The
-   recommendations below all preserve these paths.
+   thorough and calm. `prefers-reduced-motion` stops the movement in play: media queries stop the CSS
+   animations, `MotionConfig` in `App.tsx` stops the Framer Motion transforms, and `Bottle.tsx` sets
+   its imperative tilt at once. Fades stay, and a spinner turns slowly so the app does not look hung.
+   The recommendations below all preserve these paths.
 
 ---
 
