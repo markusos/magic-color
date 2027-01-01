@@ -4,6 +4,7 @@ import { createCampaign } from './campaign';
 import { todayKey } from '../game/daily';
 import { legalPours, solveViaHints } from '../test/core';
 import { bootStore, flushLoad } from '../test/store';
+import { navigate } from '../useHashRoute';
 
 type Store = ReturnType<typeof bootStore>;
 
@@ -155,6 +156,19 @@ describe('with two tabs', () => {
       expect(bootStore().getState()).toMatchObject({ level: 3 });
     });
     expect(store.getState().level).toBe(6);
+    expect(bootStore().getState()).toMatchObject({ level: 6, moves: [] });
+  });
+
+  it('a board that was ready before the player left Home counts from the move to the game screen', async () => {
+    window.location.hash = '#/';
+    const store = bootStore(atLevel(6));
+    store.getState().continueCampaign();
+    navigate('play');
+    await inAnotherTab(() => {
+      const other = bootStore();
+      other.getState().loadLevel(3);
+      pour(other);
+    });
     expect(bootStore().getState()).toMatchObject({ level: 6, moves: [] });
   });
 

@@ -886,6 +886,11 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     if (document.visibilityState === 'visible') lookForNewer();
   });
 
+  // A board can be in play before the game screen shows it, for example the frontier level behind Home.
+  window.addEventListener('hashchange', () => {
+    if (currentScreen() === 'play' && get().status !== 'won') rememberBoard(get());
+  });
+
   // The board at the start: the one that was last on the screen, with its saved attempt or else fresh. When
   // that board is unknown or random, the newest saved attempt, else the frontier level. A level above the
   // frontier is not from this progress. A daily board counts for its own day, so it can go on later, but not
