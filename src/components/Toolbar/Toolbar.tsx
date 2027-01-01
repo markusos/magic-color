@@ -15,9 +15,10 @@ export function Toolbar() {
   const loading = useGameStore((s) => s.loading);
   const hintLoading = useGameStore((s) => s.hintLoading);
   const hintUnavailable = useGameStore((s) => s.hintUnavailable);
+  const hintTimedOut = useGameStore((s) => s.hintUnavailableReason === 'timeout');
   const dismissHintUnavailable = useGameStore((s) => s.dismissHintUnavailable);
 
-  // Auto-fade the "No hint available" popover after 2s (re-armed on each new occurrence).
+  // Auto-fade the "no hint" popover after 2s (re-armed on each new occurrence).
   useEffect(() => {
     if (!hintUnavailable) return;
     const t = setTimeout(dismissHintUnavailable, 2000);
@@ -33,7 +34,7 @@ export function Toolbar() {
       <div className={styles.hintCell}>
         {hintUnavailable && (
           <div className={styles.popover} role="status" aria-live="polite">
-            No hint available
+            {hintTimedOut ? 'No hint found in time' : 'No hint available'}
           </div>
         )}
         <button

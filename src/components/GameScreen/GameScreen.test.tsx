@@ -29,6 +29,7 @@ function setState(overrides: Partial<Parameters<typeof useGameStore.setState>[0]
     current: board([['r', 'g'], []], 4),
     autoSolving: false,
     autoSolveNotice: null,
+    loadFailed: false,
     cancelAutoSolve: vi.fn(),
     ...overrides,
   });
@@ -169,5 +170,23 @@ describe('navigation', () => {
     render(<GameScreen />);
     await userEvent.click(screen.getByRole('button', { name: 'Home' }));
     expect(window.location.hash).toBe('#/');
+  });
+});
+
+describe('failed board load', () => {
+  it('tells the player, then clears the notice', () => {
+    vi.useFakeTimers();
+    try {
+      setState({ loadFailed: true });
+      render(<GameScreen />);
+      expect(screen.getByText(/could not create the board/i)).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.queryByText(/could not create the board/i)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

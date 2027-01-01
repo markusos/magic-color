@@ -10,6 +10,7 @@ import { ChapterIntro } from '../ChapterIntro/ChapterIntro';
 import { useGameStore } from '../../store/gameStore';
 import type { Difficulty } from '../../game/types';
 import { navigate } from '../../useHashRoute';
+import { LoadFailedNotice } from './LoadFailedNotice';
 import { MoveAnnouncer } from './MoveAnnouncer';
 import appStyles from '../../App.module.css';
 import corner from '../CornerButton.module.css';
@@ -93,6 +94,8 @@ export function GameScreen() {
           <span>{autoSolveNotice}</span>
         </div>
       )}
+
+      <LoadFailedNotice />
 
       <footer className={appStyles.footer}>
         <Toolbar />
