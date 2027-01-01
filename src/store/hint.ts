@@ -13,9 +13,9 @@ import { solveMove, type SolveOutcome } from './solverWorker';
 import type { GameStore } from './gameStore';
 
 /**
- * Node budget for the on-demand hint A*. It bounds the MEMORY of the search: 15-tube boards used
- * 63 to 75 MB for this many nodes, and a phone ends a page that uses too much. A computer needed up to
- * 4.4 s for them, so {@link HINT_TIMEOUT_MS} bounds the wait on a slower device.
+ * Node budget for the on-demand hint A*, and for each position that "Go Back" tests. It bounds the MEMORY
+ * of the search: 15-tube boards used 63 to 75 MB for this many nodes, and a phone ends a page that uses
+ * too much. A computer needed up to 4.4 s for them, so {@link HINT_TIMEOUT_MS} bounds the wait on a slower device.
  */
 export const HINT_NODE_BUDGET = 200_000;
 

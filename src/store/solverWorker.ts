@@ -1,7 +1,7 @@
 /**
- * The shared off-thread solver seam used by BOTH the in-game hint and the admin auto-solve. Owns
+ * The shared off-thread solver seam used by the in-game hint, "Go Back" and the admin auto-solve. Owns
  * the one hint worker (the Rust core's A* running off the main thread — `coreHintWorker`) and the one
- * primitive both callers need: `solveMove`, which answers the first move of an optimal continuation.
+ * primitive they all need: `solveMove`, which answers the first move of an optimal continuation.
  *
  * The A* runs as ONE blocking call inside the worker, so the worker cannot read a "stop" message.
  * Termination is the only way to end a search. This module therefore terminates the worker whenever

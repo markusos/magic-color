@@ -183,3 +183,10 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   sets `guideDone` in `store/onboarding.ts`, and Start Over clears it. Progress that arrives while the guide is open (a
   restored backup, another tab) replaces it with the frontier level. `continueCampaign()` in the store now owns the rule
   behind "Play" and "Continue".
+- **Go Back at a dead end** (2027-01-01) — the dead-end panel offers a second way out: `goBack()` searches the
+  attempt for the last board that the solver proves winnable, and puts it back in play (`store/rescue.ts`). It costs
+  the same as the undos and sets `hintUsed`, so the attempt earns 1 star at most and the best score cannot get
+  better. Only a proof counts. A timeout moves the search to an earlier board, and with no proof in 10 s nothing
+  changes. If the first pour is proven to be the mistake, the board restarts for free. The answer can be earlier than
+  the true last board, so no text calls it "the last". Each path that changes the board, and leaving the screen, ends
+  the search.
