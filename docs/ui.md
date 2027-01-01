@@ -83,7 +83,8 @@ hidden cells, funnels, *and* ice on screen simultaneously. Chapters have display
   play, not just the base rules.
 - **Outcome (shipped):** `MechanicCard` explains a mechanic on the first board that really has it, in the
   campaign, the daily and random play. Several new mechanics share one card. The record is in
-  `store/onboarding.ts`, not in a flag per chapter.
+  `store/onboarding.ts`, not in a flag per chapter. The base rules have a guided first board: a new player
+  learns to pour in three marked pours (`GuideStrip`).
 - **Why first:** it's the largest experience gap, it's pure presentation, and it unblocks nothing
   else — safe to ship independently.
 
