@@ -19,8 +19,9 @@
 }
 
 /* A short screen has no free space at the bottom, so the card follows the Home content and scrolls
-   with it instead of covering the buttons. */
-@media (max-height: 500px) {
+   with it instead of covering the buttons. The limit includes small phones in portrait, and larger
+   phones while the browser bars are visible. */
+@media (max-height: 700px) {
   .banner {
     position: relative;
     left: auto;
