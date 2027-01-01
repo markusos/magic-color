@@ -27,7 +27,7 @@ Narrower loops: `npm test` / `npm run test:watch` / `npm run test:coverage` (vit
 One gate runs both sides of the codebase, in three **concurrent lanes** (so wall-clock ≈ the slowest lane):
 
 - **app** — prettier (format check) → eslint → typescript (app) → typescript (`scripts/` dev tooling) → vitest (with a coverage floor; see `vite.config.ts`)
-- **core** — rustfmt → clippy → clippy for wasm32 (`core/src/wasm.rs`, skips if the target is not installed) → cargo test (crate unit tests + frozen golden-vector replays) → verify (the committed levels)
+- **core** — rustfmt → clippy → cargo test (crate unit tests + frozen golden-vector replays) → verify (the committed levels)
 - **e2e** — Playwright smokes against a production build (skips if no Chromium is installed; uses port 4173 or `E2E_PORT`)
 
 The *same* gate runs in CI (`.github/workflows/ci.yml` on each push to a branch other than `main`, `deploy.yml`

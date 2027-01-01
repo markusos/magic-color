@@ -25,7 +25,7 @@ end. Add `--serial` for one-at-a-time, grouped output when a log is easier to re
 
 ```
 app  — prettier → eslint → typescript (app) → typescript (scripts) → vitest (+coverage)
-core — rustfmt → clippy → clippy for wasm32 → cargo test → verify (the committed levels)
+core — rustfmt → clippy → cargo test → verify (the committed levels)
 e2e  — playwright critical-path smokes
 ```
 
@@ -34,9 +34,9 @@ tests + the frozen golden vectors in `vectors/`), while the vitest suite drives 
 `.wasm` for everything rule-shaped and includes the freshness guards (it runs with V8 coverage —
 it enforces a LOOSE floor — set well below current coverage, so it fails only on a real regression,
 not ±1% jitter). `verify` replays a winning line on each of the 240 committed levels,
-and also checks `bake-out` if that folder exists. Two steps skip on a machine without their tool, and
-fail in CI: the wasm32 clippy (`rustup target add wasm32-unknown-unknown`) and `playwright`, which
-drives the built app in a real browser (`npx playwright install chromium`). Report each skipped step.
+and also checks `bake-out` if that folder exists. `playwright` drives the built
+app in a real browser. It skips on a machine without one (`npx playwright install chromium`), and
+fails in CI. Report each skipped step.
 Playwright needs port 4173 free; set `E2E_PORT` to use another one. Steps can be dropped by id
 with `npm run check -- --skip=e2e`. All non-skipped steps must be clean.
 `npm run build` also runs `tsc --noEmit` first, so a green typecheck means the build's type step
@@ -59,7 +59,7 @@ will pass.
 | Tests matching a name | `npx vitest run -t "deadlock"` |
 | E2E smokes (real browser) | `npm run test:e2e` (`npm run test:e2e:ui` to debug) |
 | Rust: format check / auto-format | `npm run core:fmt` / `cargo fmt` |
-| Rust: clippy lint (host / wasm32) | `npm run core:lint` / `npm run core:lint:wasm` |
+| Rust: clippy lint | `npm run core:lint` |
 | Rust: tests | `npm run core:test` (or `cargo test`) |
 | One Rust test | `cargo test --test conformance` / `cargo test <name>` |
 | Production build (typecheck + bundle) | `npm run build` |

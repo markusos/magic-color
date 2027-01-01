@@ -20,7 +20,7 @@ npm run check    # the full quality gate — see below
 npm run build    # type-check + production build
 ```
 
-Working on the browser app alone needs only Node (the version in `.nvmrc`) — the compiled wasm core is committed under
+Working on the browser app alone needs only Node — the compiled wasm core is committed under
 `src/game/core-pkg/`, so `npm run dev`/`build` work without a Rust toolchain. You only need Rust
 when changing the core (see [The Rust core](#the-rust-core)).
 
@@ -117,7 +117,7 @@ fork does not run it. `.github/workflows/deploy.yml` runs the identical gate bef
 output, and prints a pass/fail summary:
 
 Steps run in three concurrent lanes — `app` (prettier→eslint→typecheck→scripts typecheck→vitest),
-`core` (fmt→clippy→wasm clippy→cargo test→verify), and `e2e` — so the wall-clock is ~the slowest lane, not the sum (locally and in CI).
+`core` (fmt→clippy→cargo test→verify), and `e2e` — so the wall-clock is ~the slowest lane, not the sum (locally and in CI).
 
 ```
 npm run check                 # the full gate (lanes run concurrently)
@@ -135,7 +135,6 @@ npm run check -- --skip=e2e   # drop steps by id
 | vitest | app, store, tooling, live generation + wasm adapter (drives the committed `.wasm`), with V8 coverage |
 | rustfmt | `cargo fmt --check` — the core crate must be formatted |
 | clippy | `cargo clippy --all-targets -- -D warnings` |
-| clippy (wasm32) | the browser boundary `core/src/wasm.rs`, which the host clippy does not compile — needs the `wasm32-unknown-unknown` target (required in CI; skipped locally without it) |
 | cargo test | engine, solver, generator + frozen golden-vector replays |
 | verify | the 240 committed levels: a winning line for each (`scripts/levels.golden.json`) + static invariants |
 | playwright | e2e critical-path smokes against a production build — needs a Chromium (required in CI; skipped locally without one) |
@@ -145,11 +144,10 @@ tests + the frozen golden vectors in `vectors/`), and the vitest suite drives th
 `.wasm` for everything rule-shaped, including the freshness guard. Coverage is reported and held to
 a loose floor (well below current, so only a real regression fails).
 
-`verify` replays the winning lines under the core's own rules, so it needs no search and no bake. Two
-steps skip on a machine without their tool, and the summary names the command that installs it:
+`verify` replays the winning lines under the core's own rules, so it needs no search and no bake. The
+e2e step skips on a machine without a browser, and the summary names the command that installs it:
 
 ```bash
-rustup target add wasm32-unknown-unknown    # for the wasm clippy step
 npx playwright install chromium             # for the e2e step
 ```
 
@@ -220,7 +218,7 @@ The crate exposes two native binaries: `bake` (writes the campaign to JSON, cons
 ## Deployment (GitHub Pages)
 
 Pushing to `main` triggers [.github/workflows/deploy.yml](.github/workflows/deploy.yml), which
-sets up Node (the version in `.nvmrc`) **and a Rust toolchain (clippy, rustfmt and the wasm32 target, cached)**, runs the full gate
+sets up Node **and a Rust toolchain (clippy and rustfmt, cached)**, runs the full gate
 (`npm run check`), builds, and publishes `dist/` to GitHub Pages. The build uses the committed
 wasm core and baked levels, so CI does not rebuild the wasm or re-bake.
 

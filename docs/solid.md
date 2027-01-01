@@ -62,8 +62,8 @@ new code.
 
 7. **One quality gate, defined once, run everywhere.** `scripts/gate.ts` is the same module for
    `npm run check`, `exe/test`, and both CI workflows — with concurrent app/core/e2e lanes so wall
-   time ≈ the slowest lane. "Passing locally means CI passes" is real here. The steps that
-   need an extra tool (wasm32 `clippy`, `playwright`) skip locally without it, and fail in CI.
+   time ≈ the slowest lane. "Passing locally means CI passes" is real here. The
+   `playwright` step skips locally without a browser, and fails in CI.
 
 8. **The branded `Color` type with a single trust boundary.** `Color = string & { __color }` with
    `toColor` as the one audited cast point stops raw strings (hashes, CSS values, level ids) from
