@@ -13,6 +13,9 @@ use crate::types::{Board, NO_COLOR};
 /// Max tube height (progression caps capacity at 10).
 pub const MAX_CAP: usize = 10;
 
+/// Max tubes on a board a search can pack (progression uses up to 15).
+pub const MAX_TUBES: usize = 16;
+
 /// One tube: inline cells (bottom-first) + fill height. `Copy`, no allocation.
 #[derive(Clone, Copy, Debug)]
 pub struct Tube {

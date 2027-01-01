@@ -16,6 +16,7 @@ pub mod ice;
 pub mod jsnum;
 pub mod live;
 pub mod mechanics;
+mod node_store;
 pub mod overlays;
 pub mod progression;
 pub mod rng;

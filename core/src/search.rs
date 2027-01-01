@@ -4,11 +4,10 @@
 //! structural copy of the JS `MinHeap` so tie-breaking (which can decide *which* optimal hint
 //! is returned) matches too.
 
-use std::collections::HashMap;
-
 use crate::engine::{can_pour, is_won, pour};
 use crate::hidden::{any_hidden, is_capped, known_top_run, reveal_exposed};
 use crate::ice::{any_frozen, frozen_masks};
+use crate::node_store::{NodeId, NodeStore};
 pub use crate::overlays::Overlays;
 use crate::state::{state_key, Hidden, Key, State};
 
@@ -25,10 +24,6 @@ impl<T> MinHeap<T> {
             items: Vec::new(),
             cmp,
         }
-    }
-
-    fn len(&self) -> usize {
-        self.items.len()
     }
 
     fn push(&mut self, value: T) {
@@ -190,17 +185,16 @@ pub(crate) fn is_solved(state: &State, hidden: &Hidden, overlays: Overlays) -> b
             .is_some_and(|ice| any_frozen(state, hidden, ice))
 }
 
-struct AStarNode {
-    state: State,
-    hidden: Hidden,
-    g: u32,
-    f: i64,
-    key: Key,
-    first: Option<(u8, u8)>,
+/// A node in the open list. `pours` is its depth when it was pushed, so an entry is stale once
+/// the store knows a shorter way to the same board.
+struct OpenNode {
+    estimate: u16,
+    pours: u16,
+    id: NodeId,
 }
 
-fn astar_cmp(a: &AStarNode, b: &AStarNode) -> i64 {
-    a.f - b.f
+fn by_estimate(a: &OpenNode, b: &OpenNode) -> i64 {
+    a.estimate as i64 - b.estimate as i64
 }
 
 /// How a bounded search ended.
@@ -220,53 +214,45 @@ impl<T> Outcome<T> {
     }
 }
 
-/// Shared A* core for `optimal_capped_moves` (returns the depth) and `hint_move` (returns the
-/// root move carried along the optimal path). Node budget bites on pop, exactly like JS.
+/// The A* behind the optimum, the hint and the golden line: the moves of a shortest win.
+/// `max_nodes` bounds the number of expanded boards.
 fn astar(
     state0: &State,
     hidden0: &Hidden,
     max_nodes: usize,
     overlays: Overlays,
-) -> Outcome<(u32, Option<(u8, u8)>)> {
-    let key0 = state_key(state0, Some(hidden0), overlays);
-    let mut best_g: HashMap<Key, u32> = HashMap::from([(key0.clone(), 0)]);
-    let mut heap: MinHeap<AStarNode> = MinHeap::new(astar_cmp);
-    heap.push(AStarNode {
-        state: state0.clone(),
-        hidden: hidden0.clone(),
-        g: 0,
-        f: runs_heuristic(state0),
-        key: key0,
-        first: None,
-    });
+) -> Outcome<Vec<(u8, u8)>> {
+    let mut store = NodeStore::new(state0, overlays);
+    let mut open = MinHeap::new(by_estimate);
+    if let Some(id) = store.reach(state0, hidden0, 0, None) {
+        open.push(OpenNode {
+            estimate: runs_heuristic(state0) as u16,
+            pours: 0,
+            id,
+        });
+    }
 
     let mut nodes = 0usize;
-    while heap.len() > 0 {
-        let cur = heap.pop().unwrap();
-        if best_g.get(&cur.key).copied().unwrap_or(u32::MAX) < cur.g {
-            continue; // stale heap entry
+    while let Some(OpenNode { pours, id, .. }) = open.pop() {
+        if store.pours(id) < pours {
+            continue; // stale entry
         }
-        if is_solved(&cur.state, &cur.hidden, overlays) {
-            return Outcome::Won((cur.g, cur.first));
+        let (state, hidden) = store.board(id);
+        if is_solved(&state, &hidden, overlays) {
+            return Outcome::Won(store.line(id));
         }
         nodes += 1;
         if nodes > max_nodes {
             return Outcome::OutOfBudget;
         }
 
-        for succ in capped_successors(&cur.state, &cur.hidden, overlays) {
-            let next_key = state_key(&succ.state, Some(&succ.hidden), overlays);
-            let ng = cur.g + 1;
-            if ng < best_g.get(&next_key).copied().unwrap_or(u32::MAX) {
-                best_g.insert(next_key.clone(), ng);
-                let f = ng as i64 + runs_heuristic(&succ.state);
-                heap.push(AStarNode {
-                    state: succ.state,
-                    hidden: succ.hidden,
-                    g: ng,
-                    f,
-                    key: next_key,
-                    first: cur.first.or(Some(succ.mv)),
+        let pours = pours + 1;
+        for next in capped_successors(&state, &hidden, overlays) {
+            if let Some(id) = store.reach(&next.state, &next.hidden, pours, Some((id, next.mv))) {
+                open.push(OpenNode {
+                    estimate: pours + runs_heuristic(&next.state) as u16,
+                    pours,
+                    id,
                 });
             }
         }
@@ -285,7 +271,7 @@ pub fn optimal_capped_moves(
     // The JS A* does not early-return on an already-solved root (it pops it as g=0).
     astar(state0, hidden0, max_nodes, overlays)
         .won()
-        .map(|(g, _)| g)
+        .map(|line| line.len() as u32)
 }
 
 /// The answer to a hint request.
@@ -302,75 +288,24 @@ pub enum Hint {
 /// First move of a shortest win from this board.
 pub fn hint_move(state0: &State, hidden0: &Hidden, overlays: Overlays, max_nodes: usize) -> Hint {
     match astar(state0, hidden0, max_nodes, overlays) {
-        Outcome::Won((_, Some((from, to)))) => Hint::Move(from, to),
-        Outcome::Won((_, None)) | Outcome::NoWin => Hint::NoMove,
+        Outcome::Won(line) => match line.first() {
+            Some(&(from, to)) => Hint::Move(from, to),
+            None => Hint::NoMove, // already solved
+        },
+        Outcome::NoWin => Hint::NoMove,
         Outcome::OutOfBudget => Hint::OutOfBudget,
     }
 }
 
 /// The full optimal line (every pour of an optimal capped solve), for the bake's golden
-/// winning-line artifact (gate G3: JS replays this and must win in exactly `optimal` pours).
-/// Same A* as `optimal_capped_moves` plus a parent map for path reconstruction — bake-only,
-/// so the extra memory never ships to the runtime paths.
+/// winning-line artifact (gate G3: a replay of it must win in exactly `optimal` pours).
 pub fn optimal_capped_line(
     state0: &State,
     hidden0: &Hidden,
     max_nodes: usize,
     overlays: Overlays,
 ) -> Option<Vec<(u8, u8)>> {
-    let key0 = state_key(state0, Some(hidden0), overlays);
-    let mut best_g: HashMap<Key, u32> = HashMap::from([(key0.clone(), 0)]);
-    let mut came_from: HashMap<Key, (Key, (u8, u8))> = HashMap::new();
-    let mut heap: MinHeap<AStarNode> = MinHeap::new(astar_cmp);
-    heap.push(AStarNode {
-        state: state0.clone(),
-        hidden: hidden0.clone(),
-        g: 0,
-        f: runs_heuristic(state0),
-        key: key0,
-        first: None,
-    });
-
-    let mut nodes = 0usize;
-    while heap.len() > 0 {
-        let cur = heap.pop().unwrap();
-        if best_g.get(&cur.key).copied().unwrap_or(u32::MAX) < cur.g {
-            continue;
-        }
-        if is_solved(&cur.state, &cur.hidden, overlays) {
-            let mut line = Vec::with_capacity(cur.g as usize);
-            let mut key = cur.key;
-            while let Some((parent, mv)) = came_from.get(&key) {
-                line.push(*mv);
-                key = parent.clone();
-            }
-            line.reverse();
-            return Some(line);
-        }
-        nodes += 1;
-        if nodes > max_nodes {
-            return None;
-        }
-
-        for succ in capped_successors(&cur.state, &cur.hidden, overlays) {
-            let next_key = state_key(&succ.state, Some(&succ.hidden), overlays);
-            let ng = cur.g + 1;
-            if ng < best_g.get(&next_key).copied().unwrap_or(u32::MAX) {
-                best_g.insert(next_key.clone(), ng);
-                came_from.insert(next_key.clone(), (cur.key.clone(), succ.mv));
-                let f = ng as i64 + runs_heuristic(&succ.state);
-                heap.push(AStarNode {
-                    state: succ.state,
-                    hidden: succ.hidden,
-                    g: ng,
-                    f,
-                    key: next_key,
-                    first: None,
-                });
-            }
-        }
-    }
-    None
+    astar(state0, hidden0, max_nodes, overlays).won()
 }
 
 pub struct StarCutoffs {
