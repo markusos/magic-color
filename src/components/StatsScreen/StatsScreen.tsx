@@ -55,9 +55,17 @@ export function StatsScreen() {
           <strong>{stats.hintsUsed}</strong>
         </div>
 
-        {dailyStreak > 0 && (
+        {stats.dailiesSolved > 0 && (
           <div className={styles.row}>
             <CalendarDays size={18} aria-hidden />
+            <span>Daily boards solved</span>
+            <strong>{stats.dailiesSolved}</strong>
+          </div>
+        )}
+
+        {dailyStreak > 0 && (
+          <div className={styles.row}>
+            <Flame size={18} aria-hidden />
             <span>Daily streak</span>
             <strong>{dailyStreak}</strong>
           </div>

@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StatsScreen } from './StatsScreen';
 import { useGameStore } from '../../store/gameStore';
+import { ONE_DAILY_WIN, statsOf } from '../../test/progress';
 
 const STATS = {
   levelsCompleted: 18,
@@ -54,6 +55,17 @@ describe('conditional rows', () => {
     setState(STATS, 5);
     render(<StatsScreen />);
     expect(screen.getByText('Daily streak').closest('div')).toHaveTextContent('5');
+  });
+
+  // A player can have past daily wins and nothing else. Without this row, each number would be 0.
+  it('shows the solved daily boards of a player with nothing else, and no row for a new player', () => {
+    setState(statsOf(ONE_DAILY_WIN));
+    const { unmount } = render(<StatsScreen />);
+    expect(screen.getByText('Daily boards solved').closest('div')).toHaveTextContent('1');
+    unmount();
+    setState(statsOf());
+    render(<StatsScreen />);
+    expect(screen.queryByText('Daily boards solved')).not.toBeInTheDocument();
   });
 
   it('shows the best-random-streak row only when set', () => {
