@@ -147,6 +147,6 @@ describe('while the panel leaves', () => {
     winLevel(level);
     const { textContent } = screen.getByRole('dialog');
     fireEvent.click(screen.getByRole('button', { name: button }));
-    expect(screen.getByRole('dialog')).toHaveTextContent(textContent ?? '', { normalizeWhitespace: false });
+    expect(screen.getByRole('dialog').textContent).toBe(textContent);
   });
 });
