@@ -141,8 +141,7 @@ impl Board {
             match plan_tap(
                 &state,
                 &hidden,
-                &self.set.funnels,
-                &self.set.ice,
+                self.set.overlays(),
                 Some(from as usize),
                 to as usize,
             ) {
@@ -160,15 +159,7 @@ impl Board {
             }
         }
         // Ask the same `view` that the runtime renders from. A won board needs no stuck check.
-        let status = view(
-            &state,
-            &hidden,
-            &self.set.funnels,
-            &self.set.ice,
-            None,
-            || false,
-        )
-        .status;
+        let status = view(&state, &hidden, self.set.overlays(), None, || false).status;
         if status != Status::Won {
             return Err("golden line does not reach a win".to_string());
         }

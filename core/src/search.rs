@@ -4,9 +4,9 @@
 //! structural copy of the JS `MinHeap` so tie-breaking (which can decide *which* optimal hint
 //! is returned) matches too.
 
-use crate::engine::{can_pour, is_won, pour};
-use crate::hidden::{any_hidden, is_capped, known_top_run, reveal_exposed};
-use crate::ice::{any_frozen, frozen_masks_under};
+use crate::engine::pour;
+use crate::hidden::{pourable_run, reveal_exposed};
+use crate::ice::frozen_masks_under;
 use crate::node_store::{NodeId, NodeStore};
 pub use crate::overlays::Overlays;
 use crate::state::{state_key, Hidden, Key, State};
@@ -116,28 +116,17 @@ pub(crate) fn capped_successors(
     for from in 0..n {
         let src = &state.tubes[from];
         let blocked = blocked_of(from);
-        if src.is_empty() || is_capped(src, state.capacity, blocked) {
+        let cap = pourable_run(src, state.capacity, blocked);
+        if cap == 0 {
             continue;
         }
-        let cap = known_top_run(src, blocked);
-        if cap == 0 {
-            continue; // top is frozen ⇒ nothing pourable until it thaws
-        }
-        let src_color = src.top().unwrap();
         let src_uniform = src.is_uniform();
         let src_concealed = blocked != 0;
         for to in 0..n {
-            if from == to {
+            if !overlays.may_pour(state, from, to) {
                 continue;
             }
-            let dst = &state.tubes[to];
-            if !can_pour(state, from, to) {
-                continue;
-            }
-            if !overlays.accepts(to, src_color) {
-                continue;
-            }
-            if dst.is_empty() {
+            if state.tubes[to].is_empty() {
                 if overlays.repeats_an_empty(state, to, thawed) {
                     continue; // equivalent empties collapse to their representative
                 }
@@ -155,15 +144,6 @@ pub(crate) fn capped_successors(
         }
     }
     out
-}
-
-/// Fully solved, revealed, and thawed — the search goal.
-pub(crate) fn is_solved(state: &State, hidden: &Hidden, overlays: Overlays) -> bool {
-    is_won(state)
-        && !any_hidden(hidden)
-        && !overlays
-            .ice
-            .is_some_and(|ice| any_frozen(state, hidden, ice))
 }
 
 /// A node in the open list. `pours` is its depth when it was pushed, so an entry is stale once
@@ -220,7 +200,7 @@ pub fn astar(
             continue; // stale entry
         }
         let (state, hidden) = store.board(id);
-        if is_solved(&state, &hidden, overlays) {
+        if overlays.is_solved(&state, &hidden) {
             return Outcome::Won(store.line(id));
         }
         nodes += 1;
@@ -332,7 +312,7 @@ pub fn near_optimal_cutoffs(
     while !layer.is_empty() {
         if layer
             .iter()
-            .any(|e| is_solved(&e.state, &e.hidden, overlays))
+            .any(|e| overlays.is_solved(&e.state, &e.hidden))
         {
             goal_depths.push(depth);
             if goal_depths.len() >= 3 {
@@ -343,7 +323,7 @@ pub fn near_optimal_cutoffs(
         let mut next: Vec<Entry> = Vec::new();
         let mut next_keys: std::collections::HashSet<Key> = std::collections::HashSet::new();
         for e in &layer {
-            if is_solved(&e.state, &e.hidden, overlays) {
+            if overlays.is_solved(&e.state, &e.hidden) {
                 continue; // solved boards have no useful successors
             }
             for succ in capped_successors(&e.state, &e.hidden, overlays) {
@@ -370,6 +350,7 @@ pub fn near_optimal_cutoffs(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::can_pour;
     use crate::state::{empty_hidden, Tube};
 
     fn state(tubes: Vec<&[u8]>, capacity: u8) -> State {

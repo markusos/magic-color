@@ -45,6 +45,15 @@ struct Board {
     ice: Ice,
 }
 
+impl Board {
+    fn overlays(&self) -> Overlays<'_> {
+        Overlays {
+            funnels: Some(&self.funnels),
+            ice: Some(&self.ice),
+        }
+    }
+}
+
 fn below(rng: &mut Mulberry32, n: usize) -> usize {
     (rng.next_f64() * n as f64) as usize
 }
@@ -231,7 +240,7 @@ struct Graph {
 }
 
 fn status(b: &Board, state: &State, hidden: &Hidden, stuck: impl FnOnce() -> bool) -> Status {
-    view(state, hidden, &b.funnels, &b.ice, None, stuck).status
+    view(state, hidden, b.overlays(), None, stuck).status
 }
 
 fn explore(b: &Board) -> Option<Graph> {
@@ -250,14 +259,14 @@ fn explore(b: &Board) -> Option<Graph> {
         let won = status(b, &state, &hidden, || false) == Status::Won;
         assert_eq!(won, rules.is_won(), "win on {state:?}");
         for from in 0..n {
-            let seen = view(&state, &hidden, &b.funnels, &b.ice, Some(from), || false);
+            let seen = view(&state, &hidden, b.overlays(), Some(from), || false);
             let source = rules.pourable(from) > 0;
             assert_eq!(seen.selectable[from], source, "source {from} on {state:?}");
             for to in 0..n {
                 let expected = rules.pour(from, to);
                 let pour = || format!("pour {from} to {to} on {state:?}");
                 assert_eq!(seen.pour_targets[to], expected.is_some(), "{}", pour());
-                let tap = plan_tap(&state, &hidden, &b.funnels, &b.ice, Some(from), to);
+                let tap = plan_tap(&state, &hidden, b.overlays(), Some(from), to);
                 let TapOutcome::Pour {
                     next, next_hidden, ..
                 } = tap
@@ -326,10 +335,7 @@ impl Tally {
 fn compare(b: &Board, kinds: Kinds, g: &Graph, visited: &VisitedBoards, at: usize, t: &mut Tally) {
     let (state, hidden) = &g.nodes[at];
     let truth = g.distance[at];
-    let overlays = Overlays {
-        funnels: Some(&b.funnels),
-        ice: Some(&b.ice),
-    };
+    let overlays = b.overlays();
     match truth {
         Some(_) => t.winnable += 1,
         None => t.dead += 1,
@@ -353,7 +359,7 @@ fn compare(b: &Board, kinds: Kinds, g: &Graph, visited: &VisitedBoards, at: usiz
     let ok = match (hint, truth) {
         (Hint::Move(from, to), Some(pours)) => {
             let (from, to) = (from as usize, to as usize);
-            match plan_tap(state, hidden, &b.funnels, &b.ice, Some(from), to) {
+            match plan_tap(state, hidden, b.overlays(), Some(from), to) {
                 TapOutcome::Pour {
                     next, next_hidden, ..
                 } => {
@@ -398,15 +404,7 @@ fn run(kinds: Kinds) {
             let Some(g) = explore(&b) else { continue };
             let mut visited = VisitedBoards::default();
             g.nodes.iter().for_each(|(s, _)| visited.visit(s));
-            let cutoffs = near_optimal_cutoffs(
-                &b.state,
-                &b.hidden,
-                100_000,
-                Overlays {
-                    funnels: Some(&b.funnels),
-                    ice: Some(&b.ice),
-                },
-            );
+            let cutoffs = near_optimal_cutoffs(&b.state, &b.hidden, 100_000, b.overlays());
             if let Some(c) = cutoffs {
                 if Some(c.optimal) != g.distance[0] {
                     t.wrong("star cutoffs", format!("differ for seed {seed}"));

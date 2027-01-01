@@ -219,8 +219,7 @@ impl Board {
         let v = view(
             &self.state,
             &self.set.hidden,
-            &self.set.funnels,
-            &self.set.ice,
+            self.set.overlays(),
             usize::try_from(selected).ok(),
             || self.is_stuck(stuck_max_nodes),
         );
@@ -274,8 +273,7 @@ impl Board {
         match plan_tap(
             &self.state,
             &self.set.hidden,
-            &self.set.funnels,
-            &self.set.ice,
+            self.set.overlays(),
             usize::try_from(selected).ok(),
             i as usize,
         ) {

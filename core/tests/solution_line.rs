@@ -25,8 +25,7 @@ fn the_replay_of_a_solution_wins_in_each_chapter_and_shape() {
                     let tap = plan_tap(
                         &state,
                         &hidden,
-                        &set.funnels,
-                        &set.ice,
+                        set.overlays(),
                         Some(from as usize),
                         to as usize,
                     );
@@ -39,7 +38,7 @@ fn the_replay_of_a_solution_wins_in_each_chapter_and_shape() {
                     state = next;
                     hidden = next_hidden;
                 }
-                let end = view(&state, &hidden, &set.funnels, &set.ice, None, || false);
+                let end = view(&state, &hidden, set.overlays(), None, || false);
                 assert_eq!(end.status, Status::Won, "chapter {chapter} shape {si}");
             }
         }
