@@ -118,8 +118,8 @@ cheap), which is the main thing that made D2 impractical before:
 - **Restart-safety is fine** (the per-tube period array permutes on shuffle like `hidden`/`ice`; no color
   trigger so recolor is a no-op) — the cost is entirely in search + generation, not in restart.
 
-**This is a real fork to resolve before any D code is written.** D1 is a ~1-chapter effort that re-bakes
-chapters 0–3 byte-identically; D2 is a multi-step solver project. A reasonable middle path: **ship D1 as
+**This is a real fork to resolve before any D code is written.** D1 is a ~1-chapter effort that keeps
+the committed boards of chapters 0–3; D2 is a multi-step solver project. A reasonable middle path: **ship D1 as
 chapter 5 now**, and keep D2 on file as a future "rhythm" chapter once there's appetite for the solver work.
 
 **Also-rejected — directional / one-way tubes ("wind").** Adjacency/direction is *position-dependent*,
@@ -150,7 +150,7 @@ after every shuffle). Not an overlay; a separate larger project if ever wanted.
    core + JS — keep the constants in lockstep, G5 checks them.)
 5. Bake filter: chapter-5 pool keeps only boards with a sealed tube (register the mechanic's presence check).
 6. **Difficulty term** `lockLoad`, gated into the composite score ONLY when the pool has locks (same gate as
-   `funnelLoad`/`iceLoad`, so chapters 0–3 re-bake byte-identically — do not shift the denominator otherwise).
+   `funnelLoad`/`iceLoad`, so the scores of pools without locks do not change — do not shift the denominator otherwise).
 7. **Visuals** (`Bottle.tsx` + CSS): a padlock / sealed-cap treatment tinted with the trigger color
    (`--lock` var, same plumbing as `--funnel`/`--ice`), a satisfying unlock animation on trigger
    completion. **Pair with a non-hue cue** (padlock glyph) per track C — don't rely on tint alone.
