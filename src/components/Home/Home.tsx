@@ -109,22 +109,29 @@ export function Home() {
               </button>
             )}
             {/* The daily challenge is independent of campaign progress — always available. */}
-            <button className={styles.daily} onClick={onPlayDaily}>
-              <CalendarDays size={18} strokeWidth={2} aria-hidden />
-              <span className={styles.dailyLabel}>Daily Challenge</span>
-              {dailyDone ? (
-                <span className={styles.dailyMeta} aria-label="Solved today">
-                  <Check size={14} strokeWidth={2.5} aria-hidden />
-                </span>
-              ) : (
-                dailyStreak > 0 && (
-                  <span className={styles.dailyMeta} aria-label={`${dailyStreak} day streak`}>
+            <div className={styles.dailyRow}>
+              <button className={styles.daily} onClick={onPlayDaily}>
+                <span className={styles.dailyLabel}>Daily Challenge</span>
+                {dailyDone && (
+                  <span className={styles.dailyMeta} aria-label="Solved today">
+                    <Check size={14} strokeWidth={2.5} aria-hidden />
+                  </span>
+                )}
+              </button>
+              <button
+                className={styles.calendar}
+                onClick={() => navigate('daily')}
+                aria-label={dailyStreak > 0 ? `Daily calendar, ${dailyStreak} day streak` : 'Daily calendar'}
+              >
+                <CalendarDays size={20} strokeWidth={2} aria-hidden />
+                {dailyStreak > 0 && (
+                  <span className={styles.dailyMeta}>
                     <Flame size={14} strokeWidth={2.5} aria-hidden />
                     {dailyStreak}
                   </span>
-                )
-              )}
-            </button>
+                )}
+              </button>
+            </div>
             {/* Only meaningful once more than one level is unlocked. */}
             {!fresh && (
               <button className={styles.secondary} onClick={() => navigate('levels')}>

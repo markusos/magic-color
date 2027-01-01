@@ -99,10 +99,18 @@ describe('daily challenge', () => {
     expect(screen.getByLabelText('Solved today')).toBeInTheDocument();
   });
 
-  it('shows the streak flame when a streak is running and not yet solved today', () => {
-    setState({ dailyStreak: 4, dailyResult: null });
+  it('opens the calendar, which carries the streak', async () => {
+    setState({ dailyStreak: 4 });
     render(<Home />);
-    expect(screen.getByLabelText('4 day streak')).toBeInTheDocument();
+    const calendar = screen.getByRole('button', { name: 'Daily calendar, 4 day streak' });
+    expect(calendar).toHaveTextContent('4');
+    await userEvent.click(calendar);
+    expect(window.location.hash).toBe('#/daily');
+  });
+
+  it('names the calendar without a streak', () => {
+    render(<Home />);
+    expect(screen.getByRole('button', { name: 'Daily calendar' })).toHaveTextContent('');
   });
 });
 
