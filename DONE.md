@@ -65,13 +65,13 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   curve target, family, the six difficulty metrics). Provenance is mirrored from the committed
   `scripts/levels.provenance.json` into a generated, tree-shakeable `src/game/levels.provenance.ts` by a
   standalone `scripts/emit-provenance.ts` (kept out of the hash-tracked `build-levels.ts` to avoid forcing
-  a re-bake; wired after the bake in `build:levels`), and loaded only behind `import.meta.env.DEV` via
-  `game/provenance.ts` — verified dead-code-eliminated from the production bundle. The spine (importable
+  a re-bake; wired after the bake in `build:levels`), and loaded on demand via `game/provenance.ts` as its
+  own lazy chunk (first gated by `import.meta.env.DEV`; Track E4 removed that gate). The spine (importable
   provenance) is reused by the rest of Track E. The readout renders as the ⓘ popover (same shell +
   backdrop-dismiss as how-to-play). **Live boards** (random/endless, daily, un-baked tail) show their own
   *approximate* metrics too: `pickBest` already measures every finalist, so the chosen board's metrics are
   retained as `LiveProvenance` on the (non-hashed) `LoadedLevel` → store `liveProvenance` → inspector,
-  marked "live · approx" (proxy optimal, pool-relative score). All metric display is behind `import.meta.env.DEV`.
+  marked "live · approx" (proxy optimal, pool-relative score). The admin inspector setting is the only gate for the metrics.
 - **Track E2 — bake report / diff CLI** (2026-06-26) — `npm run levels:report` over the bake provenance
   sidecar. **Report** (no/one path arg): an ASCII score-distribution histogram plus, per chapter,
   score/optimal stats, exact-optimal rate, family mix, the five metric means, and within-chapter
@@ -99,8 +99,9 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   standalone). Kept out of `build-levels.ts` for the usual reason (it's in the staleness hash — an output
   write there would force a re-bake); it only reads the sidecar the bake already wrote. **Idempotent**: a
   re-bake with unchanged sources is byte-identical, so an existing hash is left untouched (preserving its
-  first-seen `archivedAt`); `--force` overwrites. The report app now loads the whole history via
-  `import.meta.glob` (`report/data.ts`), and its header carries **baseline** + **compare** build pickers
+  first-seen `archivedAt`); `--force` overwrites. (Changed 2027-01: the archive now compares
+  the levels, not the hash, so a new crate hash with the same levels adds no file.) The report app now loads the
+  whole history via `import.meta.glob` (`report/data.ts`), and its header carries **baseline** + **compare** build pickers
   (any archived build, HEAD, or a dropped file) that drive every chart/diff, plus a **Builds overview**
   table ranking all builds by mean/min/max score, mean-optimal, exact-rate, and total monotonicity slips
   (Δmean-score vs. the baseline inline) with per-row `base`/`vs` selectors — so "was this bake an
