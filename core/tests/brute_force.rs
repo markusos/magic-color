@@ -258,6 +258,8 @@ fn explore(b: &Board) -> Option<Graph> {
         let rules = Rules::new(b, &state, &hidden);
         let won = status(b, &state, &hidden, || false) == Status::Won;
         assert_eq!(won, rules.is_won(), "win on {state:?}");
+        let capped = view(&state, &hidden, b.overlays(), None, || false).capped;
+        assert_eq!(capped, rules.finished, "finished tubes on {state:?}");
         for from in 0..n {
             let seen = view(&state, &hidden, b.overlays(), Some(from), || false);
             let source = rules.pourable(from) > 0;
@@ -268,7 +270,10 @@ fn explore(b: &Board) -> Option<Graph> {
                 assert_eq!(seen.pour_targets[to], expected.is_some(), "{}", pour());
                 let tap = plan_tap(&state, &hidden, b.overlays(), Some(from), to);
                 let TapOutcome::Pour {
-                    next, next_hidden, ..
+                    next,
+                    next_hidden,
+                    newly_capped,
+                    ..
                 } = tap
                 else {
                     assert_eq!(expected, None, "{}", pour());
@@ -280,6 +285,9 @@ fn explore(b: &Board) -> Option<Graph> {
                     "{}",
                     pour()
                 );
+                // A finished tube never pours, so a pour only adds finished tubes.
+                let after = Rules::new(b, &next, &next_hidden).finished;
+                assert_eq!(newly_capped, after != rules.finished, "cap by {}", pour());
                 let id = *index.entry(key(&next, &next_hidden)).or_insert_with(|| {
                     nodes.push((next, next_hidden));
                     parents.push(Vec::new());
