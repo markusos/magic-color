@@ -7,18 +7,10 @@
 use std::collections::HashMap;
 
 use crate::engine::{can_pour, is_won, pour};
-use crate::funnels::{accepts, Funnels};
 use crate::hidden::{any_hidden, is_capped, known_top_run, reveal_exposed};
-use crate::ice::{any_frozen, frozen_masks, Ice};
+use crate::ice::{any_frozen, frozen_masks};
+pub use crate::overlays::Overlays;
 use crate::state::{state_key, Hidden, Key, State};
-
-/// The static mechanic overlays a search honors (JS `Overlays`). `None` fields ⇒ the
-/// un-mechanic'd game.
-#[derive(Clone, Copy, Default)]
-pub struct Overlays<'a> {
-    pub funnels: Option<&'a Funnels>,
-    pub ice: Option<&'a Ice>,
-}
 
 /// Binary min-heap replicated from the JS `MinHeap` (same sift comparisons, same swap order)
 /// so equal-priority pops come out in the same order.
@@ -99,16 +91,20 @@ pub fn runs_heuristic(state: &State) -> i64 {
     runs - colors.count_ones() as i64
 }
 
-struct CappedSuccessor {
-    state: State,
-    hidden: Hidden,
-    mv: (u8, u8),
+pub(crate) struct CappedSuccessor {
+    pub state: State,
+    pub hidden: Hidden,
+    pub mv: (u8, u8),
 }
 
 /// States reachable by one CAPPED player pour — port of `cappedSuccessors`, same enumeration
 /// order (from asc × to asc) and the same prunes (capped tubes, frozen tops, representative
-/// empties, solid-block-to-empty).
-fn capped_successors(state: &State, hidden: &Hidden, overlays: Overlays) -> Vec<CappedSuccessor> {
+/// empties, solid-block-to-empty). The last two hold only between tubes with equal overlays.
+pub(crate) fn capped_successors(
+    state: &State,
+    hidden: &Hidden,
+    overlays: Overlays,
+) -> Vec<CappedSuccessor> {
     let n = state.tubes.len();
     let mut out = Vec::new();
     let frozen = overlays.ice.map(|ice| frozen_masks(state, hidden, ice));
@@ -131,11 +127,6 @@ fn capped_successors(state: &State, hidden: &Hidden, overlays: Overlays) -> Vec<
         let src_color = src.top().unwrap();
         let src_uniform = src.is_uniform();
         let src_concealed = blocked != 0;
-        let first_empty = state
-            .tubes
-            .iter()
-            .enumerate()
-            .position(|(idx, b)| b.is_empty() && accepts(overlays.funnels, idx, src_color));
         for to in 0..n {
             if from == to {
                 continue;
@@ -144,15 +135,15 @@ fn capped_successors(state: &State, hidden: &Hidden, overlays: Overlays) -> Vec<
             if !can_pour(state, from, to) {
                 continue;
             }
-            if !accepts(overlays.funnels, to, src_color) {
+            if !overlays.accepts(to, src_color) {
                 continue;
             }
             if dst.is_empty() {
-                if Some(to) != first_empty {
+                if overlays.repeats_an_empty(state, to) {
                     continue; // equivalent empties collapse to their representative
                 }
-                if src_uniform && !src_concealed {
-                    continue; // relocating a fully-revealed solid block is never progress
+                if src_uniform && !src_concealed && overlays.same_class(from, to) {
+                    continue; // the two tubes only swap places
                 }
             }
             let (next, _) = pour(state, from, to, cap);
@@ -191,7 +182,7 @@ pub fn apply_capped_move(
 }
 
 /// Fully solved, revealed, and thawed — the search goal.
-fn is_solved(state: &State, hidden: &Hidden, overlays: Overlays) -> bool {
+pub(crate) fn is_solved(state: &State, hidden: &Hidden, overlays: Overlays) -> bool {
     is_won(state)
         && !any_hidden(hidden)
         && !overlays
@@ -220,7 +211,7 @@ fn astar(
     max_nodes: usize,
     overlays: Overlays,
 ) -> Option<(u32, Option<(u8, u8)>)> {
-    let key0 = state_key(state0, Some(hidden0));
+    let key0 = state_key(state0, Some(hidden0), overlays);
     let mut best_g: HashMap<Key, u32> = HashMap::from([(key0.clone(), 0)]);
     let mut heap: MinHeap<AStarNode> = MinHeap::new(astar_cmp);
     heap.push(AStarNode {
@@ -247,7 +238,7 @@ fn astar(
         }
 
         for succ in capped_successors(&cur.state, &cur.hidden, overlays) {
-            let next_key = state_key(&succ.state, Some(&succ.hidden));
+            let next_key = state_key(&succ.state, Some(&succ.hidden), overlays);
             let ng = cur.g + 1;
             if ng < best_g.get(&next_key).copied().unwrap_or(u32::MAX) {
                 best_g.insert(next_key.clone(), ng);
@@ -302,7 +293,7 @@ pub fn optimal_capped_line(
     max_nodes: usize,
     overlays: Overlays,
 ) -> Option<Vec<(u8, u8)>> {
-    let key0 = state_key(state0, Some(hidden0));
+    let key0 = state_key(state0, Some(hidden0), overlays);
     let mut best_g: HashMap<Key, u32> = HashMap::from([(key0.clone(), 0)]);
     let mut came_from: HashMap<Key, (Key, (u8, u8))> = HashMap::new();
     let mut heap: MinHeap<AStarNode> = MinHeap::new(astar_cmp);
@@ -337,7 +328,7 @@ pub fn optimal_capped_line(
         }
 
         for succ in capped_successors(&cur.state, &cur.hidden, overlays) {
-            let next_key = state_key(&succ.state, Some(&succ.hidden));
+            let next_key = state_key(&succ.state, Some(&succ.hidden), overlays);
             let ng = cur.g + 1;
             if ng < best_g.get(&next_key).copied().unwrap_or(u32::MAX) {
                 best_g.insert(next_key.clone(), ng);
@@ -418,7 +409,7 @@ pub fn near_optimal_cutoffs(
                 if nodes > max_nodes {
                     return finalize(&goal_depths);
                 }
-                let key = state_key(&succ.state, Some(&succ.hidden));
+                let key = state_key(&succ.state, Some(&succ.hidden), overlays);
                 if next_keys.insert(key) {
                     next.push(Entry {
                         state: succ.state,

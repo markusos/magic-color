@@ -22,7 +22,8 @@ use magic_color_core::engine::is_complete;
 use magic_color_core::hidden::any_hidden;
 use magic_color_core::ice::{any_frozen, IceTube};
 use magic_color_core::session::{plan_tap, view, Status, TapOutcome};
-use magic_color_core::state::{state_key, Hidden, State, Tube};
+use magic_color_core::solver::canonical;
+use magic_color_core::state::{Hidden, State, Tube};
 use magic_color_core::types::{color_index, NO_COLOR};
 
 #[derive(Deserialize)]
@@ -220,7 +221,7 @@ fn main() {
     let mut seen: HashSet<Vec<u128>> = HashSet::new();
     for l in &levels {
         let (state, ..) = decode(l);
-        if !seen.insert(state_key(&state, None)) {
+        if !seen.insert(canonical(&state)) {
             fail(l.level, "duplicate board in the committed set");
         }
     }

@@ -9,7 +9,6 @@
 //! stuck-loop check below and, come F6, the whole gameplay surface).
 
 use std::cell::RefCell;
-use std::collections::HashSet;
 
 use wasm_bindgen::prelude::*;
 
@@ -20,8 +19,8 @@ use crate::progression::{Mechanic, MechanicDensity};
 use crate::rng::Mulberry32;
 use crate::search::{hint_move, Overlays};
 use crate::session::{force_pour, plan_tap, view, Status, TapOutcome};
-use crate::solver::{canonical, is_stuck_in_loop};
-use crate::state::{Hidden, Key, State, Tube};
+use crate::state::{Hidden, State, Tube};
+use crate::stuck::{is_stuck_in_loop, VisitedBoards};
 use crate::types::NO_COLOR;
 
 /// Core build version, for the diagnostics readout (E9/F5: "show core: wasm/js").
@@ -128,6 +127,18 @@ impl Board {
         }
     }
 
+    fn is_stuck(&self, max_nodes: u32) -> bool {
+        VISITED.with(|v| {
+            is_stuck_in_loop(
+                &self.state,
+                &self.hidden,
+                &v.borrow(),
+                self.overlays(),
+                max_nodes as usize,
+            )
+        })
+    }
+
     /// First move of an optimal continuation (the in-game hint / auto-solve step), or `-1` when
     /// there is nothing to suggest (solved, stuck, or node budget exhausted). Encoded as
     /// `(from << 8) | to` — bottle counts are ≤ 15, so a byte each is generous.
@@ -154,18 +165,14 @@ impl Board {
 // ------------------------------------------------------------------------------------------
 
 thread_local! {
-    static VISITED: RefCell<HashSet<Key>> = RefCell::new(HashSet::new());
+    static VISITED: RefCell<VisitedBoards> = RefCell::new(VisitedBoards::default());
 }
 
 /// Start a fresh attempt: clear the registry and record the initial board.
 #[wasm_bindgen]
 pub fn stuck_reset(cells: &[u8], bottles: u8, capacity: u8) {
     let (state, ..) = decode(cells, bottles, capacity, &[], &[], &[]);
-    VISITED.with(|v| {
-        let mut v = v.borrow_mut();
-        v.clear();
-        v.insert(canonical(&state));
-    });
+    VISITED.with(|v| *v.borrow_mut() = VisitedBoards::starting_at(&state));
 }
 
 /// Record a reached board (call after every applied move — including undo targets, which are
@@ -173,14 +180,13 @@ pub fn stuck_reset(cells: &[u8], bottles: u8, capacity: u8) {
 #[wasm_bindgen]
 pub fn stuck_visit(cells: &[u8], bottles: u8, capacity: u8) {
     let (state, ..) = decode(cells, bottles, capacity, &[], &[], &[]);
-    VISITED.with(|v| {
-        v.borrow_mut().insert(canonical(&state));
-    });
+    VISITED.with(|v| v.borrow_mut().visit(&state));
 }
 
 /// Whether the player is provably circling (every reachable state already visited this
-/// attempt) — the core-side `isStuckInLoop`, same conservative semantics (budget-inconclusive
-/// ⇒ false).
+/// attempt, and no win among them). A search that exceeds the budget answers false. This export
+/// takes no concealment and no ice, so it treats the board as fully revealed and thawed.
+/// [`Board::view`] checks the board with all its overlays.
 #[wasm_bindgen]
 pub fn stuck_check(
     cells: &[u8],
@@ -189,8 +195,8 @@ pub fn stuck_check(
     funnels: &[u8],
     max_nodes: u32,
 ) -> bool {
-    let (state, _, funnels, _) = decode(cells, bottles, capacity, &[], funnels, &[]);
-    VISITED.with(|v| is_stuck_in_loop(&state, &v.borrow(), Some(&funnels), max_nodes as usize))
+    let board = Board::new(cells, bottles, capacity, &[], funnels, &[]);
+    board.is_stuck(max_nodes)
 }
 
 /// Registry size — for the E9 diagnostics readout and adapter tests.
@@ -229,16 +235,7 @@ impl Board {
             &self.funnels,
             &self.ice,
             usize::try_from(selected).ok(),
-            || {
-                VISITED.with(|vis| {
-                    is_stuck_in_loop(
-                        &self.state,
-                        &vis.borrow(),
-                        Some(&self.funnels),
-                        stuck_max_nodes as usize,
-                    )
-                })
-            },
+            || self.is_stuck(stuck_max_nodes),
         );
         BoardView {
             status: match v.status {

@@ -126,7 +126,7 @@
         "optimalExact": true,
         "twoStarMax": 27,
         "forcedMoveRatioBits": "4584809698070499460",
-        "deadEndDensityBits": "4593671619917905920",
+        "deadEndDensityBits": "0",
         "digDepthBits": "4597330794615144448",
         "funnelLoadBits": "4593671619917905920",
         "iceLoadBits": "4594797519824748544",
@@ -142,7 +142,7 @@
         "optimalExact": true,
         "twoStarMax": 40,
         "forcedMoveRatioBits": "0",
-        "deadEndDensityBits": "4598175219545276416",
+        "deadEndDensityBits": "4586165620538955093",
         "digDepthBits": "4598379928619247802",
         "funnelLoadBits": "4598584637693219188",
         "iceLoadBits": "4598175219545276416",
@@ -176,8 +176,8 @@
     "4602107172821097513",
     "4601580434596607218",
     "4598328854323126168",
-    "4599321267159138146",
-    "4600558861438612890",
+    "4598845534804134220",
+    "4599765974180273014",
     "4599277573103235008"
   ],
   "slotTargets": [
@@ -195,14 +195,14 @@
   "slotPicks": [
     2,
     6,
+    0,
     9,
-    7,
     3,
     8,
     1,
     5,
     4,
-    0
+    7
   ],
   "seedForLevel": [
     {

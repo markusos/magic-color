@@ -29,6 +29,7 @@ use magic_color_core::progression::{
     Mechanic, CAMPAIGN_LENGTH, CHAPTER_LEN, MECHANIC_SETS, SHAPES,
 };
 use magic_color_core::search::{optimal_capped_line, Overlays};
+use magic_color_core::solver::canonical;
 use magic_color_core::state::State;
 use magic_color_core::types::{color_index, color_name, NO_COLOR};
 use magic_color_core::CORE_VERSION;
@@ -430,13 +431,10 @@ fn main() {
                 )
             })
             .collect();
-        let key = magic_color_core::state::state_key(
-            &State {
-                tubes,
-                capacity: b.capacity,
-            },
-            None,
-        );
+        let key = canonical(&State {
+            tubes,
+            capacity: b.capacity,
+        });
         if !seen.insert(key) {
             println!("warning: duplicate board at L{}", b.level);
         }

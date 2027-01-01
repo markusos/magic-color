@@ -16,12 +16,14 @@ pub mod ice;
 pub mod jsnum;
 pub mod live;
 pub mod mechanics;
+pub mod overlays;
 pub mod progression;
 pub mod rng;
 pub mod search;
 pub mod session;
 pub mod solver;
 pub mod state;
+pub mod stuck;
 pub mod types;
 
 #[cfg(target_arch = "wasm32")]
