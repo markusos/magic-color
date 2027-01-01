@@ -28,7 +28,7 @@ import {
   targetPercentile,
 } from './progression';
 import type { LiveProvenance } from './provenance';
-import { difficultyForPercentile, type GameState, toColors } from './types';
+import { difficultyForPercentile, type GameState, type Mechanic, toColors } from './types';
 
 /**
  * A loaded board. For LIVE boards (random/endless, daily, un-baked tail) it carries the difficulty
@@ -245,6 +245,9 @@ function seedFraction(seed: number, stream: number): number {
   return h / 2 ** 32;
 }
 
+/** The {@link seedFraction} stream of each mechanic's toggle. Another number changes the board of each seed. */
+const TOGGLE_STREAMS: Record<Mechanic, number> = { hidden: 2, funnel: 3, ice: 4 };
+
 /**
  * A one-off board for the post-campaign "Play Random" mode: a hard-shaped footprint (varied by
  * `seed`) at a normal→hard difficulty drawn from the curve, with the hidden-colors mechanic toggled
@@ -260,10 +263,7 @@ export function generateRandomLevel(seed: number): LoadedLevel {
   // board. A BALANCED density (no chapter signature) applies whichever survive at an even moderate rate,
   // so the endless mode samples all mechanics evenly instead of spotlighting one.
   const full = mechanicsForLevel(CHAPTER_LEN * 1_000_000); // clamps to the last defined chapter
-  let mechanics = full;
-  if (seedFraction(seed, 2) >= 0.5) mechanics = mechanics.filter((m) => m !== 'hidden');
-  if (seedFraction(seed, 3) >= 0.5) mechanics = mechanics.filter((m) => m !== 'funnel');
-  if (seedFraction(seed, 4) >= 0.5) mechanics = mechanics.filter((m) => m !== 'ice');
+  const mechanics = full.filter((m) => seedFraction(seed, TOGGLE_STREAMS[m]) < 0.5);
   const plan: LevelPlan = {
     level: 0, // sentinel — random boards are not campaign levels
     chapter: chapterForLevel(CHAPTER_LEN * 1_000_000),

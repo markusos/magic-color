@@ -43,8 +43,9 @@ import type { HiddenGrid } from './hidden';
 import type { IceGrid } from './ice';
 import { emptyOverlays, type OverlaySet } from './mechanics';
 import { PALETTE } from './palette';
+import type { LevelPlan } from './progression';
 import type { Metrics } from './provenance';
-import { toColor, type Color, type GameState, type Move } from './types';
+import { toColor, type Color, type GameState, type Mechanic, type Move } from './types';
 
 /** A suggested pour (source → destination) — the hint contract. Runtime home since F5. */
 export interface HintMove {
@@ -248,16 +249,14 @@ export function wasmHintMove(state: GameState, overlays: OverlaySet, maxNodes: n
   return result?.kind === 'move' ? result.move : null;
 }
 
-/** The plan fields the live selection loop needs (a `LevelPlan` slice — no import to avoid a cycle). */
-export interface WasmLivePlan {
-  level: number;
-  colors: number;
-  bottles: number;
-  capacity: number;
-  seed: number;
-  mechanics: readonly string[];
-  density: Record<string, number>;
-}
+/** The plan fields the live selection loop needs. */
+export type WasmLivePlan = Pick<
+  LevelPlan,
+  'level' | 'colors' | 'bottles' | 'capacity' | 'seed' | 'mechanics' | 'density'
+>;
+
+/** The bit of each mechanic in the `mechanics_mask` of the core's `generate_live`. */
+const MECHANIC_BITS: Record<Mechanic, number> = { hidden: 1, funnel: 2, ice: 4 };
 
 /** What the core's live pick returns — everything `levelLoader.toPlayable` assembles from. */
 export interface WasmLivePick {
@@ -286,10 +285,7 @@ export function wasmPickBest(
   config: { poolSize: number; finalists: number; fineDeadEndSamples: number },
 ): WasmLivePick | null {
   if (!ready) return null;
-  const mask =
-    (plan.mechanics.includes('hidden') ? 1 : 0) |
-    (plan.mechanics.includes('funnel') ? 2 : 0) |
-    (plan.mechanics.includes('ice') ? 4 : 0);
+  const mask = plan.mechanics.reduce((bits, mechanic) => bits | MECHANIC_BITS[mechanic], 0);
   const picked = generate_live(
     plan.level,
     plan.colors,
@@ -297,9 +293,9 @@ export function wasmPickBest(
     plan.capacity,
     plan.seed >>> 0,
     mask,
-    plan.density.hidden ?? 0,
-    plan.density.funnel ?? 0,
-    plan.density.ice ?? 0,
+    plan.density.hidden,
+    plan.density.funnel,
+    plan.density.ice,
     target,
     config.poolSize,
     config.finalists,
