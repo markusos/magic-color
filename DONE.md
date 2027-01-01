@@ -45,13 +45,22 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
 - **Track B2 — daily challenge** (2026-06-24) — a date-seeded showcase board, fully backendless. Pure
   date↔seed↔streak↔share logic in `game/daily.ts` (`dailyKey`/`dailySeed`/`dailyStreak`/`dailyShareText`,
   UTC so the board is identical across devices with no server); `generateDailyLevel(key)` in
-  `levelLoader.ts` picks a mid/hard shape best-of-N with the FULL mechanic set + balanced density,
-  memoized per date. New `'daily'` `GameMode` in the store (`playDaily`/`applyDaily`; win records via
+  `levelLoader.ts` picks a mid/hard shape best-of-N with the FULL mechanic set, memoized per date. New `'daily'` `GameMode` in the store (`playDaily`/`applyDaily`; win records via
   `campaign.recordDaily`, refreshes `dailyStreak`/`dailyResult`; `nextLevel` no-ops). Additive
-  `daily: Record<date, {stars,moves}>` on the progress blob (no version bump; older saves default `{}`).
-  UI: Home "Daily Challenge" button with streak/done chip, GameScreen "Daily · date" header, win overlay
+  `daily: Record<date, {stars,moves,late}>` on the progress blob (no version bump; older saves default `{}`).
+  UI: Home "Daily Challenge" button with a done chip, GameScreen "Daily" header with the date, win overlay
   with "Share Result" + "Home", and a daily-streak row on the stats screen. Completes
   Track B. See `track-b-engagement` memo.
+  - **Calendar** (2027-01-01) — the screen `#/daily` (`components/DailyCalendar/`) shows one month with the
+    stars of each day, and plays each day from 2026-06-24 until today. Home opens it from the button that
+    carries the streak. The dates are in `game/calendar.ts`, all in UTC. `playDaily(key)` decides at the
+    start if the board is `late`. An on-time board stays on time after Restart, also after midnight.
+    The streak counts on-time results only. A late replay can improve a result, but it never makes an
+    on-time day late. A record without `late` is on time. An app version from before this field drops it
+    when it writes.
+  - **Fixed boards** (2027-01-01) — `dailyPlan(key)` in `levelLoader.ts` has its own shapes, mechanics and
+    densities, because a change to the campaign tables must not change the boards of past dates.
+    `levelLoader.test.ts` compares one date per shape with fixed values.
   - **Sharing** — `dailyShareText` (daily.ts) appends the deployed game URL (`GAME_URL`) on its own line
     so a paste links back to play. A UI-agnostic `shareOrCopy` helper (`src/share.ts`, unit-tested)
     prefers the native Web Share API (system share sheet on phones), falls back to a clipboard copy
@@ -192,10 +201,10 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   the true last board, so no text calls it "the last". Each path that changes the board, and leaving the screen, ends
   the search.
 - **Resume after a reload** (2027-01-01) — an unfinished board comes back with its moves, undos and hint penalty
-  (`store/savedAttempt.ts`). Three keys, `magic-color:attempt:campaign` (the frontier level), `:replay` (one older level)
-  and `:daily`, each hold the opening board as it is on the screen, and the pours. A restore plays the pours through the
+  (`store/savedAttempt.ts`). Four keys, `magic-color:attempt:campaign` (the frontier level), `:replay` (one older
+  level), `:daily` (a daily board that the player started on its own day) and `:archive` (one of a past day), each hold the opening board as it is on the screen, and the pours. A restore plays the pours through the
   core with `planTap`, so it never commits or records, and it refuses an illegal state. A slot that is damaged, won, from
   before Start Over, or not the board of its level is deleted, and a fresh board opens. The store saves after each pour,
   undo, hint and Go Back. An untouched board saves nothing, so a look at a board replaces no attempt. Restart and a win clear the
-  slot. Not saved: random boards, the guided board, a live campaign level past the bake, the daily of a past day, and
-  undone pours. Without the undone pours, a `stuck` board can come back as `playing`, and its panel then shows later.
+  slot. Not saved: random boards, the guided board, a live campaign level past the bake, and undone pours. Without the
+  undone pours, a `stuck` board can come back as `playing`, and its panel then shows later.

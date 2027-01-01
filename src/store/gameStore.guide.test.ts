@@ -177,7 +177,7 @@ describe('a player with progress never sees the guide', () => {
   it.each<[string, Parameters<typeof elsewhere>[0]]>([
     ['a won level', (c) => c.complete(1, 20, 2)],
     ['a reached level', (c) => c.reach(2)],
-    ['only a daily result', (c) => c.recordDaily('2026-12-30', 1, 40)],
+    ['only a daily result', (c) => c.recordDaily('2026-12-30', { stars: 1, moves: 40, late: false })],
     ['only a random streak', (c) => c.recordRandomHard(1)],
     ['only a hint', (c) => c.recordHint()],
   ])('with %s', (_label, change) => {
@@ -191,7 +191,7 @@ describe('a player with progress never sees the guide', () => {
   it('with only a daily result, after the daily board', async () => {
     store().playDaily();
     await flushLoad();
-    createCampaign().recordDaily(todayKey(), 2, 30);
+    createCampaign().recordDaily(todayKey(), { stars: 2, moves: 30, late: false });
     window.dispatchEvent(new StorageEvent('storage', { key: PROGRESS }));
     store().continueCampaign();
     expect(store()).toMatchObject({ mode: 'campaign', level: 1 });

@@ -1,13 +1,14 @@
 /**
  * The win panel's contents: the rating, the praise line, the "new best" flourish, the score readout
- * and whichever action the mode offers — Next Level, Next Board, or the daily's Share / Home pair.
+ * and whichever action the mode offers — Next Level, Next Board, or the daily's Share button with a way
+ * out (Home, or the calendar after a past day).
  *
  * Split from {@link Overlay}, which now owns only what BOTH end states share (visibility and the
  * score). Nearly all of the former file's weight — the three confetti tiers, the praise ladder, the
  * share button — was win-specific and had nothing to do with the dead-end alert it sat next to.
  */
 import { motion } from 'framer-motion';
-import { Check, Home, Share, Trophy } from 'lucide-react';
+import { CalendarDays, Check, Home, Share, Trophy } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { dailyShareText } from '../../game/daily';
 import { navigate } from '../../useHashRoute';
@@ -25,6 +26,7 @@ export function WinPanel({ stars, score, titleId }: { stars: StarCount; score: n
   const mode = useGameStore((s) => s.mode);
   const endlessStreak = useGameStore((s) => s.endlessStreak);
   const dailyKey = useGameStore((s) => s.dailyKey);
+  const dailyLate = useGameStore((s) => s.dailyLate);
   const dailyStreak = useGameStore((s) => s.dailyStreak);
   const { share, copied, failureText } = useShare();
 
@@ -83,7 +85,8 @@ export function WinPanel({ stars, score, titleId }: { stars: StarCount; score: n
       </p>
       {daily ? (
         <div className={styles.actions}>
-          {dailyStreak > 0 && (
+          {/* A past day does not change the streak, and the player came from the calendar. */}
+          {!dailyLate && dailyStreak > 0 && (
             <p className={styles.sub}>
               {dailyStreak} day{dailyStreak === 1 ? '' : 's'} in a row
             </p>
@@ -104,10 +107,17 @@ export function WinPanel({ stars, score, titleId }: { stars: StarCount; score: n
           <p className={styles.shareStatus} role="status">
             {failureText}
           </p>
-          <button className={styles.secondary} onClick={() => navigate('home')}>
-            <Home size={18} strokeWidth={2} aria-hidden />
-            Home
-          </button>
+          {dailyLate ? (
+            <button className={styles.secondary} onClick={() => navigate('daily')}>
+              <CalendarDays size={18} strokeWidth={2} aria-hidden />
+              Calendar
+            </button>
+          ) : (
+            <button className={styles.secondary} onClick={() => navigate('home')}>
+              <Home size={18} strokeWidth={2} aria-hidden />
+              Home
+            </button>
+          )}
         </div>
       ) : (
         <button className={`${modal.primary} ${styles.onlyButton}`} onClick={nextLevel}>

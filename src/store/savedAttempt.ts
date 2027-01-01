@@ -7,6 +7,7 @@
  * deleted, and the caller then loads a fresh board. Nothing here throws, commits or records.
  */
 import { coreWasmReady, type HintMove } from '../game/coreWasm';
+import { isDateKey } from '../game/daily';
 import { BAKED_LEVEL_COUNT, getLevel } from '../game/levelLoader';
 import { GENERATOR_VERSION } from '../game/levels.meta';
 import type { OverlaySet } from '../game/mechanics';
@@ -27,8 +28,11 @@ import { planTap, viewOf } from './session';
 
 const VERSION = 1;
 
-/** The campaign level at the frontier, one older campaign level, and the daily board. */
-const SLOTS = ['campaign', 'replay', 'daily'] as const;
+/**
+ * The campaign level at the frontier, one older campaign level, the daily board that the player started on
+ * its own day, and the one of a past day.
+ */
+const SLOTS = ['campaign', 'replay', 'daily', 'archive'] as const;
 export type Slot = (typeof SLOTS)[number];
 
 const slotKey = (slot: Slot) => storageKey(`attempt:${slot}`);
@@ -44,6 +48,8 @@ export interface SavedAttempt {
   level: number;
   /** The day of a daily board, else null. */
   dailyKey: string | null;
+  /** `dailyLate` of a daily board. A slot from before this field has none, and its board is on time. */
+  late?: boolean;
   /** The opening board in the colors and the tube order on the screen, and its overlays. */
   board: GameState;
   overlays: OverlaySet;
@@ -71,15 +77,14 @@ export const isPlayed = ({ moves, undos, hintUsed }: Pick<GameStore, 'moves' | '
   moves.length > 0 || undos > 0 || hintUsed;
 
 /** The attempt in play as it is saved, or null when it is not one to save. */
-export function toSavedAttempt(state: GameStore, epoch: number, today: string): SavedAttempt | null {
+export function toSavedAttempt(state: GameStore, epoch: number): SavedAttempt | null {
   const { mode, level, dailyKey, current, hidden, funnels, ice, history, hiddenHistory } = state;
   // A won board is over. An auto-solve run is not the player's own work.
   if (state.loading || state.autoSolving || state.status === 'won' || !isPlayed(state)) return null;
   if (mode !== 'campaign' && mode !== 'daily') return null;
   if (state.moves.length > MAX_POURS) return null;
   if (mode === 'campaign' && level > BAKED_LEVEL_COUNT) return null;
-  // Nothing resumes the board of a past day, so it must not replace the attempt of today.
-  if (mode === 'daily' && dailyKey !== today) return null;
+
   return {
     v: VERSION,
     epoch,
@@ -87,6 +92,7 @@ export function toSavedAttempt(state: GameStore, epoch: number, today: string): 
     mode,
     level: Math.min(level, BAKED_LEVEL_COUNT),
     dailyKey: mode === 'daily' ? dailyKey : null,
+    late: mode === 'daily' && state.dailyLate,
     board: history[0] ?? current,
     overlays: { hidden: hiddenHistory[0] ?? hidden, funnels, ice },
     openingMove: state.opening?.move ?? null,
@@ -160,7 +166,7 @@ function areOverlays(value: unknown, { bottles }: GameState): value is OverlaySe
 
 function isSavedAttempt(value: unknown): value is SavedAttempt {
   if (!isRecord(value)) return false;
-  const { mode, dailyKey, board, openingMove, pours, mechanics } = value;
+  const { mode, dailyKey, late, board, openingMove, pours, mechanics } = value;
   if (value.v !== VERSION || !isOpeningBoard(board) || !areOverlays(value.overlays, board)) return false;
   const isPair = (from: unknown, to: unknown) => {
     const last = board.bottles.length - 1;
@@ -168,10 +174,11 @@ function isSavedAttempt(value: unknown): value is SavedAttempt {
   };
   const isBoardId =
     mode === 'daily'
-      ? typeof dailyKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dailyKey)
+      ? typeof dailyKey === 'string' && isDateKey(dailyKey)
       : mode === 'campaign' && dailyKey === null;
   return (
     isBoardId &&
+    (late === undefined || typeof late === 'boolean') &&
     isWhole(value.level, 1, BAKED_LEVEL_COUNT) &&
     isWhole(value.epoch, 0) &&
     isWhole(value.savedAt, 0) &&
@@ -335,6 +342,10 @@ export function newestAttempt(epoch: number, isWanted: (saved: SavedAttempt) => 
   }
   return null;
 }
+
+/** Whether a slot holds the daily board of the date `key`. */
+export const holdsDaily = (slot: Slot, key: string, epoch: number): boolean =>
+  readSlot(slot, epoch)?.dailyKey === key;
 
 /** Save an attempt. A failure is silent: the game goes on, and only a reload loses the board. */
 export function writeAttempt(slot: Slot, saved: SavedAttempt): void {

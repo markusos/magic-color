@@ -81,15 +81,17 @@ export interface Campaign {
   recordRandomHard: (streak: number) => number;
   /** Tally one hint taken and persist. */
   recordHint: () => void;
+  /** All stored daily results, by UTC date. */
+  readonly dailyResults: Record<string, DailyRecord>;
   /** The player's stored daily result for `key` (UTC date), or null if not yet solved. */
   dailyResult: (key: string) => DailyRecord | null;
-  /** Current daily-challenge streak as of `today` (consecutive solved days ending at today). */
+  /** Current daily-challenge streak as of `today` (consecutive days solved on time, ending at today). */
   dailyStreak: (today: string) => number;
   /**
    * Record a daily result for `key` (keeps the best) and persist. Returns the stored best, or null when
    * another tab started over and the result was dropped (see `update` in {@link createCampaign}).
    */
-  recordDaily: (key: string, stars: Stars, moves: number) => DailyRecord | null;
+  recordDaily: (key: string, result: DailyRecord) => DailyRecord | null;
   /**
    * Raise the frontier toward `level` (clamped to 1..`max`) for the admin unlock; persist.
    * Unlocking to `max` also flips `campaignComplete`, opening "Play Random".
@@ -233,10 +235,13 @@ export function createCampaign(onExternalChange?: (change: ExternalChange) => vo
     recordHint() {
       update(recordHint);
     },
+    get dailyResults() {
+      return progress.daily;
+    },
     dailyResult: (key) => progress.daily[key] ?? null,
     dailyStreak: (today) => dailyStreak(progress.daily, today),
-    recordDaily(key, stars, moves) {
-      update((latest) => recordDaily(latest, key, stars, moves));
+    recordDaily(key, result) {
+      update((latest) => recordDaily(latest, key, result));
       return progress.daily[key] ?? null;
     },
     unlockTo(level, max) {

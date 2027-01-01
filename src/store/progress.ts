@@ -82,15 +82,19 @@ function asLevelMap<T extends number>(value: unknown, convert: (n: number) => T)
   return out;
 }
 
-/** Parse the daily-results map, keeping only well-formed `{ stars, moves }` entries. */
+/**
+ * Parse the daily-results map, keeping only well-formed entries. This names each field of a record, so a
+ * new field is lost on every read until it is added here. A record without `late` is from before players
+ * could play past days, so it is on time.
+ */
 function asDaily(value: unknown): Record<string, DailyRecord> {
   if (!value || typeof value !== 'object') return {};
   const out: Record<string, DailyRecord> = {};
   for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
     if (!raw || typeof raw !== 'object') continue;
-    const { stars, moves } = raw as { stars?: unknown; moves?: unknown };
+    const { stars, moves, late } = raw as { stars?: unknown; moves?: unknown; late?: unknown };
     if (!isUsable(stars) || !isUsable(moves)) continue;
-    out[key] = { stars: asStars(stars), moves: Math.max(0, Math.floor(moves)) };
+    out[key] = { stars: asStars(stars), moves: Math.max(0, Math.floor(moves)), late: late === true };
   }
   return out;
 }
@@ -179,20 +183,26 @@ export function recordHint(progress: Progress): Progress {
 }
 
 /**
- * Record a daily-challenge result for `key`, keeping the best (most stars, fewest moves) seen that
- * day — so replaying to improve a result sticks, but a worse replay never downgrades it. Returns the
+ * Record a daily-challenge result for the day `key`, keeping the best (most stars, fewest moves) seen for
+ * that day — so replaying to improve a result sticks, but a worse replay never downgrades it. Returns the
  * updated progress (immutably).
  */
-export function recordDaily(progress: Progress, key: string, stars: Stars, moves: number): Progress {
+export function recordDaily(progress: Progress, key: string, result: DailyRecord): Progress {
   const prev = progress.daily[key];
-  const next: DailyRecord = { stars, moves };
-  if (prev && betterDaily(prev, next) === prev) return progress;
+  const next = prev ? mergeDaily(prev, result) : result;
+  if (next === prev) return progress;
   return { ...progress, daily: { ...progress.daily, [key]: next } };
 }
 
-/** The better of two results for one day: more stars, or the same stars in fewer moves. Ties keep `a`. */
-function betterDaily(a: DailyRecord, b: DailyRecord): DailyRecord {
-  return b.stars > a.stars || (b.stars === a.stars && b.moves < a.moves) ? b : a;
+/**
+ * Two results for one day as one: the better of them (more stars, or the same stars in fewer moves), and
+ * on time if either was. So a late replay can improve an on-time result, but never makes the day late.
+ * Gives `a` itself when `b` adds nothing.
+ */
+function mergeDaily(a: DailyRecord, b: DailyRecord): DailyRecord {
+  const better = b.stars > a.stars || (b.stars === a.stars && b.moves < a.moves) ? b : a;
+  const late = a.late && b.late;
+  return better.late === late ? better : { ...better, late };
 }
 
 /** The union of two maps. `pick` decides an entry that both have. */
@@ -230,7 +240,7 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     stars: union(a.stars, b.stars, (x, y) => (x >= y ? x : y)),
     randomHardBestStreak: Math.max(a.randomHardBestStreak, b.randomHardBestStreak),
     hintsUsed: Math.max(a.hintsUsed, b.hintsUsed),
-    daily: union(a.daily, b.daily, betterDaily),
+    daily: union(a.daily, b.daily, mergeDaily),
     epoch: Math.max(a.epoch, b.epoch),
   };
 }

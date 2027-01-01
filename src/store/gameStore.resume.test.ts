@@ -19,7 +19,7 @@ import { DEAD_END, DEAD_END_AT_ONCE } from '../test/deadEnd';
 import { bootStore, flushLoad } from '../test/store';
 
 type Store = ReturnType<typeof bootStore>;
-type SlotName = 'campaign' | 'replay' | 'daily';
+type SlotName = 'campaign' | 'replay' | 'daily' | 'archive';
 
 const KEY = (slot: SlotName) => `magic-color:attempt:${slot}`;
 const rawSlot = (slot: SlotName) => localStorage.getItem(KEY(slot));
@@ -60,10 +60,12 @@ const attempt = (store: Store) => {
   const s = store.getState();
   // A hint uses `opening` only while its board is this same object.
   expect(s.opening === null || s.opening.board === (s.history[0] ?? s.current)).toBe(true);
-  const { mode, level, dailyKey, current, history, moves, undos, hidden, hiddenHistory, funnels, ice } = s;
+  const { mode, level, dailyKey, dailyLate, current, history, moves, undos } = s;
+  const { hidden, hiddenHistory, funnels, ice } = s;
   const { hintUsed, opening, optimal, twoStarMax, phase, mechanics, best, bestStars, furthest, status } = s;
   return {
-    ...{ mode, level, dailyKey, current, history, moves, undos, hidden, hiddenHistory, funnels, ice },
+    ...{ mode, level, dailyKey, dailyLate, current, history, moves, undos },
+    ...{ hidden, hiddenHistory, funnels, ice },
     ...{ hintUsed, opening, optimal, twoStarMax, phase, mechanics, best, bestStars, furthest, status },
     loading: s.loading,
   };
@@ -243,7 +245,7 @@ describe('Go Back at a dead end', () => {
     const score = DEAD_END.lastWinnable + undos + restOfWin(store).length;
     win(store);
     expect(store.getState().moves.length + store.getState().undos).toBe(score);
-    expect(loadProgress().daily).toEqual({ [todayKey()]: { stars: 1, moves: score } });
+    expect(loadProgress().daily).toEqual({ [todayKey()]: { stars: 1, moves: score, late: false } });
     expect(rawSlot('daily')).toBeNull();
   });
 
@@ -387,6 +389,7 @@ describe('a slot that cannot be used', () => {
     ['a foreign object', () => ({ hello: 'world' })],
     ['an unknown version', edit((s) => ({ ...s, v: 2 }))],
     ['no version', edit((s) => ({ ...s, v: undefined }))],
+    ['a daily date that does not exist', edit((s) => ({ ...s, mode: 'daily', dailyKey: '2026-13-45' }))],
     ['a mode that is not saved', edit((s) => ({ ...s, mode: 'endless' }))],
     ['a level that does not exist', edit((s) => ({ ...s, level: 9999 }))],
     ['the board of another level', edit((s) => ({ ...s, level: 199 }))],
@@ -409,6 +412,7 @@ describe('a slot that cannot be used', () => {
     ['a pour out of order', edit((s) => ({ ...s, pours: [...s.pours, ...s.pours, ...s.pours, ...s.pours] }))],
     ['negative undos', edit((s) => ({ ...s, undos: -3 }))],
     ['no hint penalty', edit((s) => ({ ...s, hintUsed: undefined }))],
+    ['a `late` that is not a boolean', edit((s) => ({ ...s, late: 'no' }))],
     ['an opening hint that is not a pour', edit((s) => ({ ...s, openingMove: { from: 1, to: 1 } }))],
   ])('with %s is deleted, and the level starts fresh with the progress intact', (_name, slot) => {
     const damaged = slot();
@@ -691,7 +695,7 @@ describe('a new version of the boards', () => {
 });
 
 describe('a new day', () => {
-  it('opens the board of today, and an open board of yesterday does not replace its attempt', async () => {
+  it('keeps the board of yesterday on time, until the player plays the board of today', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T23:59:00Z') });
     const first = bootStore();
     first.getState().playDaily();
@@ -700,7 +704,11 @@ describe('a new day', () => {
     vi.setSystemTime(new Date('2027-01-01T00:01:00Z'));
 
     const store = bootStore();
-    expect(store.getState()).toMatchObject({ mode: 'campaign', level: 1, moves: [] });
+    expect(attempt(store)).toEqual(attempt(first));
+    store.getState().loadLevel(1);
+    store.getState().playDaily('2026-12-31');
+    expect(attempt(store)).toMatchObject({ dailyKey: '2026-12-31', dailyLate: false });
+    expect(store.getState().moves).toHaveLength(1);
     store.getState().playDaily();
     await flushLoad();
     expect(store.getState()).toMatchObject({ dailyKey: '2027-01-01', moves: [] });
@@ -709,6 +717,81 @@ describe('a new day', () => {
     pourAny(first, 1); // the tab that is still open on the board of yesterday
     first.getState().restart();
     expect(bootStore().getState()).toMatchObject({ dailyKey: '2027-01-01', current });
+  });
+});
+
+describe('a past day', () => {
+  const PAST = '2026-07-01';
+  const openPast = async (store: Store) => {
+    store.getState().playDaily(PAST);
+    await flushLoad();
+    expect(store.getState()).toMatchObject({ dailyKey: PAST, dailyLate: true, moves: [] });
+  };
+
+  /** Play the first `count` pours of a winning line, which no dead end cuts short. */
+  const pourToWin = (store: Store, count: number) => {
+    for (const { from, to } of restOfWin(store).slice(0, count)) pour(store, from, to);
+    expect(store.getState()).toMatchObject({ status: 'playing', moves: { length: count } });
+  };
+
+  beforeEach(() => {
+    // The winning line of this day has 31 pours, and the solver finds it fast.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-04T12:00:00Z') });
+  });
+
+  it('does not replace 25 pours on the board of today', async () => {
+    const store = bootStore();
+    store.getState().playDaily();
+    await flushLoad();
+    pourToWin(store, 25);
+    const today = attempt(store);
+
+    await openPast(store);
+    pourAny(store, 1);
+    expect([savedSlot('daily')?.dailyKey, savedSlot('archive')?.dailyKey]).toEqual([todayKey(), PAST]);
+    store.getState().playDaily(); // "Daily Challenge" on Home
+    expect(attempt(store)).toEqual(today);
+    expect(today.dailyLate).toBe(false);
+  });
+
+  it('goes on after a reload, and its win is still late', async () => {
+    const first = bootStore();
+    await openPast(first);
+    pourToWin(first, 1);
+    const store = bootStore();
+    expect(attempt(store)).toEqual(attempt(first));
+    win(store);
+    expect(loadProgress().daily[PAST]).toMatchObject({ late: true });
+    expect(store.getState().dailyStreak).toBe(0);
+    expect(rawSlot('archive')).toBeNull();
+  });
+
+  it('goes on from the calendar after play on another board', async () => {
+    const store = bootStore();
+    await openPast(store);
+    pourAny(store, 2);
+    const past = attempt(store);
+    store.getState().loadLevel(1);
+    pourAny(store, 1);
+    store.getState().playDaily(PAST);
+    expect(attempt(store)).toEqual(past);
+  });
+
+  it.each(['daily', 'archive'])('a board of a future day in the %s slot does not open', (slot) => {
+    const state = board([['r', 'r'], ['r'], []], 3);
+    const at = (dailyKey: string) => ({ [`attempt:${slot}`]: dailyAttempt(state, { dailyKey }) });
+    expect(bootStore(at('2026-07-04')).getState()).toMatchObject({ mode: 'daily' });
+    expect(bootStore(at('2026-07-05')).getState()).toMatchObject({ mode: 'campaign', moves: [] });
+  });
+
+  it('a daily slot with no `late` goes on as on time', () => {
+    const saved = dailyAttempt(board([['r', 'r'], ['r'], []], 3));
+    expect('late' in saved).toBe(false);
+    const store = bootStore({ 'attempt:daily': saved });
+    expect(store.getState().dailyLate).toBe(false);
+    pour(store, 1, 0);
+    expect(store.getState().dailyStreak).toBe(1);
+    expect(loadProgress().daily[todayKey()]).toMatchObject({ late: false });
   });
 });
 
@@ -783,6 +866,17 @@ describe('Start Over and a second tab', () => {
     old.getState().restart();
     old.getState().loadLevel(1);
     expect(rawSlot('campaign')).toBe(saved);
+  });
+
+  it('an untouched daily gives way to the attempt of another tab', async () => {
+    const first = bootStore();
+    const other = bootStore();
+    first.getState().playDaily();
+    other.getState().playDaily();
+    await flushLoad();
+    pourAny(other, 2);
+    first.getState().playDaily();
+    expect(attempt(first)).toEqual(attempt(other));
   });
 
   it('a win in one tab leaves the attempt of another board alone', () => {

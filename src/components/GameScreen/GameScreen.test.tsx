@@ -21,6 +21,7 @@ function setState(overrides: Partial<Parameters<typeof useGameStore.setState>[0]
     mode: 'campaign',
     endlessStreak: 0,
     dailyKey: null,
+    dailyLate: false,
     mechanics: [],
     optimal: 16,
     twoStarMax: 18,
@@ -55,6 +56,13 @@ describe('header by mode', () => {
     render(<GameScreen />);
     expect(screen.getByText('Daily')).toBeInTheDocument();
     expect(screen.getByText('2026-07-13')).toBeInTheDocument();
+  });
+
+  it('a past daily shows its date', () => {
+    setState({ mode: 'daily', dailyKey: '2026-06-24', dailyLate: true });
+    render(<GameScreen />);
+    expect(screen.getByText('Daily · Jun 24')).toBeInTheDocument();
+    expect(screen.getByText('Easy')).toBeInTheDocument();
   });
 
   it('endless shows "Random" and the current streak', () => {

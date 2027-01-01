@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { useGameStore } from './gameStore';
 import { useOnboarding } from './onboarding';
 import { useSettings } from './settings';
@@ -364,7 +364,7 @@ describe('daily challenge mode', () => {
     store().tapBottle(1); // pour the lone ruby onto the stack → completes the board in 1 move
     store().tapBottle(0);
     expect(store().status).toBe('won');
-    expect(store().dailyResult).toEqual({ stars: 3, moves: 1 });
+    expect(store().dailyResult).toEqual({ stars: 3, moves: 1, late: false });
     expect(store().dailyStreak).toBe(1);
   });
 
@@ -379,7 +379,7 @@ describe('daily challenge mode', () => {
       playBoard(onePourFromWin(), { mode: 'daily', dailyKey: solvedKey, optimal: 1, twoStarMax: 3 });
       store().tapBottle(1);
       store().tapBottle(0);
-      expect(store().dailyResult).toEqual({ stars: 3, moves: 1 }); // solved on the 27th
+      expect(store().dailyResult).toEqual({ stars: 3, moves: 1, late: false }); // solved on the 27th
 
       // Midnight UTC passes with the app still open: the 15th's daily is untouched.
       vi.setSystemTime(new Date('2025-03-15T00:30:00Z'));
@@ -405,6 +405,99 @@ describe('daily challenge mode', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('a board of a past day', () => {
+    const today = '2026-07-10';
+    const yesterday = '2026-07-09';
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(`${today}T12:00:00Z`));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    /** Open the daily of `key`, or today's as the Home button does. */
+    const open = async (key?: string) => {
+      store().playDaily(key);
+      await flushLoad();
+      expect(store()).toMatchObject({ loading: false, mode: 'daily' });
+    };
+    /** Win the open daily with a score of `moves`. */
+    const win = (moves = 1) => {
+      playBoard(onePourFromWin(), { optimal: 1, twoStarMax: 3, undos: moves - 1 });
+      store().tapBottle(1);
+      store().tapBottle(0);
+      expect(store().status).toBe('won');
+    };
+
+    it('records the win for its own day, and leaves today and the streak alone', async () => {
+      await open();
+      win();
+      expect(store().dailyStreak).toBe(1);
+
+      await open(yesterday);
+      expect(store()).toMatchObject({ dailyKey: yesterday, dailyLate: true });
+      win(2);
+      expect(store()).toMatchObject({
+        dailyStreak: 1,
+        dailyResult: { stars: 3, moves: 1, late: false },
+        dailyResults: {
+          [today]: { stars: 3, moves: 1, late: false },
+          [yesterday]: { stars: 2, moves: 2, late: true },
+        },
+      });
+    });
+
+    it('is on time when it started before midnight UTC and ends after it', async () => {
+      vi.setSystemTime(new Date(`${yesterday}T23:58:00Z`));
+      await open();
+      vi.setSystemTime(new Date(`${today}T00:03:00Z`));
+      store().restart(); // the same board, so still the same start
+      win();
+      expect(store().dailyResults).toEqual({ [yesterday]: { stars: 3, moves: 1, late: false } });
+      expect(store()).toMatchObject({ dailyStreak: 1, dailyResult: null });
+    });
+
+    it('stays on time when the player taps its day after midnight UTC without a pour before', async () => {
+      vi.setSystemTime(new Date(`${yesterday}T23:58:00Z`));
+      await open();
+      const { current } = store();
+      vi.setSystemTime(new Date(`${today}T00:03:00Z`));
+      await open(yesterday);
+      expect(store()).toMatchObject({ dailyKey: yesterday, dailyLate: false });
+      expect(store().current).toBe(current);
+      await open(); // "Daily Challenge" still opens the board of today
+      expect(store()).toMatchObject({ dailyKey: today, dailyLate: false });
+    });
+
+    it('is late when the tap comes after midnight UTC, also from a calendar that is out of date', async () => {
+      vi.setSystemTime(new Date(`${today}T00:00:00Z`));
+      await open(yesterday);
+      win();
+      expect(store()).toMatchObject({ dailyStreak: 0, dailyResults: { [yesterday]: { late: true } } });
+    });
+
+    it('a replay improves an on-time result, and the day stays on time', async () => {
+      vi.setSystemTime(new Date(`${yesterday}T12:00:00Z`));
+      await open();
+      win(3);
+      vi.setSystemTime(new Date(`${today}T12:00:00Z`));
+      await open(yesterday);
+      win(4); // worse
+      expect(store().dailyResults[yesterday]).toEqual({ stars: 2, moves: 3, late: false });
+      await open(yesterday);
+      win(1);
+      expect(store().dailyResults[yesterday]).toEqual({ stars: 3, moves: 1, late: false });
+      expect(store().dailyStreak).toBe(1);
+    });
+
+    it("does not make today's board late after it", async () => {
+      await open(yesterday);
+      await open();
+      win();
+      expect(store()).toMatchObject({ dailyKey: today, dailyStreak: 1 });
+    });
   });
 
   it('nextLevel is a no-op in daily mode (the win overlay offers Share/Home instead)', () => {

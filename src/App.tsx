@@ -1,6 +1,7 @@
 import { MotionConfig } from 'framer-motion';
 import { Home } from './components/Home/Home';
 import { GameScreen } from './components/GameScreen/GameScreen';
+import { DailyCalendar } from './components/DailyCalendar/DailyCalendar';
 import { Settings } from './components/Settings/Settings';
 import { LevelSelect } from './components/LevelSelect/LevelSelect';
 import { StatsScreen } from './components/StatsScreen/StatsScreen';
@@ -17,6 +18,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div className={styles.app}>
         {screen === 'play' && <GameScreen />}
+        {screen === 'daily' && <DailyCalendar />}
         {screen === 'settings' && <Settings />}
         {screen === 'settings/restore' && <Settings restoreOpen />}
         {screen === 'levels' && <LevelSelect />}

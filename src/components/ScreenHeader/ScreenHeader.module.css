@@ -1,0 +1,18 @@
+.header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-bottom: var(--space-3);
+}
+
+/* The side space keeps large text off the Back button. */
+.title {
+  margin: 0;
+  padding: 0 36px;
+  text-align: center;
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--text);
+}
