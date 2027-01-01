@@ -129,7 +129,7 @@ interface SettingsStore extends Persisted {
   markChapterSeen: (chapter: number) => void;
   /**
    * Factory-reset every setting to its default — the in-memory half of "Start Over"'s clean-slate
-   * wipe (the storage half is a full `localStorage.clear()` in the caller). Re-syncs the feedback
+   * wipe (the storage half is `clearOwnedStorage` in the caller). Re-syncs the feedback
    * modules to the default volumes/haptics and drops the ephemeral debug cheats so nothing lingers.
    * Does NOT persist: storage has just been cleared, and these defaults are exactly what a fresh
    * load would produce, so the site is left indistinguishable from a first-ever launch.

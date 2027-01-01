@@ -59,8 +59,8 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 
 /**
  * Bucket a curve percentile (0..1) into its difficulty label — the shared thirds split behind both
- * the campaign's `phaseForLevel` and the load path's `phaseForTarget`. Pure and bake-irrelevant, so
- * it lives here with the domain types rather than being copied into either module.
+ * the campaign's `phaseForLevel` and the live boards of `levelLoader.ts`. It is pure, so it
+ * lives here with the domain types rather than being copied into either module.
  */
 export function difficultyForPercentile(p: number): Difficulty {
   if (p < 1 / 3) return 'easy';

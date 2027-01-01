@@ -49,19 +49,48 @@ intentionally on a real re-bake.
 
 ---
 
-## D. Chapter 5 — new cumulative mechanic  (DEFERRED — forces a re-bake)
+## D. Chapter 5 — new cumulative mechanic  (DEFERRED — needs a bake of the new chapter only)
 
 > **Parked 2026-06-23.** Not scheduled. The design below (the D1/D2 locking fork) is kept on file so the
 > decision and rationale aren't lost — picking it back up means resolving the D1-vs-D2 question first,
 > then following the implementation steps.
 
-The registry (`mechanics.ts`) + `Overlays` bundle were built precisely so this is cheap: write the
-overlay module, register it, add its data field to the few typed homes (`OverlaySet`, `BakedLevel`,
-store, UI), add its density to `progression.ts`, bake. No new `*For` function, no positional-param
-churn, no hand-written filter — the build/transform/serialize/filter/interaction logic is all
-registry-driven (see `mechanic-registry` memo for the exact add-a-mechanic checklist). **Post-port note:**
-the rule side of a new mechanic now lands in the **Rust core** (`core/`), with its DISPLAY-half overlay
-transforms in the JS `mechanics.ts` registry; the "add-a-mechanic checklist" spans both.
+### Checklist for a new mechanic
+
+The rules go into the Rust core, and the display transforms into the registry `src/game/mechanics.ts`.
+Shuffle and recolor need no change, because they walk the registry. The other places are explicit code.
+The compiler finds the places that build a complete type. **It does not find the places in this list,
+so check each one by hand.**
+
+Rust (`core/src/`, unless the path says otherwise):
+
+- `mechanics.rs`: `build_overlays` and `presence_ok`.
+- `overlays.rs`: `tube_class`. A miss merges different positions, and the game can then report "No way
+  forward" on a board that can be won.
+- `search.rs`: `capped_successors` and `is_solved`. A miss gives a wrong optimum and wrong star cutoffs.
+- `session.rs`: `no_player_move`, `view` and `plan_tap`.
+- `ice.rs`: the `capped_colors` cascade, if the mechanic can block a completion.
+- `node_store.rs`: the store lists the tube classes for one trigger per tube. A tube with two triggers
+  makes `class_index` panic, so list the class of each trigger subset first.
+- `difficulty.rs`: the weight of the new metric in the score.
+- `wasm.rs`: the flat arguments of `Board`, the fields of `LiveLevel`, and the mask in `generate_live`.
+- `bin/bake.rs`: `BakedLevelOut` and `MetricsOut`. `bin/shared/level_file.rs`: `Level`, which ignores an
+  unknown field. `bin/verify.rs`: the presence checks.
+- `tests/brute_force.rs`: `Kinds`, `RefKey` and new cases. Without them the search has no reference.
+
+TypeScript (`src/`, unless the path says otherwise):
+
+- `game/progression.ts` and `core/src/progression.rs`: `MECHANIC_SETS` and the densities. Change both.
+- `game/chapters.ts`: the chapter name.
+- `game/coreWasm.ts`: encode the overlay for `Board`, and decode it from the live pick.
+- `store/hint.ts`, `store/autoSolve.ts`, `store/attempt.ts`: the compiler asks for the new overlay field.
+  Check that each passes the overlay of the board in play, not an empty one.
+- `components/GameBoard/GameBoard.tsx` and `components/Bottle/Bottle.tsx`: the optional props, the styles,
+  a cue that is not a color, and the text in `bottleLabel`.
+- `components/GameScreen/moveAnnouncement.ts`: the sentence for a screen reader.
+- The new metric: `game/provenance.ts`, `components/Debug/InspectorPanel.tsx`, `game/levelReport.ts`,
+  `report/data.ts` and `report/Report.tsx`.
+- `game/baked.test.ts`: the list of spot-check levels. `README.md`: the level and chapter counts.
 
 ### Theme: **locking tubes** — but DECISION PENDING on which kind
 
@@ -131,7 +160,7 @@ after every shuffle). Not an overlay; a separate larger project if ever wanted.
 > module/registry/UI wiring carries over, but steps 1, 5, 6 and the whole "free solvability" argument are
 > replaced by the search-phase + rejection-sampling work.
 
-### Implementation — D1 (follow the `ice.ts` blueprint + the registry checklist)
+### Implementation — D1 (follow the `ice.rs` blueprint + the checklist above)
 > **Post-port adjustment:** the rule/derivation side (steps 1, 2, 5's presence filter, 6) is now Rust in
 > `core/`; the JS `mechanics.ts` registry keeps only the DISPLAY-half overlay transforms. The shape of the
 > work below is unchanged — read "new module" as "new Rust module + its JS display overlay + shared vector".
@@ -141,7 +170,7 @@ after every shuffle). Not an overlay; a separate larger project if ever wanted.
    (per-tube earliest-use vs. `completed_at`), the seeded per-tube seal + force-one fallback (own XOR
    constant), and recolor. Its blocking/accepts/incomplete ops seal the tube in **and** out and block
    completion. Pure, unit-tested in isolation; mirror to a JS display overlay + a G1 shared vector.
-2. Register it in the mechanic order (`MECHANIC_ORDER`, shared constant across core + JS).
+2. Work through the checklist above: the Rust places first, then `MECHANIC_MODULES` in `mechanics.ts`.
 3. Typed homes: `Mechanic` union (`types.ts`); `OverlaySet` + `BakedLevel` field; store fields
    (`locks`/`initialLocks`); the UI field.
 4. `progression.ts`: `MECHANIC_SETS[4] = ['hidden','funnel','ice','locks']`, the three density literals

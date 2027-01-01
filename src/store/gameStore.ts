@@ -515,9 +515,10 @@ const initGame: StateCreator<GameStore> = (set, get) => {
   };
 
   /**
-   * Everything that differs BETWEEN MODES, in one table.
+   * Everything that the STORE does differently between modes, in one table. The components also read
+   * `mode`, for example for the header and the win panel, and a new mode needs a look at each of them.
    *
-   * The three modes diverge in exactly three places — what a win records, what "next" means, and what
+   * In the store the modes diverge in three places — what a win records, what "next" means, and what
    * reloading regenerates — and each of those used to be its own `if (mode === 'endless') … if (mode
    * === 'daily') … else campaign` ladder in a different function. Adding a fourth mode meant finding
    * all three ladders and remembering the shape each one expected. Here a mode is a single entry and

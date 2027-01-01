@@ -1,8 +1,8 @@
 /**
- * The campaign progress service: the single owner of the player's persisted progress and the
- * only place that reads or writes localStorage. The game store consults it for per-level records
- * and tells it when the player reaches or completes a level; the store never touches storage
- * itself.
+ * The campaign progress service: the single owner of the player's persisted progress. It reads and
+ * writes that progress through `progress.ts`. The game store consults it for per-level records
+ * and tells it when the player reaches or completes a level; the store never writes
+ * progress itself.
  *
  * Pure progress *shaping* (load/parse/merge) lives in `progress.ts`; this adds the small stateful
  * layer on top — holding the current blob in memory and persisting it on every change — so the

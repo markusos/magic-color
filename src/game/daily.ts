@@ -32,8 +32,7 @@ export interface DailyRecord {
 
 /**
  * A 32-bit seed from a daily key — xmur3, mirroring `progression.seedForLevel` but date-keyed and
- * self-contained (no import from the bake-hashed `progression.ts`, so the daily can't accidentally
- * force a re-bake).
+ * self-contained, so a change to the level seeds cannot change a daily board.
  */
 export function dailySeed(key: string): number {
   const str = `magic-color:daily:${key}`;

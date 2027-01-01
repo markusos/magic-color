@@ -3,10 +3,8 @@
  * pre-baked board when one exists (`levels.data.ts`), otherwise a board generated LIVE from the
  * campaign's shape menu (the endless plateau tail and any un-baked fallback).
  *
- * This module is deliberately separate from `progression.ts` (the bake-relevant pure config it imports
- * from). Nothing here feeds the offline bake's board output, so the staleness guard
- * (`scripts/levelVersion.ts`) does NOT hash this file — tuning the live-generation budget or the load
- * path here will not force a re-bake. Keep bake-affecting logic in `progression.ts`.
+ * This module is deliberately separate from `progression.ts`, the pure config that it imports from and
+ * that has a twin in the Rust core. Nothing here feeds the offline bake. Keep shared config out of it.
  *
  * Persistence stores only the level number; baked boards load from data, live ones regenerate.
  */
@@ -34,7 +32,7 @@ import { difficultyForPercentile, type GameState, type Mechanic, toColors } from
  * A loaded board. For LIVE boards (random/endless, daily, un-baked tail) it carries the difficulty
  * metrics the generator measured while choosing it (`liveProvenance`); baked boards leave it undefined
  * (their committed provenance is looked up separately, on demand). The store mirrors this onto a reactive
- * field for the inspector. Defined here (not in the bake-hashed `progression.ts`) so this stays re-bake-free.
+ * field for the inspector.
  */
 export type LoadedLevel = PlayableLevel & {
   liveProvenance?: LiveProvenance;

@@ -258,7 +258,7 @@ export type WasmLivePlan = Pick<
 /** The bit of each mechanic in the `mechanics_mask` of the core's `generate_live`. */
 const MECHANIC_BITS: Record<Mechanic, number> = { hidden: 1, funnel: 2, ice: 4 };
 
-/** What the core's live pick returns — everything `levelLoader.toPlayable` assembles from. */
+/** What the core's live pick returns — everything that `levelLoader.ts` builds a live board from. */
 export interface WasmLivePick {
   state: GameState;
   solution: Move[];
@@ -276,8 +276,8 @@ export interface WasmLivePick {
 
 /**
  * The whole coarse-to-fine live selection (`pickBest`) run core-side — Track F3's live-gen
- * seam. `null` when the core isn't ready OR every salted pool came up empty; the caller falls
- * back to the JS path either way.
+ * seam. `null` when the core isn't ready OR every salted pool came up empty. There is no second
+ * generator, so the caller throws and the store reports a failed load.
  */
 export function wasmPickBest(
   plan: WasmLivePlan,
