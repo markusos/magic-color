@@ -57,6 +57,13 @@ export interface Campaign {
    * tab it stays the old run until this tab has started over too.
    */
   readonly epoch: number;
+  /** Whether the last change reached the storage. Until then, only this page knows it. */
+  readonly stored: boolean;
+  /**
+   * Take in what other tabs wrote, without a message to the owner. False when one of them started over: the
+   * board in this tab is then out of date, and the owner hears of it after the current task.
+   */
+  refresh: () => boolean;
   /** The player's saved record for a level. */
   recordFor: (level: number) => LevelRecord;
   /** Read-only aggregate of all saved progress, for the stats screen. */
@@ -134,6 +141,7 @@ export function createCampaign(onExternalChange?: (change: ExternalChange) => vo
   // The run that the owner of this service knows about. It differs from `progress.epoch` between the
   // moment that this tab finds a "Start Over" from another one and the `report` of it.
   let reportedEpoch = progress.epoch;
+  let stored = true;
 
   /** Tell the owner that the progress changed from outside. */
   const report = () => {
@@ -148,19 +156,25 @@ export function createCampaign(onExternalChange?: (change: ExternalChange) => vo
   };
 
   /**
+   * Read what is stored before a write. Report a Start Over here too: a page that was frozen may never get
+   * the `storage` event. Report it later, and not in the middle of the caller's own state change.
+   */
+  const refresh = (): boolean => {
+    pull();
+    if (progress.epoch === reportedEpoch) return true;
+    queueMicrotask(report);
+    return false;
+  };
+
+  /**
    * Apply one change on top of what is stored, and persist it. When another tab has started over in the
-   * meantime, the change belongs to the wiped run, so it is dropped. Report the Start Over here too: a
-   * page that was frozen may never get the `storage` event. Report it later, and not in the middle of
-   * the caller's own state change.
+   * meantime, the change belongs to the wiped run, so it is dropped.
    */
   const update = (change: (latest: Progress) => Progress): WriteOutcome => {
-    pull();
-    if (progress.epoch !== reportedEpoch) {
-      queueMicrotask(report);
-      return 'dropped';
-    }
+    if (!refresh()) return 'dropped';
     progress = withUnlocks(change(progress));
-    return saveProgress(progress) ? 'saved' : 'memory';
+    stored = saveProgress(progress);
+    return stored ? 'saved' : 'memory';
   };
 
   const recordFor = (level: number): LevelRecord => ({
@@ -197,6 +211,10 @@ export function createCampaign(onExternalChange?: (change: ExternalChange) => vo
     get epoch() {
       return reportedEpoch;
     },
+    get stored() {
+      return stored;
+    },
+    refresh,
     recordFor,
     stats: () => aggregateProgress(progress),
     backupCode: () => encodeBackup(progress),

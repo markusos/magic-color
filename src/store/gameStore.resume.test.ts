@@ -4,7 +4,7 @@ import { rewindTo } from './attempt';
 import { createCampaign } from './campaign';
 import type { GameStore } from './gameStore';
 import { loadProgress } from './progress';
-import { layoutOf, type SavedAttempt } from './savedAttempt';
+import { layoutOf, MAX_POURS, type SavedAttempt } from './savedAttempt';
 import { useSettings } from './settings';
 import { todayKey } from '../game/daily';
 import { getLevel } from '../game/levelLoader';
@@ -313,6 +313,49 @@ describe('a win', () => {
     store.getState().playDaily();
     await flushLoad();
     expect(store.getState()).toMatchObject({ mode: 'daily', status: 'playing', moves: [] });
+  });
+});
+
+describe('a win that the browser refuses to store', () => {
+  it('keeps the attempt, so that a reload can win again', () => {
+    const first = bootStore(atLevel(2));
+    pourAny(first, 1);
+    const storage = Object.getPrototypeOf(localStorage) as Storage;
+    const refuse = vi.spyOn(storage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    win(first);
+    refuse.mockRestore();
+
+    const store = bootStore();
+    expect(store.getState()).toMatchObject({ level: 2, furthest: 2, status: 'playing' });
+    expect(store.getState().moves).toHaveLength(1);
+    win(store);
+    expect(loadProgress()).toMatchObject({ current: 3 });
+    expect(rawSlot('campaign')).toBeNull();
+  });
+});
+
+describe('a very long attempt', () => {
+  /** One loose cell goes from one empty tube to another, for ever. */
+  const state = board([['r', 'r'], ['r'], [], ['g', 'b', 'g'], ['b', 'g', 'b']], 3);
+  const laps = (count: number) =>
+    Array.from({ length: count }, (_, i): [number, number] => (i % 2 ? [2, 1] : [1, 2]));
+
+  it('starts at the limit, and goes on past it with the last good slot', () => {
+    const store = bootStore({ 'attempt:daily': dailyAttempt(state, { pours: laps(MAX_POURS) }) });
+    expect(store.getState().moves).toHaveLength(MAX_POURS);
+    const saved = rawSlot('daily');
+    pour(store, 1, 2);
+    expect(store.getState().moves).toHaveLength(MAX_POURS + 1);
+    expect(rawSlot('daily')).toBe(saved);
+    expect(bootStore().getState().moves).toHaveLength(MAX_POURS);
+  });
+
+  it('past the limit in a slot is refused at once', () => {
+    const store = bootStore({ 'attempt:daily': dailyAttempt(state, { pours: laps(50_000) }) });
+    expect(store.getState()).toMatchObject({ mode: 'campaign', moves: [] });
+    expect(rawSlot('daily')).toBeNull();
   });
 });
 
@@ -690,12 +733,45 @@ describe('Start Over and a second tab', () => {
     expect(rawSlot('campaign')).toBeNull();
   });
 
-  it('a pour in a tab that does not know of a Start Over yet is not restored', () => {
-    const first = bootStore();
+  it('a pour in a tab that missed a Start Over keeps the attempt of the new run, and starts over', async () => {
+    const old = bootStore(atLevel(9));
+    createCampaign().reset(); // no `storage` event comes
+    const other = bootStore();
+    pourAny(other, 2);
+    const saved = rawSlot('campaign');
+
+    pourAny(old, 1);
+    expect(old.getState()).toMatchObject({ level: 9 }); // nothing changes in the middle of the tap
+    expect(rawSlot('campaign')).toBe(saved);
+    await Promise.resolve();
+    expect(old.getState()).toMatchObject({ level: 1, furthest: 1, current: other.getState().current });
+  });
+
+  it('a pour in a tab that missed a win keeps the attempt on the next level', () => {
+    const old = bootStore(atLevel(2));
+    const other = bootStore();
+    win(other);
+    other.getState().nextLevel();
+    pourAny(other, 2);
+    const saved = rawSlot('campaign');
+
+    const updates = vi.fn();
+    const stop = old.subscribe(updates);
+    pourAny(old, 1);
+    stop();
+    expect(updates).toHaveBeenCalledTimes(2); // the selection and the pour
+    expect(rawSlot('campaign')).toBe(saved);
+    expect(savedSlot('replay')).toMatchObject({ level: 2 });
+  });
+
+  it('a tab that finds a Start Over does not touch the new run before it has started over too', () => {
+    const old = bootStore();
     createCampaign().reset();
-    pourAny(first, 1);
-    expect(savedSlot('campaign')).toMatchObject({ epoch: 0, level: 1 });
-    expect(bootStore().getState()).toMatchObject({ level: 1, moves: [] });
+    pourAny(bootStore(), 2);
+    const saved = rawSlot('campaign');
+    old.getState().requestHint(); // the write finds the new run, and the report comes later
+    old.getState().restart();
+    expect(rawSlot('campaign')).toBe(saved);
   });
 
   it('a tab of the old run does not delete the attempt of the new one', () => {

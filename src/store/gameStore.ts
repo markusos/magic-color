@@ -370,7 +370,8 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     if (status === 'won') {
       MODES[get().mode].recordWin();
       if (get().mode !== 'guide') askToKeepStorage(); // now there is a record to keep
-      clearAttempt(get(), campaign.epoch); // last: the record is safe, and the attempt is over
+      // The attempt is over. When the browser refused the record, a reload needs the attempt to win again.
+      if (campaign.stored) clearAttempt(get(), campaign.epoch);
     }
   };
 
@@ -776,7 +777,7 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     const { current, undos, hintUsed } = state;
     if (current === prev.current && undos === prev.undos && hintUsed === prev.hintUsed) return;
     const saved = toSavedAttempt(state, campaign.epoch, todayKey());
-    if (!saved) return;
+    if (!saved || !campaign.refresh()) return; // another tab can hold a newer attempt, or a new run
     const campaignSlot = saved.level === campaign.furthest ? 'campaign' : 'replay';
     writeAttempt(saved.mode === 'daily' ? 'daily' : campaignSlot, saved);
   });
