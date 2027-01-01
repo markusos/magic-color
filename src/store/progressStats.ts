@@ -23,6 +23,8 @@ export interface ChapterStats {
   stars: number;
   /** Maximum stars obtainable in the chapter (`total * 3`). */
   maxStars: number;
+  /** Levels in the chapter with the full three stars. */
+  threeStarCount: number;
 }
 
 /** Whole-campaign rollup for the stats screen. */
@@ -62,6 +64,7 @@ export function aggregateProgress(progress: Backup): CampaignStats {
     completed: 0,
     stars: 0,
     maxStars: CHAPTER_LEN * 3,
+    threeStarCount: 0,
   }));
 
   let levelsCompleted = 0;
@@ -79,7 +82,10 @@ export function aggregateProgress(progress: Backup): CampaignStats {
     bucket.stars += stars;
     levelsCompleted += 1;
     totalStars += stars;
-    if (stars >= 3) threeStarCount += 1;
+    if (stars >= 3) {
+      bucket.threeStarCount += 1;
+      threeStarCount += 1;
+    }
   }
 
   return {

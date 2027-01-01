@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LevelSelect } from './LevelSelect';
 import { useGameStore } from '../../store/gameStore';
@@ -97,5 +97,54 @@ describe('best-star display', () => {
     render(<LevelSelect />);
     const cell = screen.getByRole('button', { name: /^2\b/ });
     expect(within(cell).getByRole('img', { name: '3 of 3 stars' })).toBeInTheDocument();
+  });
+});
+
+describe('the "Below 3 stars" filter', () => {
+  const toggle = () => screen.queryByRole('button', { name: 'Below 3 stars' });
+  const shownLevels = () =>
+    screen.queryAllByRole('button', { name: /^\d+\b/ }).map((tile) => parseInt(tile.textContent ?? '', 10));
+
+  it('lists exactly the levels with 1 or 2 stars, across the chapters', () => {
+    // Level 4 and the levels from 131 have no star.
+    setState({ furthest: 140, levelStars: { 1: 3, 2: 1, 3: 2, 61: 2, 62: 3, 130: 1 } });
+    render(<LevelSelect below3 />);
+    expect(shownLevels()).toEqual([2, 3, 61, 130]);
+    expect(screen.getByRole('heading', { name: '4 levels below 3 stars' })).toBeInTheDocument();
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Next chapter' })).not.toBeInTheDocument();
+  });
+
+  it('drops a level after a win with 3 stars', () => {
+    setState({ levelStars: { 1: 1, 2: 2 } });
+    render(<LevelSelect below3 />);
+    expect(shownLevels()).toEqual([1, 2]);
+    act(() => useGameStore.setState({ levelStars: { 1: 3, 2: 2 } }));
+    expect(shownLevels()).toEqual([2]);
+    expect(screen.getByRole('heading', { name: '1 level below 3 stars' })).toBeInTheDocument();
+  });
+
+  it('says so when every solved level has 3 stars', () => {
+    setState({ levelStars: { 1: 3, 2: 3 } });
+    render(<LevelSelect below3 />);
+    expect(screen.getByText('Every solved level has 3 stars.')).toBeInTheDocument();
+    expect(shownLevels()).toEqual([]);
+  });
+
+  it('has its own address, in both directions', async () => {
+    setState({ levelStars: { 1: 1 } });
+    const { rerender } = render(<LevelSelect />);
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(screen.getByRole('button', { name: 'Below 3 stars' }));
+    expect(window.location.hash).toBe('#/levels/below-3');
+    rerender(<LevelSelect below3 />);
+    await userEvent.click(screen.getByRole('button', { name: 'Below 3 stars' }));
+    expect(window.location.hash).toBe('#/levels');
+  });
+
+  it('is not there when nothing is solved, and its address shows the normal list', () => {
+    render(<LevelSelect below3 />);
+    expect(toggle()).not.toBeInTheDocument();
+    expect(shownLevels()).toEqual([1, 2, 3, 4, 5]);
   });
 });

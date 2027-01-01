@@ -208,3 +208,11 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   undo, hint and Go Back. An untouched board saves nothing, so a look at a board replaces no attempt. Restart and a win clear the
   slot. Not saved: random boards, the guided board, a live campaign level past the bake, and undone pours. Without the
   undone pours, a `stuck` board can come back as `playing`, and its panel then shows later.
+- **Campaign finale and chapter summaries** (2027-01-01) — the win panel names the end of a chapter (60, 120, 180) and
+  of the campaign (240), with the star totals (`components/Overlay/campaignEnd.ts`). Each level of the chapter, or of
+  the campaign, needs a star. After an admin unlock with gaps, the normal win panel shows. Nothing is stored, so a replay
+  shows it again. Level 240 always offers "Play Random", and the finale also "Home". A dialog that is taller than the
+  screen now scrolls.
+- **"Below 3 stars" filter** (2027-01-01) — a toggle in the level list shows the solved levels with 1 or 2 stars in one
+  list across the chapters. Its address is `#/levels/below-3`, so Back and a reload keep it. The toggle is hidden when
+  nothing is solved. "Next Level" still goes to the next number.

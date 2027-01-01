@@ -21,7 +21,10 @@ export default function App() {
         {screen === 'daily' && <DailyCalendar />}
         {screen === 'settings' && <Settings />}
         {screen === 'settings/restore' && <Settings restoreOpen />}
-        {screen === 'levels' && <LevelSelect />}
+        {/* One element for both addresses, so the filter button keeps the focus and the list keeps its page. */}
+        {(screen === 'levels' || screen === 'levels/below-3') && (
+          <LevelSelect below3={screen === 'levels/below-3'} />
+        )}
         {screen === 'stats' && <StatsScreen />}
         {screen === 'home' && <Home />}
       </div>

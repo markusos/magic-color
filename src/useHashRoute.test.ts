@@ -20,6 +20,7 @@ describe('navigate → hash', () => {
     ['settings', '#/settings'],
     ['settings/restore', '#/settings/restore'],
     ['levels', '#/levels'],
+    ['levels/below-3', '#/levels/below-3'],
     ['stats', '#/stats'],
   ])('navigate(%s) sets the hash to %s', (screen, expected) => {
     navigate(screen);
@@ -40,6 +41,8 @@ describe('useScreen (hash → screen)', () => {
     ['#/settings', 'settings'],
     ['#/settings/restore', 'settings/restore'],
     ['#/levels', 'levels'],
+    ['#/levels/below-3', 'levels/below-3'],
+    ['#/levels/below-4', 'home'],
     ['#/stats', 'stats'],
     ['#/', 'home'],
     ['#/unknown', 'home'], // any unrecognized path falls back to home
