@@ -174,7 +174,11 @@ pub fn plan_tap(
         return TapOutcome::Deselect;
     }
 
-    if can_pour(state, from, i) && accepts(Some(funnels), i, state.tubes[from].top().unwrap()) {
+    // The selection can be stale: only a tube that is a source now can pour.
+    if is_selectable(from)
+        && can_pour(state, from, i)
+        && accepts(Some(funnels), i, state.tubes[from].top().unwrap())
+    {
         let cap = known_top_run(&state.tubes[from], blocked[from]);
         let (next, mv) = pour(state, from, i, cap);
         let next_hidden = reveal_exposed(&next, hidden);
@@ -351,5 +355,22 @@ mod tests {
         assert_eq!(next.tubes[0].cells(), &[1]);
         assert_eq!(revealed[0], 0); // the concealed floor is now the top — revealed
         assert!(force_pour(&s, &hidden, 0, 0).is_none());
+    }
+
+    #[test]
+    fn a_selected_tube_that_is_no_source_never_pours() {
+        // Tube 0 is frozen up to its top, tube 1 is finished. Neither can be a source, but a
+        // stale selection can still name them.
+        let s = state(vec![&[1, 1], &[0, 0, 0, 0], &[2], &[]], 4);
+        let (hidden, funnels, mut ice) = clear(&s);
+        ice[0] = IceTube {
+            trigger: 2,
+            height: 2,
+        };
+        for from in [0, 1] {
+            let tap = |i| plan_tap(&s, &hidden, &funnels, &ice, Some(from), i);
+            assert_eq!(tap(3), TapOutcome::Deselect);
+            assert_eq!(tap(2), TapOutcome::Select { index: 2 });
+        }
     }
 }
