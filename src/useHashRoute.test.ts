@@ -16,6 +16,7 @@ describe('navigate → hash', () => {
   it.each<[Screen, string]>([
     ['home', '#/'],
     ['play', '#/play'],
+    ['daily', '#/daily'],
     ['settings', '#/settings'],
     ['settings/restore', '#/settings/restore'],
     ['levels', '#/levels'],
@@ -35,6 +36,7 @@ describe('useScreen (hash → screen)', () => {
   it.each<[string, Screen]>([
     ['#/play', 'play'],
     ['#play', 'play'], // tolerant of a missing leading slash
+    ['#/daily', 'daily'],
     ['#/settings', 'settings'],
     ['#/settings/restore', 'settings/restore'],
     ['#/levels', 'levels'],

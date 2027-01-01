@@ -1,0 +1,145 @@
+.screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Wider than the other screens: seven cells of 44 px need 308 px, and the app padding leaves only 288 px
+   on the smallest phone. */
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -10px;
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  text-align: center;
+}
+
+.streak {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.monthRow,
+.week,
+.days {
+  max-width: 420px;
+  margin-inline: auto;
+}
+
+.monthRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.month {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.arrow {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.arrow[aria-disabled='true'] {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.week,
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.week {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.days {
+  list-style: none;
+  margin-block: var(--space-1) var(--space-2);
+  padding: 0;
+}
+
+/* The cells touch, so that each one is a full 44 px target. The visible tile (`::before`) is smaller. */
+.day {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: clamp(44px, 14vw, 54px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+}
+
+/* The same weight as the base button rule, which would paint the full cell. */
+.day:hover:not(:disabled) {
+  background: transparent;
+}
+
+.day::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--panel-border);
+  background: var(--panel);
+}
+
+.day:hover:not(:disabled)::before {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.day[aria-current='date']::before {
+  border: 2px solid var(--accent);
+}
+
+/* The body clips what is outside it, so keep the focus ring inside the cell. */
+.day:focus-visible,
+.arrow:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -3px;
+}
+
+.number {
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.note {
+  margin: var(--space-1) 0 0;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}

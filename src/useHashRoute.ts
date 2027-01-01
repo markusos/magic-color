@@ -6,17 +6,15 @@
  */
 import { useSyncExternalStore } from 'react';
 
-/** `settings/restore` is the Settings screen with the restore field open. */
-export type Screen = 'home' | 'play' | 'settings' | 'settings/restore' | 'levels' | 'stats';
+/** Each screen except Home, by its path. `settings/restore` is the Settings screen with the restore field open. */
+const SCREENS = ['play', 'daily', 'settings', 'settings/restore', 'levels', 'stats'] as const;
 
+export type Screen = 'home' | (typeof SCREENS)[number];
+
+/** An unknown path is Home. */
 function parse(hash: string): Screen {
   const path = hash.replace(/^#\/?/, '');
-  if (path === 'play') return 'play';
-  if (path === 'settings') return 'settings';
-  if (path === 'settings/restore') return 'settings/restore';
-  if (path === 'levels') return 'levels';
-  if (path === 'stats') return 'stats';
-  return 'home';
+  return SCREENS.find((screen) => screen === path) ?? 'home';
 }
 
 function subscribe(onChange: () => void): () => void {
