@@ -3,6 +3,7 @@
  * does. The same action on the real core is in `gameStore.rescue.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { color } from '../test/board';
 import { DEAD_END, playToDeadEnd } from '../test/deadEnd';
 import { FakeWorker } from '../test/fakeWorker';
 import { findWayBack, type Verdict } from './rescue';
@@ -149,6 +150,42 @@ describe('goBack', () => {
     expect(store().rescueResult).toBeNull();
     await answerAll(fromCore);
     expect(store().rescueResult).toBe('found');
+  });
+
+  it('gives all positions together 10 seconds, not each one', async () => {
+    const before = attemptNow();
+    store().goBack();
+    await nextProbe();
+    await vi.advanceTimersByTimeAsync(6_000);
+    FakeWorker.live.reply('budget');
+    await vi.advanceTimersByTimeAsync(3_900); // the second position gives no answer
+    expect(store().rescuing).toBe(true);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(store().rescuing).toBe(false);
+    expect(store().rescueResult).toBe('timeout');
+    expect(attemptNow()).toEqual(before);
+  });
+
+  it('asks about each position with its own hidden cells, and with the funnels and the ice', async () => {
+    const { history, current } = store();
+    // A different cell is hidden at each position, so a wrong grid cannot pass.
+    const hiddenHistory = history.map((state, i) =>
+      state.bottles.map((bottle, tube) => bottle.map((_, cell) => tube === i && cell === 0)),
+    );
+    const funnels = current.bottles.map((_, tube) => (tube === 0 ? color('r') : null));
+    const ice = current.bottles.map((bottle, tube) => bottle.map(() => (tube === 1 ? color('g') : null)));
+    useGameStore.setState({ hiddenHistory, funnels, ice });
+
+    const asked: number[] = [];
+    store().goBack();
+    await answerAll((worker) => {
+      const { state, overlays } = worker.lastRequest;
+      const index = history.indexOf(state);
+      asked.push(index);
+      expect(overlays).toEqual({ hidden: hiddenHistory[index], funnels, ice });
+      worker.reply('budget');
+    });
+    expect(asked).toEqual([4, 2, 1]);
   });
 
   it('uses the position that it has proven when the time runs out', async () => {
