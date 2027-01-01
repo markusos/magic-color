@@ -5,6 +5,7 @@ import { useSettings } from './settings';
 import { createCampaign } from './campaign';
 import { getLevel, hasBakedLevel } from '../game/levelLoader';
 import { solveViaHints } from '../test/core';
+import { flushLoad, resetStore } from '../test/store';
 import { todayKey } from '../game/daily';
 
 const store = () => useGameStore.getState();
@@ -22,13 +23,8 @@ const winLevelOne = () => {
 
 /** Tell this tab that another tab wrote. Browsers fire `storage` only in the OTHER tabs. */
 const announce = () => window.dispatchEvent(new StorageEvent('storage', { key: KEY }));
-const flushLoad = () =>
-  new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
-beforeEach(() => {
-  localStorage.clear();
-  store().startOver();
-});
+beforeEach(resetStore);
 
 describe('a campaign win', () => {
   it('unlocks the next level before the player leaves the win panel', () => {

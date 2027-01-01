@@ -1,6 +1,7 @@
 /** Deferred board loads that go wrong: an old load that lands late, and a generation that throws. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { board } from '../test/board';
+import { flushLoad, playBoard, resetStore } from '../test/store';
 
 const generator = vi.hoisted(() => ({ broken: false }));
 vi.mock('../game/levelLoader', async (importOriginal) => {
@@ -31,22 +32,10 @@ vi.mock('./session', async (importOriginal) => {
 const { useGameStore } = await import('./gameStore');
 
 const store = () => useGameStore.getState();
-/** Wait until the deferred load has run (see `deferAfterPaint`). */
-const flushLoad = () =>
-  new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
 /** Win the board in play with one pour, in the current mode. */
 function win() {
-  const bottles = board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4);
-  useGameStore.setState({
-    current: bottles,
-    initial: bottles,
-    hidden: [[false, false, false], [false], []],
-    funnels: [null, null, null],
-    ice: [[null, null, null], [null], []],
-    selected: null,
-    status: 'playing',
-  });
+  playBoard(board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4));
   store().tapBottle(1);
   store().tapBottle(0);
   expect(store().status).toBe('won');
@@ -56,8 +45,7 @@ beforeEach(() => {
   generator.broken = false;
   rules.broken = false;
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  localStorage.clear();
-  store().startOver();
+  resetStore();
 });
 
 describe('a load that a newer one replaced', () => {
