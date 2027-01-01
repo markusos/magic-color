@@ -147,7 +147,8 @@ after every shuffle). Not an overlay; a separate larger project if ever wanted.
 4. `progression.ts`: `MECHANIC_SETS[4] = ['hidden','funnel','ice','locks']`, the three density literals
    (signature/inherited/balanced), `campaignDensity`, `CHAPTER_LEN` math (`DEFINED_CHAPTERS`→5,
    `CAMPAIGN_LENGTH`→300, chapter 4 = levels 241–300). `chapters.ts`: add the name. (Progression is shared
-   core + JS — keep the constants in lockstep, G5 checks them.)
+   core + JS — keep the constants in lockstep.
+   `progression.contract.test.ts` checks the densities and the curve.)
 5. Bake filter: chapter-5 pool keeps only boards with a sealed tube (register the mechanic's presence check).
 6. **Difficulty term** `lockLoad`, gated into the composite score ONLY when the pool has locks (same gate as
    `funnelLoad`/`iceLoad`, so the scores of pools without locks do not change — do not shift the denominator otherwise).
