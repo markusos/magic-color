@@ -195,6 +195,6 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   and `:daily`, each hold the opening board as it is on the screen, and the pours. A restore plays the pours through the
   core with `planTap`, so it never commits or records, and it refuses an illegal state. A slot that is damaged, won, from
   before Start Over, or not the board of its level is deleted, and a fresh board opens. The store saves after each pour,
-  undo and hint. An untouched board saves nothing, so a look at a board replaces no attempt. Restart and a win clear the
+  undo, hint and Go Back. An untouched board saves nothing, so a look at a board replaces no attempt. Restart and a win clear the
   slot. Not saved: random boards, the guided board, a live campaign level past the bake, the daily of a past day, and
   undone pours. Without the undone pours, a `stuck` board can come back as `playing`, and its panel then shows later.

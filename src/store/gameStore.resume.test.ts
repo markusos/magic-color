@@ -1,5 +1,6 @@
 /** An unfinished board after a reload, on a store that starts from stored data as the app does. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { rewindTo } from './attempt';
 import { createCampaign } from './campaign';
 import type { GameStore } from './gameStore';
 import { loadProgress } from './progress';
@@ -14,6 +15,7 @@ import { mulberry32 } from '../game/rng';
 import type { GameState, Mechanic } from '../game/types';
 import { board } from '../test/board';
 import { legalPours, solveViaHints } from '../test/core';
+import { DEAD_END, DEAD_END_AT_ONCE } from '../test/deadEnd';
 import { bootStore, flushLoad } from '../test/store';
 
 type Store = ReturnType<typeof bootStore>;
@@ -126,16 +128,7 @@ describe('random play with reloads', () => {
       } else if (dice < 0.3 && s.moves.length > 2) {
         // What "Go Back" at a dead end leaves: a shorter history, more undos and the limit of 1 star.
         const index = 1 + Math.floor(random() * (s.moves.length - 1));
-        store.setState({
-          current: s.history[index] ?? s.current,
-          hidden: s.hiddenHistory[index] ?? s.hidden,
-          history: s.history.slice(0, index),
-          hiddenHistory: s.hiddenHistory.slice(0, index),
-          moves: s.moves.slice(0, index),
-          undos: s.undos + s.moves.length - index,
-          hintUsed: true,
-          status: 'playing',
-        });
+        store.setState({ ...rewindTo(s, index), hintUsed: true, status: 'playing' });
       } else {
         pour(store, choice.move.from, choice.move.to);
       }
@@ -222,6 +215,61 @@ describe('the price of an attempt after a reload', () => {
     const pours = restOfWin(store).length;
     win(store);
     expect(store.getState().best).toBe(pours + 1);
+  });
+});
+
+describe('Go Back at a dead end', () => {
+  /** Start on the board of a dead end, and pour into it. Three stars would be easy. */
+  const playInto = ({ tubes, pours }: typeof DEAD_END) => {
+    const limits = { hintUsed: false, optimal: 50, twoStarMax: 60 };
+    const store = bootStore({ 'attempt:daily': dailyAttempt(board(tubes, 3), limits) });
+    for (const [from, to] of pours) pour(store, from, to);
+    expect(store.getState()).toMatchObject({ status: 'deadlocked', hintUsed: false });
+    return store;
+  };
+  const searchEnds = (store: Store) => vi.waitFor(() => expect(store.getState().rescueResult).not.toBeNull());
+
+  it('keeps its price after a reload, and the win ends the saved attempt', async () => {
+    const first = playInto(DEAD_END);
+    first.getState().goBack();
+    await searchEnds(first);
+    const before = attempt(first);
+    const undos = DEAD_END.pours.length - DEAD_END.lastWinnable;
+    expect(before).toMatchObject({ status: 'playing', undos, hintUsed: true });
+    expect(before.moves).toHaveLength(DEAD_END.lastWinnable);
+
+    const store = bootStore();
+    expect(attempt(store)).toEqual(before);
+    const score = DEAD_END.lastWinnable + undos + restOfWin(store).length;
+    win(store);
+    expect(store.getState().moves.length + store.getState().undos).toBe(score);
+    expect(loadProgress().daily).toEqual({ [todayKey()]: { stars: 1, moves: score } });
+    expect(rawSlot('daily')).toBeNull();
+  });
+
+  it('a free restart ends the saved attempt', async () => {
+    const store = playInto(DEAD_END_AT_ONCE);
+    expect(rawSlot('daily')).not.toBeNull();
+    store.getState().goBack();
+    await searchEnds(store);
+    expect(store.getState()).toMatchObject({ rescueResult: 'restarted', moves: [], hintUsed: false });
+    expect(rawSlot('daily')).toBeNull();
+  });
+
+  it('a reload during the search shows the dead end, and Go Back works again', async () => {
+    const first = playInto(DEAD_END);
+    const before = attempt(first);
+    first.getState().goBack();
+    expect(first.getState().rescuing).toBe(true);
+
+    const store = bootStore();
+    first.getState().cancelGoBack(); // the reload has ended the old page
+    expect(attempt(store)).toEqual(before);
+    expect(store.getState()).toMatchObject({ rescuing: false, rescueResult: null });
+    store.getState().goBack();
+    await searchEnds(store);
+    expect(store.getState()).toMatchObject({ status: 'playing', rescueResult: 'found' });
+    win(store);
   });
 });
 
