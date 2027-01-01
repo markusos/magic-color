@@ -8,7 +8,10 @@
   flex-direction: column;
   /* Safe-area top inset clears the translucent status bar. The bottom inset is handled by
      the footer (so its frosted bar reaches the screen edge). env() is 0 without insets. */
-  padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-4) 0;
+  /* In landscape the notch is on one side, so the side padding grows to its inset. */
+  --app-pad-left: max(var(--space-4), env(safe-area-inset-left));
+  --app-pad-right: max(var(--space-4), env(safe-area-inset-right));
+  padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--app-pad-right) 0 var(--app-pad-left);
 }
 
 /* iOS standalone hands the app the small/visual viewport, so dvh/innerHeight/fixed stop
@@ -32,26 +35,15 @@
   margin-bottom: var(--space-1);
 }
 
-.title {
-  margin: 0;
-  /* Scales down on small/short phones to leave more room for the board. */
-  font-size: clamp(1.5rem, 7vw, 2.2rem);
-  letter-spacing: 0.5px;
-  background: linear-gradient(90deg, var(--accent), #ff8fab, var(--accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-
 /* Frosted, edge-to-edge bottom toolbar (iOS tab-bar feel). Negative horizontal margin
    cancels the app's side padding so the blur + hairline run full width; the bottom
    safe-area inset lives here so the bar reaches the screen bottom. */
 .footer {
   flex-shrink: 0;
-  margin: 0 calc(-1 * var(--space-4));
+  margin: 0 calc(-1 * var(--app-pad-right)) 0 calc(-1 * var(--app-pad-left));
   /* Compact: minimal top/bottom padding; bottom inset is just the home-indicator clearance. */
-  padding: var(--space-2) var(--space-4) max(var(--space-2), env(safe-area-inset-bottom));
+  padding: var(--space-2) var(--app-pad-right) max(var(--space-2), env(safe-area-inset-bottom))
+    var(--app-pad-left);
   background: rgba(20, 16, 43, 0.72);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   backdrop-filter: blur(20px) saturate(160%);

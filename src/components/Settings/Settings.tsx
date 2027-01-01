@@ -10,6 +10,7 @@ import { GENERATOR_VERSION } from '../../game/levels.meta';
 import { InstallInstructions } from '../InstallBanner/InstallInstructions';
 import { AdminPanel } from './AdminPanel';
 import { ToggleRow } from './ToggleRow';
+import corner from '../CornerButton.module.css';
 import styles from './Settings.module.css';
 
 /**
@@ -110,7 +111,11 @@ export function Settings() {
   return (
     <div className={styles.settings}>
       <header className={styles.header}>
-        <button className={styles.back} onClick={() => navigate('home')} aria-label="Back">
+        <button
+          className={`${corner.button} ${corner.left}`}
+          onClick={() => navigate('home')}
+          aria-label="Back"
+        >
           <ChevronLeft size={26} strokeWidth={2} aria-hidden />
         </button>
         {/* Tapping the title rapidly {ADMIN_TAP_COUNT}× reveals the hidden admin panel. */}

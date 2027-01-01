@@ -10,6 +10,7 @@ import { useGameStore } from '../../store/gameStore';
 import type { Difficulty } from '../../game/types';
 import { navigate } from '../../useHashRoute';
 import appStyles from '../../App.module.css';
+import corner from '../CornerButton.module.css';
 import styles from './GameScreen.module.css';
 
 const PHASE_LABEL: Record<Difficulty, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
@@ -31,7 +32,11 @@ export function GameScreen() {
   return (
     <>
       <header className={appStyles.header}>
-        <button className={styles.home} onClick={() => navigate('home')} aria-label="Home">
+        <button
+          className={`${corner.button} ${corner.left}`}
+          onClick={() => navigate('home')}
+          aria-label="Home"
+        >
           <ChevronLeft size={26} strokeWidth={2} aria-hidden />
         </button>
         <div className={styles.levelInfo}>

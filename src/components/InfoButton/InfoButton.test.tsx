@@ -45,6 +45,13 @@ describe('InfoButton', () => {
     expect(screen.getByText('How to play', { selector: 'h2' })).toBeInTheDocument();
   });
 
+  it('has a visible close control', async () => {
+    render(<InfoButton />);
+    await userEvent.click(screen.getByLabelText('How to play'));
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('opens the inspector popover (not how-to) when the inspector is enabled', async () => {
     useSettings.setState({ inspector: true, inspectorOpen: false });
     render(<InfoButton />);
