@@ -175,7 +175,6 @@ runs from `exe/…` and the matching `npm run …`): `exe/test` → the gate, `e
 | `npm run test:e2e` / `test:e2e:ui` | Playwright browser smokes (headless / debug UI) |
 | `npm run lint` / `typecheck` | ESLint / `tsc --noEmit` |
 | `npm run core:test` | `cargo test` (the Rust core crate) |
-| `npm run core:lint:wasm` | the same clippy check for the wasm boundary |
 | `npm run core:lint` / `core:fmt` | `cargo clippy -D warnings` / `cargo fmt --check` |
 | `npm run core:build` | `cargo build --release` (native binaries) |
 | `npm run core:wasm` | rebuild the committed wasm package with `wasm-pack` and re-stamp it |
@@ -204,7 +203,6 @@ components, plus [`wasm-pack`](https://rustwasm.github.io/wasm-pack/) for the wa
 
 ```bash
 rustup component add clippy rustfmt
-rustup target add wasm32-unknown-unknown
 cargo install wasm-pack          # or: brew install wasm-pack
 
 npm run core:test                # run the crate's tests
