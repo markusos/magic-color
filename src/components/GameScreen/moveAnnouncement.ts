@@ -4,7 +4,15 @@ import { viewOf } from '../../store/session';
 /** The store fields that describe one board and the last thing the player did to it. */
 type BoardSnapshot = Pick<
   GameStore,
-  'current' | 'hidden' | 'funnels' | 'ice' | 'moves' | 'boardNonce' | 'rejectedTube' | 'rejectedNonce'
+  | 'current'
+  | 'hidden'
+  | 'funnels'
+  | 'ice'
+  | 'moves'
+  | 'boardNonce'
+  | 'loading'
+  | 'rejectedTube'
+  | 'rejectedNonce'
 >;
 
 /** "bottle 2" or "bottles 2, 5" from 0-based tube indices. */
@@ -19,6 +27,8 @@ const bottles = (tubes: number[]): string =>
  * concealed color only after the pour revealed it.
  */
 export function moveAnnouncement(prev: BoardSnapshot, next: BoardSnapshot): string | null {
+  // A failed load restores the old board with its moves and its nonce. That is not a new pour.
+  if (prev.loading) return '';
   if (next.boardNonce !== prev.boardNonce || next.moves.length < prev.moves.length) return '';
 
   if (next.rejectedNonce > prev.rejectedNonce && next.rejectedTube !== null) {

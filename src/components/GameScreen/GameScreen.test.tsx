@@ -90,26 +90,47 @@ describe('auto-solve (debug)', () => {
 
 /** The store rules run in the real core, so these specs tap tubes and read the spoken sentence. */
 describe('move announcements', () => {
+  // These specs need `loading: false`, so the board mounts. jsdom has no layout to observe.
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
   const tap = (...tubes: number[]) => act(() => tubes.forEach((t) => useGameStore.getState().tapBottle(t)));
 
   /** Install a board and return a reader for the polite live region. */
   function play(bottles: string[][], overlays: Partial<Parameters<typeof setState>[0]> = {}) {
     const current = board(bottles, 4);
+    const plain = {
+      hidden: current.bottles.map((b) => b.map(() => false)),
+      funnels: current.bottles.map(() => null),
+      ice: current.bottles.map((b) => b.map(() => null)),
+    };
     setState({
+      loading: false,
       current,
+      initial: current,
+      initialHidden: plain.hidden,
+      initialFunnels: plain.funnels,
+      initialIce: plain.ice,
       status: 'playing',
       selected: null,
       rejectedTube: null,
       rejectedNonce: 0,
       history: [],
       hiddenHistory: [],
-      hidden: current.bottles.map((b) => b.map(() => false)),
-      funnels: current.bottles.map(() => null),
-      ice: current.bottles.map((b) => b.map(() => null)),
+      ...plain,
       ...overlays,
     });
     const { container } = render(<GameScreen />);
-    return () => container.querySelector('[aria-live="polite"][aria-atomic="true"]')?.textContent;
+    const region = () => container.querySelector('[aria-live="polite"][aria-atomic="true"]');
+    return Object.assign(() => region()?.textContent, { node: () => region()?.firstChild });
   }
 
   it('speaks a pour, and stays silent for a selection', () => {
@@ -126,10 +147,45 @@ describe('move announcements', () => {
     expect(spoken()).toBe('Bottle 2 cannot take that pour.');
   });
 
+  // A screen reader speaks a live region when its content changes, so equal text needs a new node.
+  it('speaks the same refusal again', () => {
+    const spoken = play([['r', 'g'], ['b', 'b', 'b', 'b'], ['r']]);
+    tap(0, 1);
+    const first = spoken.node();
+    tap(0, 1);
+    expect(spoken()).toBe('Bottle 2 cannot take that pour.');
+    expect(spoken.node()).not.toBe(first);
+  });
+
+  it('clears a refusal on restart', () => {
+    const spoken = play([['r', 'g'], ['b', 'b', 'b', 'b'], ['r']]);
+    tap(0, 1);
+    act(() => useGameStore.getState().restart());
+    expect(spoken()).toBe('');
+  });
+
+  // A failed load puts the old board back with its moves. That is not a new pour.
+  it('does not repeat the last pour when a board load fails', () => {
+    const spoken = play([['r', 'g'], ['g'], ['r']]);
+    tap(0, 1);
+    const before = useGameStore.getState();
+    act(() => useGameStore.setState({ loading: true, moves: [], history: [], hiddenHistory: [] }));
+    act(() => useGameStore.setState({ ...before, loading: false, loadFailed: true }));
+    expect(spoken()).toBe('');
+  });
+
   it('speaks a reveal only after the pour uncovers the cell', () => {
     const spoken = play([['r', 'g'], ['g'], ['r', 'b']], { hidden: [[true, false], [false], [true, false]] });
     tap(0, 1);
     expect(spoken()).toBe('Poured 1 emerald from bottle 1 into bottle 2, revealed ruby.');
+  });
+
+  it('does not speak a reveal when the cell below was already visible', () => {
+    const spoken = play([['r', 'b', 'g'], ['g'], ['r', 'b']], {
+      hidden: [[true, false, false], [false], [false, false]],
+    });
+    tap(0, 1);
+    expect(spoken()).toBe('Poured 1 emerald from bottle 1 into bottle 2.');
   });
 
   it('speaks a completed tube and the tube that it thaws', () => {

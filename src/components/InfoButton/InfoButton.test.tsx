@@ -24,6 +24,19 @@ describe('InfoButton dialog behaviour', () => {
   });
 });
 
+describe('InfoButton focus', () => {
+  // A tap on the backdrop moves focus to <body> before the popover closes.
+  it('returns to the button when nothing holds it at the close', async () => {
+    render(<InfoButton />);
+    const info = screen.getByRole('button', { name: 'How to play' });
+    await userEvent.click(info);
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    await userEvent.keyboard('{Escape}');
+    expect(document.activeElement).toBe(info);
+  });
+});
+
 describe('InfoButton', () => {
   beforeEach(() => {
     useSettings.setState({ inspector: false, inspectorOpen: false });
