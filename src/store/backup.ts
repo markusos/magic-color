@@ -24,6 +24,8 @@ export type DecodedBackup =
 const FORMAT = 1;
 /** Real codes are far smaller. Refuse more, so that a wrong paste cannot block the page. */
 const MAX_LENGTH = 1_000_000;
+/** Above any real count, and far below the largest safe integer, so that the count can still grow. */
+const MAX_HINTS = 1_000_000_000;
 
 /** FNV-1a, 32 bits, as 8 hex digits. */
 function checksum(payload: string): string {
@@ -64,10 +66,10 @@ export function encodeBackup(progress: Progress): string {
   return `MC${FORMAT}.${payload}.${checksum(payload)}`;
 }
 
-/** Read a code that the player inserted. Chat apps add line breaks and quotes, so ignore both. */
+/** Read a code that the player inserted. Chat apps add line breaks, invisible characters and quotes: ignore them. */
 export function decodeBackup(text: string): DecodedBackup {
   if (text.length > MAX_LENGTH) return { kind: 'not-a-code' };
-  const code = text.replace(/[\s"'`“”„‘’«»]/g, '');
+  const code = text.replace(/[\s\u200B-\u200D\u2060"'`“”„‘’«»]/g, '');
   const format = /^MC(\d+)(?:\.|$)/.exec(code)?.[1];
   if (format === undefined) return { kind: 'not-a-code' };
   if (Number(format) > FORMAT) return { kind: 'newer' };
@@ -83,18 +85,16 @@ export function decodeBackup(text: string): DecodedBackup {
   }
   if (!progress) return { kind: 'not-a-code' };
 
-  const { version, current, best, stars, randomHardBestStreak, hintsUsed, daily } = progress;
-  return {
-    kind: 'ok',
-    backup: {
-      version,
-      current,
-      // The admin unlock writes this value for the last level. It is no result.
-      best: keepEntries(best, (_, moves) => moves !== Number.MAX_SAFE_INTEGER),
-      stars,
-      randomHardBestStreak,
-      hintsUsed,
-      daily: keepEntries(daily, isDateKey),
-    },
-  };
+  // Copy every field but the epoch, so that a later additive field needs no change here.
+  const backup: Backup & { epoch?: number } = { ...progress };
+  delete backup.epoch;
+  // A score that no game can give would stay for ever, because no real win beats it. The largest number
+  // is the one that the admin unlock writes for the last level. It is no result.
+  backup.best = keepEntries(
+    progress.best,
+    (_, moves) => Number.isInteger(moves) && moves >= 1 && moves !== Number.MAX_SAFE_INTEGER,
+  );
+  backup.daily = keepEntries(progress.daily, (key, { moves }) => isDateKey(key) && moves >= 1);
+  backup.hintsUsed = Math.min(progress.hintsUsed, MAX_HINTS);
+  return { kind: 'ok', backup };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Backup, decodeBackup, encodeBackup } from './backup';
-import type { Progress } from './progress';
+import { parseProgress, type Progress, recordHint } from './progress';
 
 const portable = {
   version: 1,
@@ -24,6 +24,7 @@ describe('backup code', () => {
     const wrapped = `  “${code.slice(0, 30)}\r\n${code.slice(30, 80)}\n ${code.slice(80)}”\n`;
     expect(decodeBackup(wrapped)).toEqual(decodeBackup(code));
     expect(decodeBackup(`"${code}"`).kind).toBe('ok');
+    expect(decodeBackup(`\u200b${code.slice(0, 30)}\u200d\u2060${code.slice(30)}\ufeff`).kind).toBe('ok');
   });
 
   it.each([
@@ -31,6 +32,8 @@ describe('backup code', () => {
     ['other text', 'https://magic-color.ostberg.dev/', 'not-a-code'],
     ['text that starts like a code', 'MCdonald', 'not-a-code'],
     ['more than 1 MB', `${code}${' '.repeat(1_000_000)}`, 'not-a-code'],
+    // The checksum is right (a published FNV-1a vector), but one character is no base64.
+    ['a right checksum over bad base64', 'MC1.a.e40c292c', 'not-a-code'],
     ['a code of a later format', 'MC2.abc.def.ghi', 'newer'],
   ])('%s: %s', (_name, text, kind) => {
     expect(decodeBackup(text)).toEqual({ kind });
@@ -46,6 +49,32 @@ describe('backup code', () => {
     const at = 20;
     const changed = code.slice(0, at) + (code[at] === 'A' ? 'B' : 'A') + code.slice(at + 1);
     expect(decodeBackup(changed)).toEqual({ kind: 'incomplete' });
+  });
+
+  it('drops scores that no game can give, because no real win could beat them', () => {
+    const decoded = decodeBackup(
+      encodeBackup({
+        ...saved,
+        best: { 1: -5, 2: 0, 3: 7.5, 4: 1 },
+        daily: {
+          '2026-07-01': { stars: 3, moves: 0 },
+          '2026-07-02': { stars: 3, moves: -4 },
+          '2026-07-03': { stars: 3, moves: 1 },
+        },
+      }),
+    );
+    expect(decoded).toEqual({
+      kind: 'ok',
+      backup: { ...portable, best: { 4: 1 }, daily: { '2026-07-03': { stars: 3, moves: 1 } } },
+    });
+  });
+
+  it('leaves room to count more hints after a forged count', () => {
+    const decoded = decodeBackup(encodeBackup({ ...saved, hintsUsed: Number.MAX_SAFE_INTEGER }));
+    if (decoded.kind !== 'ok') throw new Error('expected a usable code');
+    const { hintsUsed } = decoded.backup;
+    const next = recordHint({ ...decoded.backup, epoch: 0 });
+    expect(parseProgress(JSON.stringify(next))?.hintsUsed).toBe(hintsUsed + 1);
   });
 
   it('drops the forged score of the admin unlock, and days that do not exist', () => {
