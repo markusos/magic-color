@@ -59,6 +59,16 @@ describe('the card for one mechanic', () => {
     expect(seen()).toEqual(['hidden']);
   });
 
+  it('stays open after a tap on it, and closes after a tap outside it', async () => {
+    open(61);
+    const backdrop = screen.getByRole('dialog').parentElement;
+    if (!backdrop) throw new Error('expected a backdrop around the card');
+    await userEvent.click(screen.getByText('New mechanic'));
+    expect(seen()).toEqual([]);
+    await userEvent.click(backdrop);
+    expect(seen()).toEqual(['hidden']);
+  });
+
   it('does not come back on a restart or on the next level', async () => {
     open(61);
     await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
