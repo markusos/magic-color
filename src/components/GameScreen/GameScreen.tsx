@@ -101,6 +101,7 @@ export function GameScreen() {
         <Toolbar />
       </footer>
 
+      {/* The card comes last, so it covers a win panel that is still fading out. */}
       <Overlay boardRef={boardRef} />
       <ChapterIntro boardRef={boardRef} />
     </>

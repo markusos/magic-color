@@ -2,8 +2,8 @@
  * The win panel's contents: the rating, the praise line, the "new best" flourish, the score readout
  * and whichever action the mode offers — Next Level, Next Board, or the daily's Share / Home pair.
  *
- * Split from {@link Overlay}, which now owns only what BOTH end states share (the backdrop, the
- * dialog shell, visibility). Nearly all of the former file's weight — the three confetti tiers, the
+ * Split from {@link Overlay}, which now owns only what BOTH end states share (visibility and the
+ * score). Nearly all of the former file's weight — the three confetti tiers, the
  * praise ladder, the clipboard round-trip and its "Copied!" countdown — was win-specific and had
  * nothing to do with the dead-end alert it sat next to.
  */
@@ -16,6 +16,7 @@ import { navigate } from '../../useHashRoute';
 import type { Stars as StarCount } from '../../game/stars';
 import { Stars } from '../Stars/Stars';
 import { Confetti } from '../Confetti/Confetti';
+import modal from '../Modal.module.css';
 import styles from './Overlay.module.css';
 
 export function WinPanel({ stars, score, titleId }: { stars: StarCount; score: number; titleId: string }) {
@@ -103,7 +104,7 @@ export function WinPanel({ stars, score, titleId }: { stars: StarCount; score: n
               {dailyStreak} day{dailyStreak === 1 ? '' : 's'} in a row
             </p>
           )}
-          <button className={styles.primary} onClick={() => void onShare()}>
+          <button className={modal.primary} onClick={() => void onShare()}>
             {copied ? (
               <>
                 <Check size={18} strokeWidth={2} aria-hidden />
@@ -122,7 +123,7 @@ export function WinPanel({ stars, score, titleId }: { stars: StarCount; score: n
           </button>
         </div>
       ) : (
-        <button className={styles.primary} onClick={nextLevel}>
+        <button className={modal.primary} onClick={nextLevel}>
           {endless ? 'Next Board' : 'Next Level'}
         </button>
       )}
