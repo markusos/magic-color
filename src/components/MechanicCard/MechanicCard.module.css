@@ -1,0 +1,105 @@
+/* Accent disc holding the mechanic's icon. */
+.badge {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto var(--space-3);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #2a1a4a;
+  background: radial-gradient(circle at 50% 35%, var(--accent-hover), var(--accent-strong));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), inset 0 2px 3px rgba(255, 255, 255, 0.5);
+}
+
+.eyebrow {
+  margin: 0 0 var(--space-1);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.title {
+  margin: 0 0 var(--space-3);
+  font-size: 1.5rem;
+}
+
+.blurb {
+  margin: 0 0 var(--space-5);
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+
+.gotIt {
+  width: 100%;
+  min-height: 44px;
+}
+
+/* The card for several mechanics. It stays on a short screen: the list scrolls and the button does not.
+   The height leaves the panel's padding and a margin around the card. */
+.several {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(
+    var(--app-height, 100dvh) - 2 * var(--space-5) - 2 * var(--space-4) - env(safe-area-inset-top) -
+      env(safe-area-inset-bottom)
+  );
+}
+
+/* A scroll box clips what sticks out. The extra 4px on three sides keep the focus ring of the button. */
+.scroll {
+  min-height: 0;
+  margin: 0 -4px -4px;
+  padding: 0 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  text-align: left;
+}
+
+.row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #2a1a4a;
+  background: radial-gradient(circle at 50% 35%, var(--accent-hover), var(--accent-strong));
+}
+
+.name {
+  margin: 0 0 var(--space-1);
+  font-size: 1rem;
+}
+
+.rowBlurb {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+/* Opaque, in the color of the panel's lower end, so the text that scrolls below it does not show. */
+.footer {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -4px;
+  padding: var(--space-4) 4px 4px;
+  background: linear-gradient(180deg, transparent, #241b44 var(--space-4));
+}

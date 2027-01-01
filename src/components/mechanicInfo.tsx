@@ -3,7 +3,7 @@ import type { Mechanic } from '../game/types';
 
 /**
  * Player-facing copy for each board mechanic — the single source used by both the one-time
- * chapter-intro card (U1) and the chapter-aware how-to-play help. Keep this parallel to
+ * card (`MechanicCard`) and the chapter-aware how-to-play help. Keep this parallel to
  * `MECHANIC_SETS` in `game/progression.ts` and the chapter names in `game/chapters.ts`; the `title`
  * here matches the chapter name that introduces the mechanic.
  */

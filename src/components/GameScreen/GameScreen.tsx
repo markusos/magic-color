@@ -6,7 +6,7 @@ import { Stats } from '../Stats/Stats';
 import { InfoButton } from '../InfoButton/InfoButton';
 import { Toolbar } from '../Toolbar/Toolbar';
 import { Overlay } from '../Overlay/Overlay';
-import { ChapterIntro } from '../ChapterIntro/ChapterIntro';
+import { MechanicCard } from '../MechanicCard/MechanicCard';
 import { useGameStore } from '../../store/gameStore';
 import type { Difficulty } from '../../game/types';
 import { navigate } from '../../useHashRoute';
@@ -103,7 +103,7 @@ export function GameScreen() {
 
       {/* The card comes last, so it covers a win panel that is still fading out. */}
       <Overlay boardRef={boardRef} />
-      <ChapterIntro boardRef={boardRef} />
+      <MechanicCard boardRef={boardRef} />
     </>
   );
 }
