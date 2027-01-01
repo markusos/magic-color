@@ -15,7 +15,6 @@ import { deserializeOverlays } from './mechanics';
 import { dailySeed } from './daily';
 import {
   balancedDensity,
-  CAMPAIGN_LENGTH,
   CHAPTER_LEN,
   chapterForLevel,
   type LevelPlan,
@@ -281,22 +280,49 @@ export function generateRandomLevel(seed: number): LoadedLevel {
 }
 
 /**
- * Mid/hard showcase shapes the daily challenge draws from: medium and large boards plus the compact
- * tall variants — no trivial 5×4 starter shapes. A daily is a showcase, so it skips the easy footprints
- * but isn't pinned to the single hardest 15-tube board every day either.
+ * The recipe of the daily board: a mid/hard showcase with every mechanic. It has its OWN lists, and it
+ * does not read the campaign tables, because players can play each past date. A change to the campaign must
+ * not change those boards. The order of the shapes is part of the recipe.
  */
-const DAILY_SHAPES = SHAPES.filter(
-  (s) =>
-    s.family === 'medium' ||
-    s.family === 'large' ||
-    (s.family === 'tall' && s.capacity >= 6 && s.capacity <= 10),
-);
+const DAILY_SHAPES: readonly Pick<LevelPlan, 'colors' | 'bottles' | 'capacity'>[] = [
+  { colors: 3, bottles: 5, capacity: 6 },
+  { colors: 4, bottles: 5, capacity: 6 },
+  { colors: 4, bottles: 5, capacity: 8 },
+  { colors: 4, bottles: 5, capacity: 10 },
+  { colors: 7, bottles: 10, capacity: 4 },
+  { colors: 8, bottles: 10, capacity: 4 },
+  { colors: 11, bottles: 15, capacity: 4 },
+  { colors: 12, bottles: 15, capacity: 4 },
+];
+const DAILY_MECHANICS: readonly Mechanic[] = ['hidden', 'funnel', 'ice'];
+const DAILY_DENSITY: LevelPlan['density'] = { hidden: 0.3, funnel: 0.5, ice: 0.5 };
+/** The chapter that the daily belongs to in the inspector: the one that has all its mechanics. */
+const DAILY_CHAPTER = 3;
 
 /** The daily's difficulty band — a mid→hard slice of the curve (a showcase, not the absolute wall every day). */
 const DAILY_TARGET_MIN = 0.5;
 const DAILY_TARGET_MAX = 0.85;
 
-/** Memoized daily boards keyed by UTC date string, so re-opening today's daily doesn't regenerate. */
+/** The plan and the difficulty target for the daily of `key`. The date alone decides both. */
+function dailyPlan(key: string): { plan: LevelPlan; target: number } {
+  const seed = dailySeed(key);
+  const shape = DAILY_SHAPES[seed % DAILY_SHAPES.length]!;
+  const target = DAILY_TARGET_MIN + seedFraction(seed, 1) * (DAILY_TARGET_MAX - DAILY_TARGET_MIN);
+  return {
+    plan: {
+      level: 0, // sentinel — the daily is not a campaign level
+      chapter: DAILY_CHAPTER,
+      phase: difficultyForPercentile(target),
+      ...shape,
+      seed,
+      mechanics: DAILY_MECHANICS,
+      density: DAILY_DENSITY,
+    },
+    target,
+  };
+}
+
+/** Memoized daily boards keyed by UTC date string, so re-opening a daily doesn't regenerate. */
 const dailyCache = new Map<string, LoadedLevel>();
 
 /**
@@ -309,20 +335,7 @@ const dailyCache = new Map<string, LoadedLevel>();
 export function generateDailyLevel(key: string): LoadedLevel {
   const cached = dailyCache.get(key);
   if (cached) return cached;
-  const seed = dailySeed(key);
-  const shape = DAILY_SHAPES[seed % DAILY_SHAPES.length]!;
-  const target = DAILY_TARGET_MIN + seedFraction(seed, 1) * (DAILY_TARGET_MAX - DAILY_TARGET_MIN);
-  const plan: LevelPlan = {
-    level: 0, // sentinel — the daily is not a campaign level
-    chapter: chapterForLevel(CAMPAIGN_LENGTH),
-    phase: difficultyForPercentile(target),
-    colors: shape.colors,
-    bottles: shape.bottles,
-    capacity: shape.capacity,
-    seed,
-    mechanics: mechanicsForLevel(CAMPAIGN_LENGTH), // full set — a daily showcases every mechanic
-    density: balancedDensity(),
-  };
+  const { plan, target } = dailyPlan(key);
   const started = performance.now();
   const result = pickBest(0, plan, target);
   dailyCache.set(key, result);
