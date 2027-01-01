@@ -223,6 +223,18 @@ describe('win — daily mode', () => {
     expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
   });
 
+  it('takes the failure text away as soon as the player tries again', async () => {
+    vi.spyOn(navigator.clipboard, 'writeText')
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockReturnValue(new Promise(() => {})); // the second try has no result yet
+    setShare(undefined);
+    await shareResult();
+    expect(screen.getByRole('status')).toHaveTextContent(FAILED);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Share Result' }));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
   it('the Home button routes home', async () => {
     setState({ mode: 'daily', dailyKey: '2026-07-13' });
     render(<Overlay />);
