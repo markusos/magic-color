@@ -53,6 +53,7 @@ import {
 } from './attempt';
 import { createAutoSolve } from './autoSolve';
 import { createHint, type HintUnavailableReason } from './hint';
+import { askToKeepStorage } from '../persistStorage';
 import { clearOwnedStorage } from '../storage';
 
 export type { GameStatus };
@@ -324,7 +325,10 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     const status = deriveStatus(current, { hidden, funnels, ice });
     set({ status, ...change });
 
-    if (status === 'won') MODES[get().mode].recordWin();
+    if (status === 'won') {
+      MODES[get().mode].recordWin();
+      askToKeepStorage(); // now there is a record to keep
+    }
   };
 
   /** Play a pour that the core has decided. */
