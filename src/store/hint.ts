@@ -8,16 +8,16 @@
  * state (the pending solve, the spinner timer) lives here rather than in the store closure.
  */
 import { feedback } from '../audio/feedback';
+import type { HintMove } from '../game/coreWasm';
 import { solveMove, type SolveOutcome } from './solverWorker';
 import type { GameStore } from './gameStore';
 
 /**
- * Node budget for the on-demand hint A*. It is high, so that a hard-but-solvable board (for example a
- * 15-tube, heavily-iced level whose ~50-move optimum needs ~500k nodes to surface even a first move)
- * can yield a real hint on a fast device. It does NOT bound the wait: one board needed 94 s for this
- * many nodes. {@link HINT_TIMEOUT_MS} bounds the wait.
+ * Node budget for the on-demand hint A*. It bounds the MEMORY of the search: 15-tube boards used
+ * 63 to 75 MB for this many nodes, and a phone ends a page that uses too much. A computer needed up to
+ * 4.4 s for them, so {@link HINT_TIMEOUT_MS} bounds the wait on a slower device.
  */
-const HINT_NODE_BUDGET = 1_000_000;
+const HINT_NODE_BUDGET = 200_000;
 
 /**
  * How long a player waits for a hint at most. Around ten seconds is the usual limit for holding
@@ -30,9 +30,8 @@ const HINT_TIMEOUT_MS = 10_000;
 const HINT_SPINNER_DELAY_MS = 500;
 
 /**
- * Why the last hint request gave no move. `timeout`: the search stopped at its limit, so a hint may
- * still exist. `no-move`: the solver reported no continuation. The core also reports that when the
- * node budget runs out, so do not tell the player that the board is unsolvable.
+ * Why the last hint request gave no move. `timeout`: the search stopped at its time or node limit, so a
+ * hint may still exist. `no-move`: the core proved that no pour from here leads to a win.
  */
 export type HintUnavailableReason = 'no-move' | 'timeout';
 
@@ -47,8 +46,9 @@ export interface HintDeps {
 
 export interface HintController {
   /**
-   * Surface one optimal next pour for the current board and pulse those two tubes. Computed on demand
-   * (no solver kept running). Does nothing when the board isn't in play or a request already runs.
+   * Surface one next pour toward a win and pulse those two tubes. The opening board of a baked level has
+   * a committed answer. Each other board is solved on demand (no solver kept running). Does nothing when
+   * the board isn't in play or a request already runs.
    */
   request: () => void;
   /**
@@ -87,13 +87,27 @@ export function createHint({ get, set, recordHint, stopAutoSolve }: HintDeps): H
     feedback('invalid');
   };
 
+  const showMove = (hint: HintMove) => {
+    // Taking a hint caps this attempt's rating to 1 star (see `hintUsed`) and adds to the
+    // persisted lifetime hint tally surfaced on the stats screen.
+    recordHint();
+    set({ hint, selected: null, hintUsed: true });
+    feedback('select');
+  };
+
   const request = () => {
     stopAutoSolve(); // don't let a hint and an auto-solve run fight over the shared worker
-    const { current, hidden, funnels, ice, status } = get();
+    const { current, hidden, funnels, ice, status, opening } = get();
     // Ignore re-taps while a hint is already in flight, and only hint a live board.
     if (status !== 'playing' || cancelSolve) return;
     // Clear any lingering "no hint" popover from a previous press.
     set({ hintUnavailable: false, hintUnavailableReason: null });
+
+    // 34 of the 240 opening boards need more nodes than the budget allows.
+    if (opening?.board === current) {
+      showMove(opening.move);
+      return;
+    }
 
     // Show the spinner only if the solve is slow. The timer can fire because the heavy work runs
     // off-thread in the worker. A fast hint resolves first and cancels it, so the button never
@@ -112,11 +126,7 @@ export function createHint({ get, set, recordHint, stopAutoSolve }: HintDeps): H
       if (get().current !== current) return;
       switch (outcome.kind) {
         case 'move':
-          // Taking a hint caps this attempt's rating to 1 star (see `hintUsed`) and adds to the
-          // persisted lifetime hint tally surfaced on the stats screen.
-          recordHint();
-          set({ hint: outcome.move, selected: null, hintUsed: true });
-          feedback('select');
+          showMove(outcome.move);
           break;
         case 'none':
           showUnavailable('no-move');

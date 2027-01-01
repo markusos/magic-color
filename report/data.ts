@@ -5,13 +5,16 @@
  * provenance files. Analysis itself lives in the shared, unit-tested `src/game/levelReport.ts`.
  */
 import { LEVEL_PROVENANCE } from '../src/game/levels.provenance';
-import { GENERATOR_VERSION } from '../src/game/levels.meta';
+import { GENERATOR_VERSION, LEVELS_CHECKED_VERSION } from '../src/game/levels.meta';
 import type { LevelProvenance } from '../src/game/provenance';
 import { buildReport, numStats } from '../src/game/levelReport';
 
 /** A selectable bake: its provenance rows plus the metadata we key/label/order builds by. */
 export interface Build {
-  /** Stable identity for selection — the generator hash for real bakes, or `file:<name>` for a drop. */
+  /**
+   * Stable identity for selection: the generator hash for an archived bake, plus the recheck hash for
+   * committed levels that are not in the history, or `file:<name>` for a drop.
+   */
   id: string;
   label: string;
   version?: string;
@@ -76,11 +79,12 @@ export function availableBuilds(): Build[] {
   });
   archived.sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''));
 
-  // Guarantee the committed bake is present even if the history folder wasn't seeded for it.
+  // Guarantee the committed bake is present even if the history has no file with its levels. A recheck
+  // corrects star cutoffs and keeps the bake's version, so the version alone can name an archived build.
   if (!archived.some((b) => b.committed)) {
     archived.unshift({
-      id: GENERATOR_VERSION,
-      label: GENERATOR_VERSION.slice(0, 10),
+      id: `${GENERATOR_VERSION}+${LEVELS_CHECKED_VERSION}`,
+      label: `${GENERATOR_VERSION.slice(0, 10)} rechecked`,
       version: GENERATOR_VERSION,
       committed: true,
       levels: committedLevels(),

@@ -20,10 +20,17 @@ function legalMove() {
   return move;
 }
 
+function pour() {
+  const { from, to } = legalMove();
+  store().tapBottle(from);
+  store().tapBottle(to);
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
   store().startOver();
+  pour(); // the opening board has a committed hint, which needs no worker
 });
 afterEach(() => vi.useRealTimers());
 
@@ -32,14 +39,7 @@ describe('a late hint answer', () => {
     ['another level', () => store().loadLevel(2)],
     ['a restart', () => store().restart()],
     ['a live load', () => store().playRandom()],
-    [
-      'a pour',
-      () => {
-        const { from, to } = legalMove();
-        store().tapBottle(from);
-        store().tapBottle(to);
-      },
-    ],
+    ['a pour', pour],
   ];
 
   it.each(takeovers)('has no effect after %s', (_label, takeOver) => {
@@ -57,9 +57,7 @@ describe('a late hint answer', () => {
   });
 
   it('has no effect after an undo', () => {
-    const { from, to } = legalMove();
-    store().tapBottle(from);
-    store().tapBottle(to);
+    pour();
     store().requestHint();
     const worker = FakeWorker.live;
     store().undo();
@@ -81,6 +79,7 @@ describe('a late hint answer', () => {
   it('does not block a request on the new board', () => {
     store().requestHint();
     store().loadLevel(2);
+    pour();
     store().requestHint();
     FakeWorker.live.reply({ from: 0, to: 1 });
     expect(store().hint).toEqual({ from: 0, to: 1 });
@@ -115,6 +114,15 @@ describe('a slow hint', () => {
     expect(store().hint).toEqual({ from: 0, to: 1 });
   });
 
+  it('that spends its node budget says the same, and never "no move"', () => {
+    store().requestHint();
+    const full = FakeWorker.live;
+    full.reply('budget');
+    expect(store().hintUnavailableReason).toBe('timeout');
+    expect(full.terminated).toBe(true); // wasm keeps its memory, so only a new worker frees it
+    expect(hintsUsed()).toBe(0);
+  });
+
   it('is different from a board with no suggestion', () => {
     store().requestHint();
     FakeWorker.live.reply(null);
@@ -123,6 +131,56 @@ describe('a slow hint', () => {
     store().dismissHintUnavailable();
     expect(store().hintUnavailable).toBe(false);
     expect(store().hintUnavailableReason).toBeNull();
+  });
+});
+
+describe('a hint on the opening board', () => {
+  /** Take the hint on the opening board, pour it, and expect progress along a real win. */
+  const expectOpeningHint = () => {
+    const searches = FakeWorker.all.flatMap((w) => w.posted).length;
+    store().requestHint();
+    const hint = store().hint;
+    if (!hint) throw new Error('expected an instant hint');
+    expect(FakeWorker.all.flatMap((w) => w.posted)).toHaveLength(searches); // no search ran
+    // The same tubes as the committed line, wherever a restart put them.
+    const { initial, initialFirstMove, initialFunnels, funnels, current } = store();
+    if (!initialFirstMove) throw new Error('expected a baked level');
+    for (const end of ['from', 'to'] as const) {
+      expect(current.bottles[hint[end]]).toHaveLength(initial.bottles[initialFirstMove[end]]?.length ?? -1);
+      expect(funnels[hint[end]] === null).toBe(initialFunnels[initialFirstMove[end]] === null);
+    }
+    store().tapBottle(hint.from);
+    store().tapBottle(hint.to);
+    expect(store().moves.at(-1)).toMatchObject(hint);
+  };
+
+  // Each of these levels spends the whole node budget on its opening board.
+  it.each([188, 200])('is instant on level %i, also after a restart moved the tubes', (level) => {
+    store().loadLevel(level);
+    expectOpeningHint();
+    for (let i = 0; i < 5; i++) {
+      store().restart();
+      expectOpeningHint();
+    }
+  });
+
+  it('counts as a hint, and works again after an undo', () => {
+    store().restart();
+    store().requestHint();
+    expect(store().hintUsed).toBe(true);
+    expect(hintsUsed()).toBe(1);
+    pour();
+    expect(store().hint).toBeNull();
+    store().undo();
+    expectOpeningHint();
+  });
+
+  it('is not used on any other board', () => {
+    pour();
+    store().requestHint();
+    expect(store().hint).toBeNull();
+    FakeWorker.live.reply({ from: 0, to: 1 });
+    expect(store().hint).toEqual({ from: 0, to: 1 });
   });
 });
 
@@ -135,6 +193,7 @@ describe('a broken or busy worker', () => {
     expect(store().hint).not.toBeNull();
 
     store().restart();
+    pour();
     store().requestHint();
     expect(dead.posted).toHaveLength(postedBefore);
     FakeWorker.live.reply({ from: 0, to: 1 });

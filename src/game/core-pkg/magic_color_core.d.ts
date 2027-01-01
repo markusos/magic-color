@@ -16,9 +16,9 @@ export class Board {
      */
     force_pour(from: number, to: number): TapResult;
     /**
-     * First move of an optimal continuation (the in-game hint / auto-solve step), or `-1` when
-     * there is nothing to suggest (solved, stuck, or node budget exhausted). Encoded as
-     * `(from << 8) | to` — bottle counts are ≤ 15, so a byte each is generous.
+     * First move of a shortest win (the in-game hint / auto-solve step), encoded as
+     * `(from << 8) | to`. `-1` means that no move helps: the board is solved, or no win is
+     * reachable. `-2` means that the search used its node budget, so there is no verdict.
      */
     hint(max_nodes: number): number;
     constructor(cells: Uint8Array, bottles: number, capacity: number, hidden: Uint16Array, funnels: Uint8Array, ice_pairs: Uint8Array);
@@ -138,8 +138,9 @@ export function rng_sample(seed: number, n: number): Float64Array;
 
 /**
  * Whether the player is provably circling (every reachable state already visited this
- * attempt) — the core-side `isStuckInLoop`, same conservative semantics (budget-inconclusive
- * ⇒ false).
+ * attempt, and no win among them). A search that exceeds the budget answers false. This export
+ * takes no concealment and no ice, so it treats the board as fully revealed and thawed.
+ * [`Board::view`] checks the board with all its overlays.
  */
 export function stuck_check(cells: Uint8Array, bottles: number, capacity: number, funnels: Uint8Array, max_nodes: number): boolean;
 
@@ -247,9 +248,9 @@ export interface InitOutput {
     readonly stuck_reset: (a: number, b: number, c: number, d: number) => void;
     readonly stuck_visit: (a: number, b: number, c: number, d: number) => void;
     readonly stuck_visited_count: () => number;
-    readonly __wbg_set_tapresult_next_hidden: (a: number, b: number, c: number) => void;
-    readonly __wbg_set_tapresult_mv: (a: number, b: number, c: number) => void;
     readonly __wbg_get_tapresult_mv: (a: number) => [number, number];
+    readonly __wbg_set_tapresult_mv: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_tapresult_next_hidden: (a: number, b: number, c: number) => void;
     readonly __wbg_get_tapresult_next_hidden: (a: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;

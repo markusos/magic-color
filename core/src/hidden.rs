@@ -119,12 +119,12 @@ pub fn compute_hidden(state: &State, seed: u32, exposable: &[u16], prob: f64) ->
         .collect()
 }
 
-/// Pour ACTIONS to play `solution` under the real interaction rules (pours capped to the
-/// visible run, concealed cells revealing as they surface).
-pub fn capped_solve_moves(state: &State, solution: &[Move], hidden0: &Hidden) -> usize {
+/// The taps `(from, to)` that play `solution` under the real interaction rules: pours are capped
+/// to the visible run, and concealed cells reveal as they surface.
+pub fn capped_solve_line(state: &State, solution: &[Move], hidden0: &Hidden) -> Vec<(u8, u8)> {
     let mut cur = state.clone();
     let mut hidden = hidden0.clone();
-    let mut pours = 0;
+    let mut line = Vec::new();
     for m in solution {
         let mut remaining = m.count as usize;
         while remaining > 0 {
@@ -132,11 +132,16 @@ pub fn capped_solve_moves(state: &State, solution: &[Move], hidden0: &Hidden) ->
             let (next, mv) = pour(&cur, m.from as usize, m.to as usize, cap);
             cur = next;
             hidden = reveal_exposed(&cur, &hidden);
-            pours += 1;
+            line.push((m.from, m.to));
             remaining -= mv.count as usize;
         }
     }
-    pours
+    line
+}
+
+/// The number of pours in [`capped_solve_line`].
+pub fn capped_solve_moves(state: &State, solution: &[Move], hidden: &Hidden) -> usize {
+    capped_solve_line(state, solution, hidden).len()
 }
 
 #[cfg(test)]

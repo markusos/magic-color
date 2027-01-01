@@ -7,4 +7,9 @@ describe('availableBuilds', () => {
     expect(distinct.size).toBe(builds.length);
     expect(builds.filter((b) => b.committed)).toHaveLength(1);
   });
+
+  it('gives each build its own id, because the pickers find a build by id', () => {
+    const ids = availableBuilds().map((b) => b.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
 });

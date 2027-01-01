@@ -26,6 +26,7 @@
     "build:levels": "tsx scripts/levels.ts",
     "levels:provenance": "tsx scripts/emit-provenance.ts",
     "levels:export": "tsx scripts/export-committed-levels.ts",
+    "levels:recheck": "tsx scripts/recheck.ts",
     "levels:archive": "tsx scripts/archive-report.ts",
     "levels:report": "tsx scripts/level-report.ts",
     "core:build": "cargo build --release",

@@ -28,6 +28,8 @@ export interface BakedLevel {
   twoStarMax: number;
   /** Difficulty signal shown to the player (bulk solution length). */
   par: number;
+  /** The first pour `[from, to]` of the committed winning line (`scripts/levels.golden.json`). */
+  firstMove: readonly [from: number, to: number];
   phase: Difficulty;
   mechanics: Mechanic[];
 }

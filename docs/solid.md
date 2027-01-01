@@ -13,7 +13,12 @@ talk about and never make. It eliminates an entire class of "the offline generat
 board disagree" bugs by construction, and the team followed through: the JS rule twins were
 actually deleted after parity was proven, rather than left to rot.
 
-There are no correctness red flags. The findings below are almost entirely about **maintainability
+> **Correction (2027-01-01).** The review missed a correctness bug. The solver treated tubes as
+> interchangeable, but funnels and ice make them different, so it reported "No way forward" and "no
+> hint" on winnable boards. The state key and the prunes now include the overlays, and
+> `core/tests/brute_force.rs` compares each search with an unpruned reference.
+
+The review found no correctness red flags. The findings below are almost entirely about **maintainability
 headroom** and **hot-path efficiency**, not defects. The single most valuable refactor is
 decomposing the 934-line `gameStore.ts` (H1 — done). The other High item, reducing per-node heap
 allocation in the Rust search core (H2), was investigated and **rejected on measurement** — it's a
@@ -57,7 +62,9 @@ new code.
 
 6. **A genuinely strong internal state representation.** `Tube` as `[u8; 10] + len` (`Copy`, no
    heap), concealment as a `u16` bitmask, the canonical key as a sorted `Vec<u128>` of
-   `(packed, hidden)` words with the equivalence-class argument written down. Admissible A*
+   `(packed, hidden, overlay class)` words with the equivalence-class argument written down. (At the
+   time of the review the key left out the funnel and the ice. That was a bug, see the correction
+   above.) Admissible A*
    heuristic `(runs − distinct colors)`. These are informed choices, not cargo-culting.
 
 7. **One quality gate, defined once, run everywhere.** `scripts/gate.ts` is the same module for
@@ -108,6 +115,10 @@ status note above records where each extracted piece landed (`solverWorker` / `h
 with the existing store tests as the safety net.
 
 #### H2 — Per-node heap allocation in the Rust search core (efficiency) — investigated, not pursued
+
+> **Update (2027-01-01).** The measurement below covers speed only, and only inline vectors. Memory
+> was a real problem: a hint on level 188 used 576 MB in wasm. The A* now stores packed nodes
+> (`core/src/node_store.rs`).
 
 > **Status: investigated and rejected on measurement.** The hypothesis did not hold; the baseline is
 > left unchanged. Details below — kept as the record so this isn't re-proposed without new evidence.
@@ -188,12 +199,8 @@ ever flags this path, which nothing suggests.
   `difficultyForPercentile(p): Difficulty` in `types.ts` (bake-irrelevant, alongside the `Difficulty`
   type); `phaseForLevel` (progression) and the load path's random/daily phase both call it, and the
   duplicated `phaseForTarget` is gone.
-- **Rust cell encoding — deferred (deliberately).** `generate_live` (wasm.rs) re-inlines the body of
-  `encode_cells`. It's a genuine ~6-line dedup, but any edit under `core/` trips the shared
-  crate-source hash and forces rebuilding the committed 119 KB `.wasm` **and** a re-bake — and a wasm
-  rebuild in an ad-hoc environment can differ from the maintainer's toolchain byte-for-byte. That
-  artifact churn is out of proportion to a cosmetic dedup, so it should ride along with the *next*
-  substantive `core/` change (e.g. a real algorithmic improvement), not land on its own.
+- **Rust cell encoding — addressed.** `generate_live` (wasm.rs) now calls `encode_cells` instead of
+  a second copy of its body.
 
 #### M4 — Move the ice-art data out of `Bottle.tsx`
 
@@ -254,13 +261,11 @@ Everything with real value has been implemented this pass:
 - ~~**M1**~~ unify board-install paths — **done** (`installBoard`).
 - ~~**M2**~~ memoize the `viewOf` wasm crossing — **done** (the `useMemo`; the structural split
   deliberately not built).
-- ~~**M3** phase bucketer~~ — **done** (`difficultyForPercentile`). The **Rust `encode_cells` dedup
-  is deferred** — bundle it with the next substantive `core/` change so the committed wasm/bake
-  rebuild is justified, rather than churning artifacts for a cosmetic edit.
+- ~~**M3** phase bucketer~~ — **done** (`difficultyForPercentile`). The Rust `encode_cells`
+  dedup is **done** too.
 - ~~**M4**~~ ice-art extraction — **done** (`iceGeometry.ts`).
 
-Remaining (all explicitly "not worth doing on their own today"): the deferred Rust `encode_cells`
-dedup, and **L1 / L2 / L3** — take them up only if the relevant module grows or profiling flags the
+Remaining (all explicitly "not worth doing on their own today"): **L1 / L2 / L3** — take them up only if the relevant module grows or profiling flags the
 path. Every completed change was validated against the full `npm run check` gate.
 
 ## Scope note
@@ -268,5 +273,5 @@ path. Every completed change was validated against the full `npm run check` gate
 This review covers architecture, SOLID, algorithms, and code quality. It is **not** a security or
 dependency-audit pass. H1, M1, M2, M3 (the TS phase-bucketer half), and M4 have since been
 implemented and H2 investigated — all validated against the full `npm run check` gate (and, for H2,
-a native benchmark). The remaining items (the deferred Rust dedup and the L-items) are behavior-
+a native benchmark). The remaining items (the L-items) are behavior-
 preserving and should be validated through the gate and the golden vectors when taken up.

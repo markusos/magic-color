@@ -6,7 +6,7 @@
 //! Output files (in --out):
 //!   levels.json       BakedLevel-shaped boards (palette-id strings, ready for the JS emitter)
 //!   provenance.json   same shape as scripts/levels.provenance.json (report-app comparable)
-//!   golden-lines.json per-level optimal winning line (feeds gate G3)
+//!   golden-lines.json per-level winning line of `optimal` pours (feeds gate G3)
 //!
 //! Usage: bake [--out DIR] [--chapter N | --level N] [count perShape nodeBudget deadEndSamples]
 //! The --chapter/--level slice flags are the absorbed E5 fast path (a chapter is the atomic
@@ -20,21 +20,22 @@ use serde::Serialize;
 
 use magic_color_core::difficulty::{
     assign_slots, composite_scores, measure_metrics, MetricOptions, Metrics, Slotable,
-    OPTIMAL_NODE_BUDGET,
+    CAMPAIGN_OPTIMUM_BUDGET, OPTIMAL_NODE_BUDGET,
 };
 use magic_color_core::generator::{generate_candidates, GeneratedLevel};
+use magic_color_core::hidden::capped_solve_line;
 use magic_color_core::mechanics::{build_overlays, presence_ok, OverlaySet};
 use magic_color_core::progression::{
     campaign_density, chapter_for_level, phase_for_level, seed_for_level, target_percentile,
     Mechanic, CAMPAIGN_LENGTH, CHAPTER_LEN, MECHANIC_SETS, SHAPES,
 };
 use magic_color_core::search::{optimal_capped_line, Overlays};
+use magic_color_core::solver::canonical;
 use magic_color_core::state::State;
 use magic_color_core::types::{color_index, color_name, NO_COLOR};
 use magic_color_core::CORE_VERSION;
 
 const DEFAULT_PER_SHAPE: usize = 80;
-const DEFAULT_NODE_BUDGET: usize = 150_000;
 const DEFAULT_DEAD_END_SAMPLES: usize = 24;
 /// Node budget for the golden-line A* — generous: it runs once per SELECTED level (240×),
 /// not per candidate, and G3 needs the line whenever the optimal was exact.
@@ -109,8 +110,9 @@ struct ProvenanceFile {
 #[serde(rename_all = "camelCase")]
 struct GoldenLineOut {
     level: usize,
-    /// `None` when the level's optimal is a proxy (A* overflowed) — G3 skips those.
-    line: Option<Vec<(u8, u8)>>,
+    /// A win in `optimal` pours: a shortest win when `optimal` is exact, and otherwise the replay
+    /// of the generator's solution.
+    line: Vec<(u8, u8)>,
 }
 
 /// Content hash of the crate sources (FNV-1a 64, hex) — the Rust analogue of
@@ -181,7 +183,7 @@ fn main() {
         .map_or(DEFAULT_PER_SHAPE, |s| s.parse().unwrap());
     let node_budget: usize = positional
         .get(2)
-        .map_or(DEFAULT_NODE_BUDGET, |s| s.parse().unwrap());
+        .map_or(CAMPAIGN_OPTIMUM_BUDGET, |s| s.parse().unwrap());
     let dead_end_samples: usize = positional
         .get(3)
         .map_or(DEFAULT_DEAD_END_SAMPLES, |s| s.parse().unwrap());
@@ -388,7 +390,6 @@ fn main() {
                     empties: m.empties,
                 },
             });
-            // Golden optimal line (G3) — only meaningful when the optimal was exact.
             let line = if m.optimal_exact {
                 optimal_capped_line(
                     state,
@@ -399,16 +400,15 @@ fn main() {
                         ice: Some(&chosen.overlays.ice),
                     },
                 )
+                .unwrap_or_else(|| panic!("no golden line for the exact optimum (L{level_no})"))
             } else {
-                None
+                capped_solve_line(state, &chosen.level.solution, &chosen.overlays.hidden)
             };
-            if let Some(l) = &line {
-                assert_eq!(
-                    l.len() as u32,
-                    m.optimal,
-                    "golden line length != optimal (L{level_no})"
-                );
-            }
+            assert_eq!(
+                line.len() as u32,
+                m.optimal,
+                "golden line length != optimal (L{level_no})"
+            );
             golden.push(GoldenLineOut {
                 level: level_no,
                 line,
@@ -430,13 +430,10 @@ fn main() {
                 )
             })
             .collect();
-        let key = magic_color_core::state::state_key(
-            &State {
-                tubes,
-                capacity: b.capacity,
-            },
-            None,
-        );
+        let key = canonical(&State {
+            tubes,
+            capacity: b.capacity,
+        });
         if !seen.insert(key) {
             println!("warning: duplicate board at L{}", b.level);
         }

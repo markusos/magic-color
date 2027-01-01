@@ -9,24 +9,20 @@
  * request. That also returns the memory of a large search, which wasm never does by itself.
  */
 import {
-  wasmHintMove,
+  wasmHint,
   type HintMove,
   type HintRequest,
+  type HintResult,
   type HintWorkerReply,
   type HintWorkerRequest,
 } from '../game/coreWasm';
 
-/**
- * How a solve settles.
- *
- * `none` covers two cases that the core cannot tell apart yet: the board has no continuation, and the
- * node budget ran out. When the core reports them separately, add a kind here and map it in
- * {@link outcomeOf}. Each caller then decides what it shows.
- */
+/** How a solve settles. */
 export type SolveOutcome =
   | { kind: 'move'; move: HintMove }
+  /** Proven: no pour leads to a win. */
   | { kind: 'none' }
-  /** The search stopped at a limit before it had an answer. This says nothing about the board. */
+  /** The search stopped at its time or node limit before it had an answer. This says nothing about the board. */
   | { kind: 'timeout' }
   /** A NEWER solve took the worker. No answer comes: unwind, and report nothing to the player. */
   | { kind: 'superseded' };
@@ -81,16 +77,15 @@ function takeInFlight(): InFlight | null {
   return taken;
 }
 
-const outcomeOf = (move: HintMove | null): SolveOutcome => (move ? { kind: 'move', move } : { kind: 'none' });
+/** Only a proof becomes `none`. A spent budget and a core that cannot answer are both "no verdict". */
+function outcomeOf(result: HintResult | null): SolveOutcome {
+  return result === null || result.kind === 'budget' ? { kind: 'timeout' } : result;
+}
 
-/**
- * Solve on the main thread, within {@link SYNC_NODE_BUDGET}. A missing answer is reported as `timeout`
- * and not as `none`: the budget is so small that "no answer" says little about the board.
- */
+/** Solve on the main thread, within {@link SYNC_NODE_BUDGET}. */
 function solveOnMainThread(req: HintRequest): SolveOutcome {
   const maxNodes = Math.min(req.maxNodes, SYNC_NODE_BUDGET);
-  const move = wasmHintMove(req.state, req.hidden, req.overlays, maxNodes);
-  return move ? { kind: 'move', move } : { kind: 'timeout' };
+  return outcomeOf(wasmHint(req.state, req.hidden, req.overlays, maxNodes));
 }
 
 /**
@@ -137,7 +132,11 @@ export function solveMove(req: HintRequest, timeoutMs: number, onResult: SolveCa
   inFlight = { id, onResult, timer };
 
   worker.onmessage = (e: MessageEvent<HintWorkerReply>) => {
-    if (e.data.id === id) settle(() => outcomeOf(e.data.move));
+    if (e.data.id !== id) return;
+    const { result } = e.data;
+    // A search that spent its budget also filled its memory, and wasm never returns memory.
+    if (result?.kind === 'budget' && inFlight?.id === id) discardWorker();
+    settle(() => outcomeOf(result));
   };
   // The worker could not load or run. Drop it, so that one bad load does not disable hints until the
   // next reload, and answer this request from the main thread.

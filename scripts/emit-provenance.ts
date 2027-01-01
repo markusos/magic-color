@@ -1,11 +1,7 @@
 /**
  * Emit the DEV-only `src/game/levels.provenance.ts` module from the committed bake sidecar
- * `scripts/levels.provenance.json`. Kept SEPARATE from `build-levels.ts` on purpose: that file is in
- * the `levelVersion.ts` staleness hash, so adding an output write there would force a full re-bake.
- * This reader-only step depends on nothing the bake hashes, so it can regenerate the provenance module
- * (e.g. after a curve change re-runs the bake, or to bootstrap from an existing JSON) without touching
- * the baked boards. Wired to run after the bake in the `build:levels` npm script, and runnable alone via
- * `npm run levels:provenance`.
+ * `scripts/levels.provenance.json`. It reads only that file. `npm run levels:recheck` runs it last, and
+ * `npm run levels:provenance` runs it alone.
  *
  * The output is a tree-shakeable record the in-app Level Inspector pulls in via a dynamic import (see
  * `src/game/provenance.ts`), so it lands in its own lazily-fetched chunk — never the main bundle, and

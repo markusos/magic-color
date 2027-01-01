@@ -121,7 +121,43 @@ describe('stopping a search', () => {
   });
 });
 
+describe('a search that spends its node budget', () => {
+  it('is a limit and no verdict, and its worker ends because wasm keeps the memory', () => {
+    const onResult = vi.fn();
+    solveMove(req, LIMIT, onResult);
+    const full = FakeWorker.live;
+    full.reply('budget');
+    expect(onResult.mock.calls).toEqual([[{ kind: 'timeout' }]]);
+    expect(full.terminated).toBe(true);
+
+    solveMove(req, LIMIT, vi.fn());
+    expect(FakeWorker.live).not.toBe(full);
+    FakeWorker.live.reply(MOVE);
+  });
+});
+
 describe('a worker that fails', () => {
+  it('reports a proven lost board as such from the main thread', () => {
+    const onResult = vi.fn();
+    const lost = {
+      ...req,
+      state: board(
+        [
+          ['ruby', 'sapphire'],
+          ['sapphire', 'ruby'],
+        ],
+        2,
+      ),
+      hidden: [
+        [false, false],
+        [false, false],
+      ],
+    };
+    solveMove(lost, LIMIT, onResult);
+    FakeWorker.live.fail();
+    expect(onResult.mock.calls).toEqual([[{ kind: 'none' }]]);
+  });
+
   it('answers from the main thread, and the next solve tries a new worker', () => {
     const onResult = vi.fn();
     solveMove(req, LIMIT, onResult);

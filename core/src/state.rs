@@ -1,17 +1,20 @@
 //! Internal packed game state — the performance core of the port. JS keys search states as
 //! sorted strings (`stateKey`); here a tube is one `u64` (4-bit color nibbles + length), a
 //! concealment column is one `u16` bitmask, and the canonical key is a sorted `Vec<u128>` of
-//! per-tube `(packed, hidden)` words. The key's exact form differs from JS's string, but its
-//! *equivalence classes* are identical (order-independent multiset of (cells, concealment)
-//! columns), which is all any caller compares.
+//! per-tube `(packed, hidden, overlay class)` words. Two boards have equal keys exactly when one
+//! is a reorder of the other that keeps each tube's cells, concealment, funnel and ice together.
 //!
 //! Bounds come from `progression.ts`: capacity ≤ 10, bottles ≤ 15, colors ≤ 12 — so cells fit
 //! 4-bit nibbles (ids 0–11) and a tube fits `[u8; 10]` inline with no heap.
 
+use crate::overlays::Overlays;
 use crate::types::{Board, NO_COLOR};
 
 /// Max tube height (progression caps capacity at 10).
 pub const MAX_CAP: usize = 10;
+
+/// Max tubes on a board a search can pack (progression uses up to 15).
+pub const MAX_TUBES: usize = 16;
 
 /// One tube: inline cells (bottom-first) + fill height. `Copy`, no allocation.
 #[derive(Clone, Copy, Debug)]
@@ -117,22 +120,42 @@ pub struct State {
 /// tube evolves — same argument as the JS grid keeping its initial dimensions.
 pub type Hidden = Vec<u16>;
 
-/// Order-independent canonical key for a (board, concealment) state — the packed analogue of
-/// the JS `stateKey`. Sorted per-tube `(packed cells, hidden mask)` words.
+/// Order-independent canonical key for a (board, concealment) state under its overlays. Sorted
+/// per-tube `(packed cells, hidden mask, overlay class)` words. The class is 0 for an ordinary
+/// tube, so a board without overlays has the same key with or without an all-clear overlay set.
 pub type Key = Vec<u128>;
 
-pub fn state_key(state: &State, hidden: Option<&Hidden>) -> Key {
-    let mut parts: Vec<u128> = state
+pub fn state_key(state: &State, hidden: Option<&Hidden>, overlays: Overlays) -> Key {
+    let mut key = tube_words(state, hidden, overlays);
+    key.sort_unstable();
+    key
+}
+
+/// The words of [`state_key`] in tube order, before the sort.
+pub fn tube_words(state: &State, hidden: Option<&Hidden>, overlays: Overlays) -> Vec<u128> {
+    state
         .tubes
         .iter()
         .enumerate()
-        .map(|(i, t)| {
-            let h = hidden.map_or(0u16, |hh| hh[i]);
-            (t.packed() as u128) | ((h as u128) << 64)
+        .map(|(b, t)| {
+            let h = hidden.map_or(0u16, |hh| hh[b]);
+            (t.packed() as u128) | ((h as u128) << 64) | class_bits(b, overlays)
         })
-        .collect();
-    parts.sort_unstable();
-    parts
+        .collect()
+}
+
+/// The canonical key of a board that was recorded as [`tube_words`] without overlays.
+pub fn canonical_key(mut words: Vec<u128>, overlays: Overlays) -> Key {
+    for (b, word) in words.iter_mut().enumerate() {
+        *word |= class_bits(b, overlays);
+    }
+    words.sort_unstable();
+    words
+}
+
+#[inline]
+fn class_bits(tube: usize, overlays: Overlays) -> u128 {
+    (overlays.tube_class(tube, 0) as u128) << 80
 }
 
 /// All-visible concealment for a board (chapter-0 / reset shape).
@@ -192,7 +215,10 @@ mod tests {
             ],
             capacity: 4,
         };
-        assert_eq!(state_key(&a, None), state_key(&b, None));
+        assert_eq!(
+            state_key(&a, None, Overlays::default()),
+            state_key(&b, None, Overlays::default())
+        );
 
         let c = State {
             tubes: vec![
@@ -202,14 +228,48 @@ mod tests {
             ],
             capacity: 4,
         };
-        assert_ne!(state_key(&a, None), state_key(&c, None));
+        assert_ne!(
+            state_key(&a, None, Overlays::default()),
+            state_key(&c, None, Overlays::default())
+        );
 
         // Same board, different concealment ⇒ different key.
         let h0 = vec![0u16, 0, 0];
         let h1 = vec![1u16, 0, 0];
-        assert_ne!(state_key(&a, Some(&h0)), state_key(&a, Some(&h1)));
+        assert_ne!(
+            state_key(&a, Some(&h0), Overlays::default()),
+            state_key(&a, Some(&h1), Overlays::default())
+        );
         // No concealment and an all-clear grid collapse to the same key.
-        assert_eq!(state_key(&a, None), state_key(&a, Some(&h0)));
+        assert_eq!(
+            state_key(&a, None, Overlays::default()),
+            state_key(&a, Some(&h0), Overlays::default())
+        );
+    }
+
+    #[test]
+    fn a_locked_tube_and_an_unlocked_tube_are_not_interchangeable() {
+        let filled_first = State {
+            tubes: vec![Tube::from_cells(&[1, 1]), Tube::EMPTY],
+            capacity: 4,
+        };
+        let filled_second = State {
+            tubes: vec![Tube::EMPTY, Tube::from_cells(&[1, 1])],
+            capacity: 4,
+        };
+        let key = |s: &State, funnels: &Vec<u8>| {
+            state_key(s, None, Overlays::funnels_only(Some(funnels)))
+        };
+        let locked_second = vec![NO_COLOR, 1];
+        assert_ne!(
+            key(&filled_first, &locked_second),
+            key(&filled_second, &locked_second)
+        );
+        let both_locked = vec![1, 1];
+        assert_eq!(
+            key(&filled_first, &both_locked),
+            key(&filled_second, &both_locked)
+        );
     }
 
     #[test]

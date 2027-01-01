@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { currentGeneratorVersion } from '../../scripts/levelVersion';
+import { currentLevelsVersion } from '../../scripts/levelVersion';
 import { BAKED_LEVELS } from './levels.data';
-import { GENERATOR_VERSION } from './levels.meta';
+import { LEVELS_CHECKED_VERSION } from './levels.meta';
 import { CAMPAIGN_LENGTH, chapterForLevel, mechanicsForLevel, phaseForLevel, SHAPES } from './progression';
 import { board } from '../test/board';
 import { solveViaHints } from '../test/core';
@@ -10,8 +10,8 @@ import { solveViaHints } from '../test/core';
 const EXPECTED_COUNT = CAMPAIGN_LENGTH;
 
 describe('baked levels', () => {
-  it('is up to date with the generator (re-run `npm run build:levels` if this fails)', () => {
-    expect(GENERATOR_VERSION).toBe(currentGeneratorVersion());
+  it('has star cutoffs from the current core (run `npm run levels:recheck` if this fails)', () => {
+    expect(LEVELS_CHECKED_VERSION).toBe(currentLevelsVersion());
   });
 
   it('covers a contiguous 1..N campaign', () => {
@@ -52,8 +52,8 @@ describe('baked levels', () => {
 
   it('spot-checked boards are winnable under the shipping rules', () => {
     // Full solvability is guaranteed by the bake pipeline: every emitted board carries a golden
-    // winning line that `verify` (core-side, exe/test) replays at exact optimal, and the version
-    // stamp above ties the committed data to the crate that produced it. Here we just play a few
+    // winning line that `verify` (core-side, exe/test) replays in `optimal` pours, and the version
+    // stamp above ties the star cutoffs to the current crate. Here we just play a few
     // boards to a win through the wasm to catch a data-shape regression in the committed file.
     // Chapter-start levels: the easiest slot of each chapter, so the hint solves stay fast.
     for (const level of [1, 61, 121, 181]) {

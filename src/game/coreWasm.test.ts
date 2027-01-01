@@ -6,9 +6,17 @@
  * end-to-end on real boards.
  */
 import { describe, expect, it } from 'vitest';
-import { coreWasmReady, coreWasmVersion, wasmHintMove, wasmPlanTap, wasmStuck } from './coreWasm';
+import {
+  coreWasmReady,
+  coreWasmVersion,
+  wasmBoardView,
+  wasmHint,
+  wasmHintMove,
+  wasmPlanTap,
+  wasmStuck,
+} from './coreWasm';
 import { emptyGrid } from './hidden';
-import { board } from '../test/board';
+import { board, color } from '../test/board';
 import { isWonState, legalPours, reachableClosure, solveViaHints, stateKey } from '../test/core';
 
 const HINT_BUDGET = 200_000;
@@ -78,5 +86,34 @@ describe('coreWasm adapter (committed artifact smoke)', () => {
   it('a won board reads as won through the view seam', () => {
     const state = board([['r', 'r', 'r', 'r'], []], 4);
     expect(isWonState(state)).toBe(true);
+  });
+
+  it('finds the way forward through a locked empty tube', () => {
+    // Only a pour of the solid fourth tube into the locked second tube leads to the win.
+    const state = board([['r', 'g', 'g', 'g'], [], ['b', 'g'], ['r', 'r', 'r'], ['b', 'b', 'b']]);
+    const overlays = { funnels: [null, color('r'), null, null, color('b')] };
+    wasmStuck.reset(state);
+    // Each board that a player can reach without that pour is already visited.
+    const seen = new Set([stateKey(state)]);
+    const open = [state];
+    for (let cur = open.pop(); cur; cur = open.pop()) {
+      for (const { move, next } of legalPours(cur, undefined, overlays)) {
+        const solid = new Set(cur.bottles[move.from]).size === 1;
+        if ((solid && cur.bottles[move.to]?.length === 0) || seen.has(stateKey(next))) continue;
+        seen.add(stateKey(next));
+        wasmStuck.visit(next);
+        open.push(next);
+      }
+    }
+    expect(wasmBoardView(state, emptyGrid(state), overlays, null, true).status).toBe('playing');
+    expect(wasmHint(state, emptyGrid(state), overlays, HINT_BUDGET)?.kind).toBe('move');
+  });
+
+  it('separates a lost board from a search that ran out of budget', () => {
+    const lost = loop();
+    expect(wasmHint(lost, emptyGrid(lost), undefined, HINT_BUDGET)).toEqual({ kind: 'none' });
+    const winnable = solvable();
+    expect(wasmHint(winnable, emptyGrid(winnable), undefined, 0)).toEqual({ kind: 'budget' });
+    expect(wasmHintMove(winnable, emptyGrid(winnable), undefined, 0)).toBeNull();
   });
 });
