@@ -99,7 +99,7 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   standalone). Kept out of `build-levels.ts` for the usual reason (it's in the staleness hash — an output
   write there would force a re-bake); it only reads the sidecar the bake already wrote. **Idempotent**: a
   re-bake with unchanged sources is byte-identical, so an existing hash is left untouched (preserving its
-  first-seen `archivedAt`); `--force` overwrites. (Changed 2027-01: the archive now compares
+  first-seen `archivedAt`); `--force` overwrites. (Changed 2027-01: `--force` is gone, and the archive now compares
   the levels, not the hash, so a new crate hash with the same levels adds no file.) The report app now loads the
   whole history via `import.meta.glob` (`report/data.ts`), and its header carries **baseline** + **compare** build pickers
   (any archived build, HEAD, or a dropped file) that drive every chart/diff, plus a **Builds overview**

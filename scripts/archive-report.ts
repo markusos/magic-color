@@ -3,8 +3,7 @@
  * the report app can compare this bake with earlier ones. It writes a file only when the levels differ
  * from every archived build (see `buildHistory.ts`).
  *
- * The bake (`exe/levels`) runs it last. To run it alone: `npm run levels:archive`. Options:
- *   --force         archive even if the history already holds these levels
+ * The bake (`exe/levels`) runs it last. To run it alone: `npm run levels:archive`. Option:
  *   --from <path>   archive another provenance file, for example a scratch bake
  */
 import { readFileSync } from 'node:fs';
@@ -14,7 +13,6 @@ import { archiveBuild, type ProvenanceJson } from './buildHistory';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = join(ROOT, 'scripts/build-history');
-const force = process.argv.includes('--force');
 const fromIdx = process.argv.indexOf('--from');
 const SRC =
   fromIdx !== -1 && process.argv[fromIdx + 1]
@@ -28,7 +26,7 @@ if (!version || !levels) {
   process.exit(1);
 }
 
-const { archived, file } = archiveBuild({ ...json, version, levels }, DIR, new Date(), force);
+const { archived, file } = archiveBuild({ ...json, version, levels }, DIR, new Date());
 console.log(
   archived
     ? `Archived build ${version} (${levels.length} levels) → scripts/build-history/${file}`

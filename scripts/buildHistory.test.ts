@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -29,7 +29,11 @@ describe('archiveBuild', () => {
     expect(readdirSync(dir)).toEqual(['aaa.json', 'bbb.json']);
   });
 
-  it('archives the same levels with force', () => {
-    expect(archiveBuild({ version: 'bbb', levels }, dir, now, true).archived).toBe(true);
+  it('refuses to replace the levels of an existing version', () => {
+    const before = readFileSync(join(dir, 'aaa.json'), 'utf8');
+    expect(() => archiveBuild({ version: 'aaa', levels: [{ level: 1, score: 0.6 }] }, dir, now)).toThrow(
+      /aaa\.json already holds different levels/,
+    );
+    expect(readFileSync(join(dir, 'aaa.json'), 'utf8')).toBe(before);
   });
 });
