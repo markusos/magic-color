@@ -16,6 +16,7 @@ async function openLevel181(page: Page, settings: object) {
 }
 
 test('one card explains all new mechanics, and it does not come back', async ({ page }) => {
+  test.slow(); // a busy machine took 23 s of the default 30 s
   await openLevel181(page, {});
   const card = page.getByRole('dialog', { name: 'New on this board' });
   await expect(card).toBeInViewport({ ratio: 1 });
