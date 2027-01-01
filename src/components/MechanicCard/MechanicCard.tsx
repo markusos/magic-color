@@ -4,6 +4,7 @@ import { mechanicsOnBoard } from '../../game/mechanics';
 import type { Mechanic } from '../../game/types';
 import { useGameStore } from '../../store/gameStore';
 import { knownMechanics, useOnboarding } from '../../store/onboarding';
+import { ignoreTaps } from '../ignoreTaps';
 import { MECHANIC_INFO } from '../mechanicInfo';
 import { Modal } from '../Modal';
 import modal from '../Modal.module.css';
@@ -29,7 +30,8 @@ export function MechanicCard({ boardRef }: { boardRef?: RefObject<HTMLElement | 
   const unknown = mechanicsOnBoard({ hidden, funnels, ice }).filter((m) => !known.includes(m));
   const [first, ...others] = unknown;
   const open = ready && first !== undefined;
-  useIgnoreEarlyTaps(open);
+  // The second tap of a double tap on "Next Level" can land on the new card.
+  useEffect(() => (open ? ignoreTaps() : undefined), [open]);
   const dismiss = () => markSeen(unknown);
   const gotIt = (
     <button className={`${modal.primary} ${styles.gotIt}`} onClick={dismiss}>
@@ -45,29 +47,6 @@ export function MechanicCard({ boardRef }: { boardRef?: RefObject<HTMLElement | 
       {others.length > 0 && <SeveralMechanics mechanics={unknown} titleId={titleId} button={gotIt} />}
     </Modal>
   );
-}
-
-/**
- * The second tap of a double tap on "Next Level" can land on the new card. Ignore taps for a moment after
- * the card opens. A key press sends a click with `detail` 0, and it works at once.
- */
-function useIgnoreEarlyTaps(open: boolean) {
-  useEffect(() => {
-    if (!open) return;
-    const ignore = (event: MouseEvent) => {
-      if (event.detail === 0) return;
-      event.preventDefault(); // a press would take the focus from the button
-      event.stopPropagation();
-    };
-    const types = ['mousedown', 'click'] as const;
-    const stop = () => types.forEach((type) => document.removeEventListener(type, ignore, true));
-    types.forEach((type) => document.addEventListener(type, ignore, true));
-    const timer = setTimeout(stop, 400);
-    return () => {
-      clearTimeout(timer);
-      stop();
-    };
-  }, [open]);
 }
 
 /** The text scrolls when the screen is too short for it, and the button below it stays visible. */

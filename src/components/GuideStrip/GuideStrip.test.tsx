@@ -90,10 +90,15 @@ it('gives the general rule when there is no pour to mark', () => {
   expect(marked()).toEqual([]);
 });
 
-it('Skip goes to level 1 and puts the focus on its board', async () => {
+it('Skip goes to level 1, focuses its board, and ignores the second tap of a double tap', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
   expect(screen.getByText('Level 1')).toBeInTheDocument();
+  await userEvent.click(tube(1));
+  expect(tube(1)).toHaveAttribute('aria-pressed', 'false');
   expect(screen.getByRole('group', { name: 'Board' })).toHaveFocus();
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  await userEvent.click(tube(1));
+  expect(tube(1)).toHaveAttribute('aria-pressed', 'true');
 });
 
 it('offers Undo and Restart, but no Hint', async () => {
