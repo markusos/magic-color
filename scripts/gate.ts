@@ -47,7 +47,7 @@ export interface StepDef {
 }
 
 export interface GateContext {
-  /** A bake folder that `verify` also checks when it exists. */
+  /** A bake folder that `verify` also checks. The default, `bake-out`, does not have to exist. */
   bakeDir: string;
   /** The installed Chromium, if any. Without one, the `e2e` step skips locally and fails in CI. */
   chromium: string | undefined;
@@ -72,9 +72,9 @@ const verify = (dir: string): Command => ({
 
 /**
  * The ordered gate steps, tagged with their lane. Kept as data so CI can introspect/select them.
- * Lanes: `app` (TS: lint→typecheck→vitest), `core` (Rust: fmt→clippy→cargo test→verify), `e2e`
- * (browser). `verify` sits in `core` so its `cargo build` can't run concurrently with `cargo test`
- * and contend on the `target/` lock.
+ * Lanes: `app` (TS: format→lint→typecheck→scripts typecheck→vitest), `core` (Rust: fmt→clippy→cargo
+ * test→verify), `e2e` (browser). `verify` sits in `core` so its `cargo run` can't run concurrently with
+ * `cargo test` and contend on the `target/` lock.
  */
 export function gateSteps(): StepDef[] {
   return [
@@ -147,7 +147,10 @@ export function gateSteps(): StepDef[] {
   ];
 }
 
-/** Build a context from argv + env. Positional arg = bake dir; `--skip=a,b` drops steps by id. */
+/**
+ * Build a context from argv + env. Positional arg = bake dir; `--skip=a,b` drops steps by id. Throws if
+ * the named bake dir holds no bake.
+ */
 export function resolveContext(argv: string[]): GateContext {
   const skipIds = new Set<string>();
   let bakeDir = 'bake-out';
@@ -157,6 +160,10 @@ export function resolveContext(argv: string[]): GateContext {
     else if (arg.startsWith('--skip=')) {
       for (const id of arg.slice('--skip='.length).split(',')) if (id) skipIds.add(id);
     } else if (!arg.startsWith('-')) {
+      // Stop now. A wrong name would drop the check that the caller asked for, and the gate would pass.
+      if (!existsSync(`${arg}/levels.json`)) {
+        throw new Error(`No bake in '${arg}': ${arg}/levels.json does not exist.`);
+      }
       bakeDir = arg;
     }
   }

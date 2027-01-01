@@ -122,7 +122,7 @@ Steps run in three concurrent lanes — `app` (prettier→eslint→typecheck→s
 ```
 npm run check                 # the full gate (lanes run concurrently)
 npm run check -- --serial     # one step at a time, grouped output (easier to read)
-npm run check -- my-bake      # also verify the bake in ./my-bake (default: ./bake-out, if it exists)
+npm run check -- my-bake      # also verify the bake in ./my-bake, which must exist (default: ./bake-out, if it exists)
 npm run check -- --skip=e2e   # drop steps by id
 ```
 

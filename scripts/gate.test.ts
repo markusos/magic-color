@@ -8,6 +8,16 @@ const skipReason = (id: string, ctx: Partial<GateContext>): string | null => {
   return step.skip?.({ ...resolveContext([]), ...ctx }) ?? null;
 };
 
+describe('resolveContext', () => {
+  it('refuses a named bake folder that holds no bake', () => {
+    expect(() => resolveContext(['my-bkae'])).toThrow(/my-bkae\/levels\.json does not exist/);
+  });
+
+  it('does not need the default bake folder', () => {
+    expect(resolveContext(['--serial']).bakeDir).toBe('bake-out');
+  });
+});
+
 describe('gate step guards', () => {
   it('runs e2e when a browser is installed', () => {
     expect(skipReason('e2e', { chromium: '/some/chrome', isCI: false })).toBeNull();
