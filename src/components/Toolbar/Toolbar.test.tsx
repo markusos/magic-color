@@ -15,6 +15,7 @@ function setState(overrides: Partial<Parameters<typeof useGameStore.setState>[0]
     loading: false,
     hintLoading: false,
     hintUnavailable: false,
+    hintUnavailableReason: null,
     ...overrides,
   });
 }
@@ -85,6 +86,12 @@ describe('"No hint available" popover', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('says that the search ran out of time, which is not the same as no hint', () => {
+    setState({ hintUnavailable: true, hintUnavailableReason: 'timeout' });
+    render(<Toolbar />);
+    expect(screen.getByRole('status')).toHaveTextContent('No hint found in time');
   });
 
   it('is absent when a hint is available', () => {

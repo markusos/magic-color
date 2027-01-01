@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { GameBoard } from '../GameBoard/GameBoard';
 import { Loader } from '../Loader/Loader';
@@ -9,7 +10,10 @@ import { ChapterIntro } from '../ChapterIntro/ChapterIntro';
 import { useGameStore } from '../../store/gameStore';
 import type { Difficulty } from '../../game/types';
 import { navigate } from '../../useHashRoute';
+import { LoadFailedNotice } from './LoadFailedNotice';
+import { MoveAnnouncer } from './MoveAnnouncer';
 import appStyles from '../../App.module.css';
+import corner from '../CornerButton.module.css';
 import styles from './GameScreen.module.css';
 
 const PHASE_LABEL: Record<Difficulty, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
@@ -28,10 +32,18 @@ export function GameScreen() {
   const autoSolveNotice = useGameStore((s) => s.autoSolveNotice);
   const cancelAutoSolve = useGameStore((s) => s.cancelAutoSolve);
 
+  // This element stays mounted while the tubes inside it remount on each new board. Focus goes here
+  // when a dialog closes over a board that replaced the focused tube, and the next Tab goes to a tube.
+  const boardRef = useRef<HTMLDivElement>(null);
+
   return (
     <>
       <header className={appStyles.header}>
-        <button className={styles.home} onClick={() => navigate('home')} aria-label="Home">
+        <button
+          className={`${corner.button} ${corner.left}`}
+          onClick={() => navigate('home')}
+          aria-label="Home"
+        >
           <ChevronLeft size={26} strokeWidth={2} aria-hidden />
         </button>
         <div className={styles.levelInfo}>
@@ -62,7 +74,10 @@ export function GameScreen() {
         <Stats />
       </header>
 
-      {loading ? <Loader /> : <GameBoard />}
+      <div className={styles.boardRegion} ref={boardRef} role="group" aria-label="Board" tabIndex={-1}>
+        {loading ? <Loader /> : <GameBoard />}
+      </div>
+      <MoveAnnouncer />
 
       {autoSolving && (
         <div className={styles.autoSolve} role="status">
@@ -80,12 +95,14 @@ export function GameScreen() {
         </div>
       )}
 
+      <LoadFailedNotice />
+
       <footer className={appStyles.footer}>
         <Toolbar />
       </footer>
 
-      <Overlay />
-      <ChapterIntro />
+      <Overlay boardRef={boardRef} />
+      <ChapterIntro boardRef={boardRef} />
     </>
   );
 }

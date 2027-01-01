@@ -1,11 +1,12 @@
 import { useId, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Info } from 'lucide-react';
+import { Info, X } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { useSettings } from '../../store/settings';
 import { InspectorPanel } from '../Debug/InspectorPanel';
 import { MECHANIC_INFO } from '../mechanicInfo';
 import { useModalDialog } from '../useModalDialog';
+import corner from '../CornerButton.module.css';
 import styles from './InfoButton.module.css';
 
 /** Spring used by both popovers so the inspector matches the how-to-play feel exactly. */
@@ -52,7 +53,7 @@ export function InfoButton() {
       <button
         type="button"
         // Tint while the inspector feature is on, so it reads as the inspector toggle rather than help.
-        className={inspectorEnabled ? `${styles.info} ${styles.active}` : styles.info}
+        className={`${corner.button} ${corner.right} ${inspectorEnabled ? styles.active : ''}`}
         onClick={onClick}
         aria-label={label}
         aria-pressed={inspectorEnabled ? inspectorOpen : undefined}
@@ -76,6 +77,14 @@ export function InfoButton() {
               exit={POP_VARIANTS.exit}
               transition={POP_SPRING}
             >
+              <button
+                type="button"
+                className={styles.close}
+                onClick={() => setOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} strokeWidth={2.5} aria-hidden />
+              </button>
               <h2 className={styles.title} id={howToId}>
                 How to play
               </h2>

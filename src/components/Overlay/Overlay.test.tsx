@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Overlay } from './Overlay';
 import { useGameStore } from '../../store/gameStore';
@@ -108,6 +108,30 @@ describe('win — star rating and praise', () => {
     render(<Overlay />);
     await userEvent.click(screen.getByRole('button', { name: 'Next Level' }));
     expect(nextLevel).toHaveBeenCalledOnce();
+  });
+});
+
+// The panel stays on the page for its exit animation. A second tap used to skip a level.
+describe('exit animation', () => {
+  it('a second tap on "Next Level" does nothing while the panel leaves', () => {
+    const nextLevel = vi.fn(() => useGameStore.setState({ status: 'playing' }));
+    setState({ nextLevel });
+    render(<Overlay />);
+    const button = screen.getByRole('button', { name: 'Next Level' });
+    fireEvent.click(button);
+    expect(button).toBeInTheDocument(); // still on the page: the exit animation runs
+    fireEvent.click(button);
+    expect(nextLevel).toHaveBeenCalledOnce();
+  });
+
+  it('a second tap on "Restart Level" does nothing while the panel leaves', () => {
+    const restart = vi.fn(() => useGameStore.setState({ status: 'playing' }));
+    setState({ status: 'deadlocked', restart });
+    render(<Overlay />);
+    const button = screen.getByRole('button', { name: 'Restart Level' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(restart).toHaveBeenCalledOnce();
   });
 });
 

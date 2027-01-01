@@ -1,7 +1,8 @@
-import { useId } from 'react';
+import { useId, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useGameStore } from '../../store/gameStore';
 import { starsFor } from '../../game/stars';
+import { ModalBackdrop } from '../ModalBackdrop';
 import { useModalDialog } from '../useModalDialog';
 import { WinPanel } from './WinPanel';
 import { DeadEndPanel } from './DeadEndPanel';
@@ -13,7 +14,7 @@ import styles from './Overlay.module.css';
  * outcomes then render their own contents ({@link WinPanel} / {@link DeadEndPanel}); they have
  * almost nothing in common beyond sitting in this frame.
  */
-export function Overlay() {
+export function Overlay({ boardRef }: { boardRef?: RefObject<HTMLElement | null> }) {
   const status = useGameStore((s) => s.status);
   const moves = useGameStore((s) => s.moves);
   const undos = useGameStore((s) => s.undos);
@@ -23,7 +24,7 @@ export function Overlay() {
   const titleId = useId();
   // No `onDismiss`: the attempt is over and the panel exists to make the player choose what happens
   // next (Next Level / Restart / Share), so there is nothing sensible for Escape to do.
-  const panelRef = useModalDialog({ open: status !== 'playing' });
+  const panelRef = useModalDialog({ open: status !== 'playing', fallbackFocusRef: boardRef });
 
   const visible = status === 'won' || status === 'deadlocked' || status === 'stuck';
   // The score (and thus the rating) counts undos used; a hinted solve is capped to 1 star — both
@@ -34,12 +35,7 @@ export function Overlay() {
   return (
     <AnimatePresence>
       {visible && (
-        <motion.div
-          className={styles.backdrop}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-        >
+        <ModalBackdrop className={styles.backdrop}>
           <motion.div
             className={styles.panel}
             // A real dialog: focus moves in, Tab stays in, and the heading names it. See useModalDialog.
@@ -59,7 +55,7 @@ export function Overlay() {
               <DeadEndPanel stuck={status === 'stuck'} titleId={titleId} />
             )}
           </motion.div>
-        </motion.div>
+        </ModalBackdrop>
       )}
     </AnimatePresence>
   );

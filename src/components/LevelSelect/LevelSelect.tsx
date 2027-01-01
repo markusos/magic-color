@@ -5,6 +5,7 @@ import { CHAPTER_LEN } from '../../game/progression';
 import { useGameStore } from '../../store/gameStore';
 import { navigate } from '../../useHashRoute';
 import { Stars } from '../Stars/Stars';
+import corner from '../CornerButton.module.css';
 import styles from './LevelSelect.module.css';
 
 /** One page = one chapter. Levels never run past the baked campaign, so this is always a full chapter. */
@@ -44,7 +45,11 @@ export function LevelSelect() {
   return (
     <div className={styles.screen}>
       <header className={styles.header}>
-        <button className={styles.back} onClick={() => navigate('home')} aria-label="Back">
+        <button
+          className={`${corner.button} ${corner.left}`}
+          onClick={() => navigate('home')}
+          aria-label="Back"
+        >
           <ChevronLeft size={26} strokeWidth={2} aria-hidden />
         </button>
         <h1 className={styles.title}>{chapterName(page)}</h1>

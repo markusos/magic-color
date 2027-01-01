@@ -1,22 +1,10 @@
-/* Back-to-home chevron, mirroring the InfoButton's top-corner placement. */
-.home {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: var(--text-dim);
-  line-height: 1;
-  display: grid;
-  place-items: center;
-}
-
-.home:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
+/* The board's share of the screen. It takes focus from code only, so it shows no focus ring. */
+.boardRegion {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  outline: none;
 }
 
 /* Centered "Level N" with a small phase chip beneath, replacing the old title/selector. */

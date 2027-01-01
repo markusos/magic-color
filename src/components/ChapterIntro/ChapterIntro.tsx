@@ -1,10 +1,11 @@
-import { useId } from 'react';
+import { useId, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useGameStore } from '../../store/gameStore';
 import { useSettings } from '../../store/settings';
 import { chapterForLevel, signatureMechanic } from '../../game/progression';
 import { chapterName } from '../../game/chapters';
 import { MECHANIC_INFO } from '../mechanicInfo';
+import { ModalBackdrop } from '../ModalBackdrop';
 import { useModalDialog } from '../useModalDialog';
 import styles from './ChapterIntro.module.css';
 
@@ -18,7 +19,7 @@ import styles from './ChapterIntro.module.css';
  * onboarding, so they never trigger it. Sits above the board like the win overlay and blurs it, so
  * the new mechanic is visible behind the explanation.
  */
-export function ChapterIntro() {
+export function ChapterIntro({ boardRef }: { boardRef?: RefObject<HTMLElement | null> }) {
   const level = useGameStore((s) => s.level);
   const mode = useGameStore((s) => s.mode);
   const loading = useGameStore((s) => s.loading);
@@ -43,18 +44,13 @@ export function ChapterIntro() {
   const panelRef = useModalDialog({
     open: visible && info !== null,
     onDismiss: () => markChapterSeen(chapter),
+    fallbackFocusRef: boardRef,
   });
 
   return (
     <AnimatePresence>
       {visible && info && (
-        <motion.div
-          className={styles.backdrop}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={() => markChapterSeen(chapter)}
-        >
+        <ModalBackdrop className={styles.backdrop} onDismiss={() => markChapterSeen(chapter)}>
           <motion.div
             className={styles.panel}
             // Stop a tap on the card itself from dismissing (only the backdrop / button do).
@@ -86,7 +82,7 @@ export function ChapterIntro() {
               Got it
             </button>
           </motion.div>
-        </motion.div>
+        </ModalBackdrop>
       )}
     </AnimatePresence>
   );

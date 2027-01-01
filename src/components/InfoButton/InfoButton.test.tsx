@@ -24,6 +24,19 @@ describe('InfoButton dialog behaviour', () => {
   });
 });
 
+describe('InfoButton focus', () => {
+  // A tap on the backdrop moves focus to <body> before the popover closes.
+  it('returns to the button when nothing holds it at the close', async () => {
+    render(<InfoButton />);
+    const info = screen.getByRole('button', { name: 'How to play' });
+    await userEvent.click(info);
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    await userEvent.keyboard('{Escape}');
+    expect(document.activeElement).toBe(info);
+  });
+});
+
 describe('InfoButton', () => {
   beforeEach(() => {
     useSettings.setState({ inspector: false, inspectorOpen: false });
@@ -43,6 +56,13 @@ describe('InfoButton', () => {
     expect(screen.getByLabelText('How to play')).toBeInTheDocument();
     await userEvent.click(screen.getByLabelText('How to play'));
     expect(screen.getByText('How to play', { selector: 'h2' })).toBeInTheDocument();
+  });
+
+  it('has a visible close control', async () => {
+    render(<InfoButton />);
+    await userEvent.click(screen.getByLabelText('How to play'));
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('opens the inspector popover (not how-to) when the inspector is enabled', async () => {

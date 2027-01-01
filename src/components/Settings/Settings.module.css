@@ -29,26 +29,6 @@
   flex-shrink: 0;
 }
 
-/* Back chevron, matching the GameScreen header placement. */
-.back {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: var(--text-dim);
-  display: grid;
-  place-items: center;
-}
-
-.back:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-}
-
 .title {
   margin: 0;
   font-size: 1.3rem;

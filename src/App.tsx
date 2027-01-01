@@ -1,3 +1,4 @@
+import { MotionConfig } from 'framer-motion';
 import { Home } from './components/Home/Home';
 import { GameScreen } from './components/GameScreen/GameScreen';
 import { Settings } from './components/Settings/Settings';
@@ -9,13 +10,18 @@ import styles from './App.module.css';
 export default function App() {
   const screen = useScreen();
 
+  // Framer Motion ignores the system's reduced-motion setting by default. "user" makes each `motion`
+  // element drop its transforms and keep its fades. It does not cover `animate()` on a motion value:
+  // such a call must check `useReducedMotion` itself (see Bottle).
   return (
-    <div className={styles.app}>
-      {screen === 'play' && <GameScreen />}
-      {screen === 'settings' && <Settings />}
-      {screen === 'levels' && <LevelSelect />}
-      {screen === 'stats' && <StatsScreen />}
-      {screen === 'home' && <Home />}
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className={styles.app}>
+        {screen === 'play' && <GameScreen />}
+        {screen === 'settings' && <Settings />}
+        {screen === 'levels' && <LevelSelect />}
+        {screen === 'stats' && <StatsScreen />}
+        {screen === 'home' && <Home />}
+      </div>
+    </MotionConfig>
   );
 }

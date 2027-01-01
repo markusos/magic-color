@@ -6,6 +6,7 @@ import { GAME_URL } from '../../game/daily';
 import { shareOrCopy } from '../../share';
 import { InstallBanner } from '../InstallBanner/InstallBanner';
 import { PatternNudge } from '../PatternNudge/PatternNudge';
+import corner from '../CornerButton.module.css';
 import styles from './Home.module.css';
 
 /**
@@ -80,7 +81,7 @@ export function Home() {
   return (
     <div className={styles.home}>
       <button
-        className={styles.shareLink}
+        className={`${corner.button} ${corner.left} ${styles.cornerLink}`}
         onClick={() => void onShare()}
         aria-label={copied ? 'Link copied' : 'Share Magic Color'}
       >
@@ -91,57 +92,65 @@ export function Home() {
         )}
       </button>
 
-      <button className={styles.settingsLink} onClick={() => navigate('settings')} aria-label="Settings">
+      <button
+        className={`${corner.button} ${corner.right} ${styles.cornerLink}`}
+        onClick={() => navigate('settings')}
+        aria-label="Settings"
+      >
         <SettingsIcon size={24} strokeWidth={2} aria-hidden />
       </button>
 
-      <h1 className={styles.title}>Magic Color</h1>
-      <p className={styles.tagline}>Sort the colors. One tube at a time.</p>
+      <div className={styles.scroll}>
+        <div className={styles.content}>
+          <h1 className={styles.title}>Magic Color</h1>
+          <p className={styles.tagline}>Sort the colors. One tube at a time.</p>
 
-      <div className={styles.actions}>
-        {/* Once the campaign is cleared, the primary action becomes "Play Random" — the campaign
+          <div className={styles.actions}>
+            {/* Once the campaign is cleared, the primary action becomes "Play Random" — the campaign
             no longer continues past the baked levels. */}
-        {campaignComplete ? (
-          <button className={styles.primary} onClick={onPlayRandom}>
-            Play Random
-          </button>
-        ) : (
-          <button className={styles.primary} onClick={onPlay}>
-            {fresh ? 'Play' : `Continue · Level ${furthest}`}
-          </button>
-        )}
-        {/* The daily challenge is independent of campaign progress — always available. */}
-        <button className={styles.daily} onClick={onPlayDaily}>
-          <CalendarDays size={18} strokeWidth={2} aria-hidden />
-          <span className={styles.dailyLabel}>Daily Challenge</span>
-          {dailyDone ? (
-            <span className={styles.dailyMeta} aria-label="Solved today">
-              <Check size={14} strokeWidth={2.5} aria-hidden />
-            </span>
-          ) : (
-            dailyStreak > 0 && (
-              <span className={styles.dailyMeta} aria-label={`${dailyStreak} day streak`}>
-                <Flame size={14} strokeWidth={2.5} aria-hidden />
-                {dailyStreak}
-              </span>
-            )
-          )}
-        </button>
-        {/* Only meaningful once more than one level is unlocked. */}
-        {!fresh && (
-          <button className={styles.secondary} onClick={() => navigate('levels')}>
-            Levels
-          </button>
-        )}
-        {!fresh && (
-          <button className={styles.secondary} onClick={() => navigate('stats')}>
-            Stats
-          </button>
-        )}
-      </div>
+            {campaignComplete ? (
+              <button className={styles.primary} onClick={onPlayRandom}>
+                Play Random
+              </button>
+            ) : (
+              <button className={styles.primary} onClick={onPlay}>
+                {fresh ? 'Play' : `Continue · Level ${furthest}`}
+              </button>
+            )}
+            {/* The daily challenge is independent of campaign progress — always available. */}
+            <button className={styles.daily} onClick={onPlayDaily}>
+              <CalendarDays size={18} strokeWidth={2} aria-hidden />
+              <span className={styles.dailyLabel}>Daily Challenge</span>
+              {dailyDone ? (
+                <span className={styles.dailyMeta} aria-label="Solved today">
+                  <Check size={14} strokeWidth={2.5} aria-hidden />
+                </span>
+              ) : (
+                dailyStreak > 0 && (
+                  <span className={styles.dailyMeta} aria-label={`${dailyStreak} day streak`}>
+                    <Flame size={14} strokeWidth={2.5} aria-hidden />
+                    {dailyStreak}
+                  </span>
+                )
+              )}
+            </button>
+            {/* Only meaningful once more than one level is unlocked. */}
+            {!fresh && (
+              <button className={styles.secondary} onClick={() => navigate('levels')}>
+                Levels
+              </button>
+            )}
+            {!fresh && (
+              <button className={styles.secondary} onClick={() => navigate('stats')}>
+                Stats
+              </button>
+            )}
+          </div>
 
-      <PatternNudge />
-      <InstallBanner />
+          <PatternNudge />
+        </div>
+        <InstallBanner />
+      </div>
     </div>
   );
 }

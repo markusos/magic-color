@@ -18,6 +18,20 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
+/* A short screen has no free space at the bottom, so the card follows the Home content and scrolls
+   with it instead of covering the buttons. The limit includes small phones in portrait, and larger
+   phones while the browser bars are visible. */
+@media (max-height: 700px) {
+  .banner {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    flex-shrink: 0;
+    margin-top: var(--space-3);
+  }
+}
+
 /* Shared inner layout (also used inside the Settings card). */
 .content {
   display: flex;
@@ -91,6 +105,7 @@
 
 /* iOS-style filled circular dismiss in the top-right corner. */
 .close {
+  composes: touchTarget from '../TouchTarget.module.css';
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);
