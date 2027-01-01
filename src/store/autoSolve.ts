@@ -17,21 +17,21 @@ import { solveMove, type SolveOutcome } from './solverWorker';
 import type { GameStore } from './gameStore';
 
 /**
- * Per-step A* budget for auto-solve (admin-only). Much larger than the hint's — it runs off-thread and
- * is wall-clock-bounded below, and the hardest hidden 15-tube boards need well over a million nodes to
- * surface even a first move. A move that still overflows this stops the run (with the "no move" notice).
+ * Per-step A* budget for auto-solve (admin-only). Five times the hint's, because an admin starts a run
+ * on purpose and watches it. Like the hint's, it bounds the memory: levels 188 and 200,
+ * which spend the whole hint budget, found their move here with 155 and 190 MB.
  */
-const AUTO_SOLVE_NODE_BUDGET = 20_000_000;
+const AUTO_SOLVE_NODE_BUDGET = 1_000_000;
 
 /** Delay between auto-solve moves so the solution plays out visibly, move by move. */
 const AUTO_SOLVE_DELAY_MS = 500;
 /**
- * Wall-clock backstop per move: if the off-thread solve hasn't answered in time, stop the run and show a
- * "timed out" notice. Generous — it runs off-thread with a Stop button, and the hardest concealed boards
- * legitimately need this long to search {@link AUTO_SOLVE_NODE_BUDGET} nodes for a first move.
+ * Wall-clock backstop per move: if the off-thread solve hasn't answered in time, stop the run. Generous,
+ * because it runs off-thread with a Stop button, and a slow device needs long for
+ * {@link AUTO_SOLVE_NODE_BUDGET} nodes.
  */
 const AUTO_SOLVE_MOVE_TIMEOUT_MS = 60_000;
-/** How long the auto-solve stop notice ("timed out" / "no further moves") stays up before fading. */
+/** How long the auto-solve stop notice ("reached its limit" / "no further moves") stays up before fading. */
 const AUTO_SOLVE_NOTICE_MS = 5_000;
 
 export interface AutoSolveDeps {
@@ -99,7 +99,7 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
       }
       set({ autoSolving: false });
     };
-    // Stop the run early (timed out / no move) with a transient on-screen notice.
+    // Stop the run early (limit reached / no move) with a transient on-screen notice.
     const halt = (message: string) => {
       finishRun();
       showNotice(message);
@@ -156,7 +156,7 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
           return;
         }
         if (outcome.kind !== 'move') {
-          halt(outcome.kind === 'timeout' ? 'Solver timed out' : 'No further moves');
+          halt(outcome.kind === 'timeout' ? 'Solver reached its limit' : 'No further moves');
           return;
         }
         const { move } = outcome;

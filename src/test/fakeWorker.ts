@@ -2,7 +2,7 @@
  * A stand-in for the hint worker. jsdom has no `Worker`, so a spec that needs the off-thread path
  * stubs this class in BEFORE it imports the solver or the store.
  */
-import type { HintMove, HintWorkerReply, HintWorkerRequest } from '../game/coreWasm';
+import type { HintMove, HintResult, HintWorkerReply, HintWorkerRequest } from '../game/coreWasm';
 
 export class FakeWorker {
   static all: FakeWorker[] = [];
@@ -36,9 +36,18 @@ export class FakeWorker {
     this.terminated = true;
   }
 
-  /** Deliver a reply, as the real worker does. Defaults to the newest request. */
-  reply(move: HintMove | null, id = this.lastRequest.id): void {
-    this.onmessage?.({ data: { id, move } } as MessageEvent<HintWorkerReply>);
+  /**
+   * Deliver a reply, as the real worker does: a move, `null` for a proven "no move", or `'budget'`.
+   * Defaults to the newest request.
+   */
+  reply(answer: HintMove | null | 'budget', id = this.lastRequest.id): void {
+    const result: HintResult =
+      answer === null
+        ? { kind: 'none' }
+        : answer === 'budget'
+          ? { kind: 'budget' }
+          : { kind: 'move', move: answer };
+    this.onmessage?.({ data: { id, result } } as MessageEvent<HintWorkerReply>);
   }
 
   /** Fail, as a worker does when its script or the wasm cannot load. */

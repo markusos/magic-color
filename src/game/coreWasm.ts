@@ -83,9 +83,8 @@ export interface HintWorkerRequest extends HintRequest {
 /** The hint worker's reply — the answer, tagged with the id of the request it belongs to. */
 export interface HintWorkerReply {
   id: number;
-  move: HintMove | null;
-  /** The complete answer behind `move`. `null` if the core cannot answer (see {@link wasmHint}). */
-  result?: HintResult | null;
+  /** `null` if the core cannot answer (see {@link wasmHint}). */
+  result: HintResult | null;
 }
 
 /** The core's "no color" sentinel (see core `types::NO_COLOR`). */

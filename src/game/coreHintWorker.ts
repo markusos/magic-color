@@ -18,8 +18,7 @@ self.onmessage = (e: MessageEvent<HintWorkerRequest>) => {
       return;
     }
     const result = wasmHint(state, hidden, overlays, maxNodes);
-    const move = result?.kind === 'move' ? result.move : null;
     // Echo the request id so the caller can tell this answer from a superseded solve's.
-    (self as unknown as Worker).postMessage({ id, move, result } satisfies HintWorkerReply);
+    (self as unknown as Worker).postMessage({ id, result } satisfies HintWorkerReply);
   });
 };
