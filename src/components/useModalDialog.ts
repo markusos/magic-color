@@ -1,7 +1,7 @@
 /**
  * Turns a rendered overlay into a real modal dialog for keyboard and screen-reader players.
  *
- * The app's overlays (the end-of-attempt panel, the chapter intro, the how-to/inspector popovers)
+ * The app's overlays (the end-of-attempt panel, the mechanic card, the how-to/inspector popovers)
  * were plain `<div>`s over a backdrop: visually modal, but focus stayed on whatever was behind them,
  * Tab walked straight out into the board, and Escape did nothing. `aria-modal` on the markup asserts
  * that focus is contained — this hook is what makes that assertion true:

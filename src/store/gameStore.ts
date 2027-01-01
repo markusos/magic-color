@@ -38,6 +38,7 @@ import type { Difficulty, GameState, Mechanic, Move } from '../game/types';
 import type { Backup } from './backup';
 import { createCampaign, type WriteOutcome } from './campaign';
 import { PROGRESS_KEY } from './progress';
+import { useOnboarding } from './onboarding';
 import { useSettings } from './settings';
 import type { CampaignStats } from './progressStats';
 import { deferAfterPaint } from './deferAfterPaint';
@@ -619,9 +620,10 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     },
   };
 
-  /** Show the wiped progress: default settings (in memory), no daily result, and level 1. */
+  /** Show the wiped progress: default settings and no seen cards (in memory), no daily result, and level 1. */
   const enterNewRun = () => {
     useSettings.getState().resetAll();
+    useOnboarding.getState().reset();
     refreshDaily();
     loadLevel(1);
   };

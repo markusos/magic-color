@@ -41,23 +41,24 @@ describe('settings store', () => {
     useSettings.getState().togglePatterns(); // restore patterns off
   });
 
-  it('records seen chapter intros idempotently and round-trips them', () => {
-    const start = useSettings.getState().seenChapters.length;
-    useSettings.getState().markChapterSeen(1);
-    useSettings.getState().markChapterSeen(1); // idempotent — no duplicate
-    expect(useSettings.getState().seenChapters.filter((c) => c === 1)).toEqual([1]);
-    expect(persisted()?.seenChapters).toContain(1);
-    useSettings.getState().markChapterSeen(2);
-    expect(useSettings.getState().seenChapters.length).toBe(start + 2);
+  // An older version of the app still reads this list from storage.
+  it('keeps the chapters that an older version recorded', () => {
+    useSettings.setState({ seenChapters: [1, 2] });
+    useSettings.getState().setSoundVolume(0.5);
+    expect(persisted()?.seenChapters).toEqual([1, 2]);
   });
 
   it('resetAll factory-resets every setting to its default (a clean-slate Start Over)', () => {
     // Dirty a spread of state: both preferences and onboarding flags.
     useSettings.getState().setSoundVolume(0.3);
     useSettings.getState().setMusicVolume(0.5);
-    useSettings.setState({ patterns: true, inspector: true, revealHidden: true, freePour: true });
-    useSettings.getState().markChapterSeen(1);
-    useSettings.getState().markChapterSeen(2);
+    useSettings.setState({
+      patterns: true,
+      inspector: true,
+      revealHidden: true,
+      freePour: true,
+      seenChapters: [1, 2],
+    });
     useSettings.getState().dismissPatternsNudge();
 
     useSettings.getState().resetAll();

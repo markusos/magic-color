@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useGameStore } from './gameStore';
+import { useOnboarding } from './onboarding';
 import { useSettings } from './settings';
 import { BAKED_LEVEL_COUNT, getLevel } from '../game/levelLoader';
 import { wasmStuck } from '../game/coreWasm';
@@ -108,7 +109,8 @@ describe('progression', () => {
   it('startOver is a clean-slate reset — wipes ALL storage and resets every in-memory store', () => {
     // Seed a thoroughly played-through, customized state across every storage key.
     store().loadLevel(5);
-    useSettings.getState().markChapterSeen(1);
+    useSettings.setState({ seenChapters: [1] });
+    useOnboarding.getState().markSeen(['hidden']);
     useSettings.getState().dismissPatternsNudge();
     useSettings.getState().setSoundVolume(0.2);
     useSettings.getState().setMusicVolume(0.5);
@@ -117,7 +119,6 @@ describe('progression', () => {
     // can be served from a shared origin, and resetting OUR progress must not take a co-tenant's
     // data with it.
     localStorage.setItem('some-other-key', 'x');
-    expect(useSettings.getState().seenChapters).toContain(1);
 
     store().startOver();
 
@@ -128,6 +129,7 @@ describe('progression', () => {
     // loads); every other key we own — settings, install dismissal — is gone, while the foreign key
     // is untouched.
     expect(localStorage.getItem('magic-color:settings:v1')).toBeNull();
+    expect(localStorage.getItem('magic-color:onboarding:v1')).toBeNull();
     expect(localStorage.getItem('magic-color:install-dismissed:v1')).toBeNull();
     expect(localStorage.getItem('some-other-key')).toBe('x');
     const progress = JSON.parse(localStorage.getItem('magic-color:v1') ?? '{}') as {
@@ -139,6 +141,7 @@ describe('progression', () => {
     // ...and every in-memory setting is back to its factory default, preferences included.
     const s = useSettings.getState();
     expect(s.seenChapters).toEqual([]);
+    expect(useOnboarding.getState().seenMechanics).toEqual([]);
     expect(s.patternsNudged).toBe(false);
     expect(s.soundVolume).toBeCloseTo(0.8);
     expect(s.musicVolume).toBe(0);

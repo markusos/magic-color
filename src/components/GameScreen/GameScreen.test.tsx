@@ -201,7 +201,7 @@ describe('focus after the end panel', () => {
   });
 });
 
-describe('the chapter card after a win', () => {
+describe('the mechanic card after a win', () => {
   // Both dialogs use one z-index, so the later one in the page is on top.
   it('covers the win panel that is still fading out', () => {
     vi.stubGlobal(
@@ -211,11 +211,18 @@ describe('the chapter card after a win', () => {
         disconnect() {}
       },
     );
-    useSettings.setState({ seenChapters: [] });
     setState({ level: 60, status: 'won' });
     render(<GameScreen />);
     const win = screen.getByRole('dialog');
-    act(() => useGameStore.setState({ level: 61, status: 'playing', loading: false }));
+    // A hidden cell on the opening board calls for the card.
+    act(() =>
+      useGameStore.setState({
+        level: 61,
+        status: 'playing',
+        loading: false,
+        initialHidden: [[true, false], []],
+      }),
+    );
     const card = screen.getByRole('dialog', { name: 'Hidden Colors' });
     expect(win).toBeInTheDocument();
     expect(win.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -81,6 +81,9 @@ const MECHANIC_SETS: readonly (readonly Mechanic[])[] = [
   ['hidden', 'funnel', 'ice'], // chapter 3 — + frozen tubes (cumulative)
 ];
 
+/** Every mechanic, in the order in which the campaign introduces them. */
+export const MECHANICS: readonly Mechanic[] = MECHANIC_SETS[MECHANIC_SETS.length - 1] ?? [];
+
 /** Highest chapter we actually have content for. */
 export const DEFINED_CHAPTERS = MECHANIC_SETS.length;
 
@@ -122,6 +125,11 @@ const BALANCED_DENSITY: MechanicDensity = { hidden: 0.3, funnel: 0.5, ice: 0.5 }
 export function signatureMechanic(chapter: number): Mechanic | null {
   const set = MECHANIC_SETS[Math.min(Math.max(0, chapter), DEFINED_CHAPTERS - 1)] ?? [];
   return set.length === 0 ? null : set[set.length - 1]!;
+}
+
+/** The chapter that introduces a mechanic: the first one that has it. */
+export function chapterIntroducing(mechanic: Mechanic): number {
+  return MECHANIC_SETS.findIndex((set) => set.includes(mechanic));
 }
 
 /**
