@@ -133,8 +133,12 @@ function start(): void {
   armUnlock();
 }
 
-/** Stop the loop and fade the bus to silence. */
+/**
+ * Stop the loop and fade the bus to silence. Settings call this at every boot with the music off, so
+ * return early when nothing plays: `getAudioContext` below would otherwise create a context.
+ */
 function stop(): void {
+  if (!started) return;
   started = false;
   if (timer) {
     clearInterval(timer);
