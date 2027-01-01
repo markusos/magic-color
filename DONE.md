@@ -208,6 +208,9 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   undo, hint and Go Back. An untouched board saves nothing, so a look at a board replaces no attempt. Restart and a win clear the
   slot. Not saved: random boards, the guided board, a live campaign level past the bake, and undone pours. Without the
   undone pours, a `stuck` board can come back as `playing`, and its panel then shows later.
+  Two tabs can play the same board. A tab compares each slot with the text that it last read or wrote. Another text is a
+  newer attempt, so the tab shows it and does not write or delete: on a `storage` event, on the return to the tab, and
+  before each action. This includes Restart. Its first tap shows the newer board, and a second one restarts it.
   A reload shows the board that was last on the screen, also an untouched one (`store/lastBoard.ts`). The key
   `magic-color:last-board` names it in `sessionStorage`, for this tab, and in `localStorage`, for a new tab or a closed
   app. After a win it names the frontier level. Without a usable name, and after a random board, the newest attempt shows.

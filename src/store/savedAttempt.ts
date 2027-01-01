@@ -5,6 +5,11 @@
  * A slot holds the opening board and the pours. A restore plays the pours through the core, which
  * rebuilds each board and refuses a pour that the rules do not allow. A slot that fails a check is
  * deleted, and the caller then loads a fresh board. Nothing here throws, commits or records.
+ *
+ * Several tabs can play the same board. Each tab keeps the text of each slot as it last read or wrote it
+ * (see {@link SeenSlots}). Another text for the same board is an attempt that another tab saved later, and
+ * the tab must take it over before it writes or deletes. The text decides and not `savedAt`, because two
+ * attempts can have the same time, and a clock can go back.
  */
 import { coreWasmReady, type HintMove } from '../game/coreWasm';
 import { isDateKey } from '../game/daily';
@@ -36,6 +41,12 @@ const SLOTS = ['campaign', 'replay', 'daily', 'archive'] as const;
 export type Slot = (typeof SLOTS)[number];
 
 const slotKey = (slot: Slot) => storageKey(`attempt:${slot}`);
+
+/** Whether `key` is the storage key of a slot. */
+export const isSlotKey = (key: string): boolean => SLOTS.some((slot) => slotKey(slot) === key);
+
+/** The stored text of each slot that one tab has put in play or written. Each store has its own. */
+export type SeenSlots = Map<Slot, string>;
 
 export interface SavedAttempt {
   v: typeof VERSION;
@@ -262,10 +273,15 @@ function savedLevelFields(saved: SavedAttempt): Omit<LevelFields, `initial${stri
   return isItsBoard ? levelFields(level) : null;
 }
 
-/** An attempt that is ready to go back in play. */
-export interface Resumable {
+/** An attempt as it is in its slot, with the stored text. */
+interface StoredAttempt {
   slot: Slot;
+  raw: string;
   saved: SavedAttempt;
+}
+
+/** An attempt that is ready to go back in play. */
+export interface Resumable extends StoredAttempt {
   fields: LevelFields & BoardFields;
 }
 
@@ -308,7 +324,7 @@ function removeSlot(slot: Slot): void {
  * The attempt in a slot, for the run `epoch`. An unreadable one and one from before "Start Over" are
  * deleted. A newer run is not for this tab: another tab started over, and this one does not know it yet.
  */
-function readSlot(slot: Slot, epoch: number): SavedAttempt | null {
+function readSlot(slot: Slot, epoch: number): StoredAttempt | null {
   let raw: string | null;
   try {
     raw = localStorage.getItem(slotKey(slot));
@@ -317,52 +333,67 @@ function readSlot(slot: Slot, epoch: number): SavedAttempt | null {
   }
   if (raw === null) return null;
   const saved = parseAttempt(raw);
-  if (saved && saved.epoch >= epoch) return saved.epoch === epoch ? saved : null;
+  if (saved && saved.epoch >= epoch) return saved.epoch === epoch ? { slot, raw, saved } : null;
   removeSlot(slot);
   return null;
 }
 
 /** The newest attempt of the run `epoch` that `isWanted` accepts and that can go on, or null. */
-export function newestAttempt(epoch: number, isWanted: (saved: SavedAttempt) => boolean): Resumable | null {
+export function newestAttempt(
+  epoch: number,
+  isWanted: (saved: SavedAttempt, stored: StoredAttempt) => boolean,
+): Resumable | null {
   // Without the core, no attempt can be checked. The start then fails, and the retry needs the slots.
   if (!coreWasmReady()) return null;
   const found = SLOTS.flatMap((slot) => {
-    const saved = readSlot(slot, epoch);
-    return saved && isWanted(saved) ? [{ slot, saved }] : [];
+    const stored = readSlot(slot, epoch);
+    return stored && isWanted(stored.saved, stored) ? [stored] : [];
   }).sort((a, b) => b.saved.savedAt - a.saved.savedAt);
-  for (const { slot, saved } of found) {
+  for (const stored of found) {
     try {
-      const fields = resume(saved);
-      if (fields) return { slot, saved, fields };
+      const fields = resume(stored.saved);
+      if (fields) return { ...stored, fields };
     } catch (err) {
       // The core refused the board. A damaged slot must never stop the start of the app.
       console.warn('[resume] the saved attempt is not usable', err);
     }
-    removeSlot(slot);
+    removeSlot(stored.slot);
   }
   return null;
 }
 
+/**
+ * The attempt on `board` that another tab saved after this tab last read or wrote it, or null. One that
+ * cannot go on, for example after a free pour, is deleted as at each other read.
+ */
+export const unseenAttempt = (board: AttemptId, epoch: number, seen: SeenSlots): Resumable | null =>
+  newestAttempt(epoch, (saved, { slot, raw }) => isSameBoard(saved, board) && seen.get(slot) !== raw);
+
 /** Whether a slot holds the daily board of the date `key`. */
 export const holdsDaily = (slot: Slot, key: string, epoch: number): boolean =>
-  readSlot(slot, epoch)?.dailyKey === key;
+  readSlot(slot, epoch)?.saved.dailyKey === key;
 
-/** Save an attempt. A failure is silent: the game goes on, and only a reload loses the board. */
-export function writeAttempt(slot: Slot, saved: SavedAttempt): void {
+/**
+ * Save an attempt. The caller has no {@link unseenAttempt} on that board. A failure is silent: the game goes
+ * on, and only a reload loses the board.
+ */
+export function writeAttempt(slot: Slot, saved: SavedAttempt, seen: SeenSlots): void {
+  const raw = JSON.stringify(saved);
   try {
-    localStorage.setItem(slotKey(slot), JSON.stringify(saved));
+    localStorage.setItem(slotKey(slot), raw);
   } catch {
     return; // Storage unavailable or full.
   }
+  seen.set(slot, raw);
   // The frontier can move past a level in play. Its attempt then changes the slot, and the old copy goes.
   const older = slot === 'replay' ? readSlot('campaign', saved.epoch) : null;
-  if (older && isSameBoard(older, saved)) removeSlot('campaign');
+  if (older && isSameBoard(older.saved, saved)) removeSlot('campaign');
 }
 
-/** Delete the saved attempt of one board, in each slot. Attempts of other boards stay. */
-export function clearAttempt(board: AttemptId, epoch: number): void {
+/** Delete the saved attempt of one board, in each slot. Other boards and unseen attempts stay. */
+export function clearAttempt(board: AttemptId, epoch: number, seen: SeenSlots): void {
   for (const slot of SLOTS) {
-    const saved = readSlot(slot, epoch);
-    if (saved && isSameBoard(saved, board)) removeSlot(slot);
+    const stored = readSlot(slot, epoch);
+    if (stored && isSameBoard(stored.saved, board) && seen.get(slot) === stored.raw) removeSlot(slot);
   }
 }
