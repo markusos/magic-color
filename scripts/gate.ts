@@ -19,6 +19,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { installedChromium } from './chromium';
+import { COMMITTED_LEVELS_DIR } from './committedLevels';
 
 export type StepStatus = 'pass' | 'fail' | 'skip';
 
@@ -46,7 +47,7 @@ export interface StepDef {
 }
 
 export interface GateContext {
-  /** Directory that may hold baked-level artifacts for the `verify` self-check. */
+  /** A bake folder that `verify` also checks when it exists. */
   bakeDir: string;
   /** The installed Chromium, if any. Without one, the `e2e` step skips locally and fails in CI. */
   chromium: string | undefined;
@@ -63,8 +64,11 @@ export interface GateContext {
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const npmRun = (script: string): Command => ({ cmd: npm, args: ['run', script] });
 
-/** The compiled `verify` binary the baked-level self-check invokes. */
-const VERIFY_BIN = './target/release/verify';
+/** Check one folder of level artifacts. The debug build is enough: `verify` replays, it does not search. */
+const verify = (dir: string): Command => ({
+  cmd: 'cargo',
+  args: ['run', '--quiet', '--bin', 'verify', '--', dir],
+});
 
 /**
  * The ordered gate steps, tagged with their lane. Kept as data so CI can introspect/select them.
@@ -118,17 +122,11 @@ export function gateSteps(): StepDef[] {
     {
       id: 'verify',
       lane: 'core',
-      label: 'verify — baked levels: golden winning lines + static invariants',
-      skip: (ctx) =>
-        existsSync(`${ctx.bakeDir}/levels.json`)
-          ? null
-          : `no artifacts at ${ctx.bakeDir} — produce them with: npm run build:levels`,
+      label: 'verify — committed levels: winning lines + static invariants',
       commands: (ctx) => {
-        const cmds: Command[] = [];
-        if (!existsSync(VERIFY_BIN)) {
-          cmds.push({ cmd: 'cargo', args: ['build', '--release', '--bin', 'verify'] });
-        }
-        cmds.push({ cmd: VERIFY_BIN, args: [ctx.bakeDir] });
+        const cmds = [npmRun('levels:export'), verify(COMMITTED_LEVELS_DIR)];
+        // A fresh bake can differ from the committed levels, so check it too when it is there.
+        if (existsSync(`${ctx.bakeDir}/levels.json`)) cmds.push(verify(ctx.bakeDir));
         return cmds;
       },
     },

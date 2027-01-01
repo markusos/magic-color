@@ -9,14 +9,17 @@
  *
  *   1. build the native bake binary (release — favors runtime; the bake is a long batch job)
  *   2. run it into ./bake-out (levels.json + provenance.json + golden-lines.json)
- *   3. emit the committed modules from that output (levels.data.ts / levels.meta.ts / provenance json)
+ *   3. emit the committed files from that output (levels.data.ts / levels.meta.ts / provenance json /
+ *      levels.golden.json)
  *   4. emit the dev-only levels.provenance.ts module
- *   5. archive the provenance sidecar into the per-build-hash history
+ *   5. verify the files from step 3 with the native `verify` binary, as the gate does
+ *   6. archive the provenance sidecar into the build history, if the levels changed
  *
- * Kept identical to the former `build:levels` npm chain so the output is unchanged.
+ * `verify` runs before the archive step, so a bad bake never enters the history.
  */
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { COMMITTED_LEVELS_DIR } from './committedLevels';
 
 /** Project-local `tsx` binary, so the emit steps run regardless of how this module was launched. */
 const tsx = fileURLToPath(
@@ -38,6 +41,8 @@ const steps: Step[] = [
     args: ['scripts/emit-baked-from-rust.ts', 'bake-out'],
   },
   { name: 'emit levels.provenance.ts', cmd: tsx, args: ['scripts/emit-provenance.ts'] },
+  { name: 'export the committed levels', cmd: tsx, args: ['scripts/export-committed-levels.ts'] },
+  { name: 'verify them', cmd: './target/release/verify', args: [COMMITTED_LEVELS_DIR] },
   { name: 'archive provenance report', cmd: tsx, args: ['scripts/archive-report.ts'] },
 ];
 

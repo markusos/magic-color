@@ -17,4 +17,8 @@ describe('gate step guards', () => {
     expect(skipReason('e2e', { chromium: undefined, isCI: false })).toMatch(/playwright install/);
     expect(skipReason('e2e', { chromium: undefined, isCI: true })).toBeNull();
   });
+
+  it('always verifies the committed levels, with or without a bake', () => {
+    expect(skipReason('verify', { bakeDir: '/does/not/exist' })).toBeNull();
+  });
 });
