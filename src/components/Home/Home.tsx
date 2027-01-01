@@ -17,10 +17,8 @@ import styles from './Home.module.css';
  * Difficulty is driven by the level number now (no tier selector).
  */
 export function Home() {
-  const level = useGameStore((s) => s.level);
-  const mode = useGameStore((s) => s.mode);
   const furthest = useGameStore((s) => s.furthest);
-  const loadLevel = useGameStore((s) => s.loadLevel);
+  const continueCampaign = useGameStore((s) => s.continueCampaign);
   const playRandom = useGameStore((s) => s.playRandom);
   const playDaily = useGameStore((s) => s.playDaily);
   const dailyStreak = useGameStore((s) => s.dailyStreak);
@@ -64,11 +62,8 @@ export function Home() {
     if (outcome === 'copied') setCopied(true);
   };
 
-  // Resume the campaign frontier. Only preserve the in-progress board when we're already in
-  // campaign mode on the furthest level; otherwise (e.g. after playing the daily or a random
-  // board) the mounted board belongs to a different mode and must be reloaded.
   const onPlay = () => {
-    if (mode !== 'campaign' || level !== furthest) loadLevel(furthest);
+    continueCampaign();
     navigate('play');
   };
 

@@ -1,9 +1,17 @@
-import { useId, type RefObject } from 'react';
-import { useGameStore } from '../../store/gameStore';
+import { useId, type ComponentProps, type ComponentType, type RefObject } from 'react';
+import { type GameMode, useGameStore } from '../../store/gameStore';
 import { rateAttempt } from '../../game/stars';
 import { Modal } from '../Modal';
+import { GuideWinPanel } from './GuideWinPanel';
 import { WinPanel } from './WinPanel';
 import { DeadEndPanel } from './DeadEndPanel';
+
+const WIN_PANELS: Record<GameMode, ComponentType<ComponentProps<typeof WinPanel>>> = {
+  campaign: WinPanel,
+  endless: WinPanel,
+  daily: WinPanel,
+  guide: GuideWinPanel,
+};
 
 /**
  * The end-of-attempt modal: when it is up, and the attempt's final score. The two outcomes render
@@ -12,6 +20,7 @@ import { DeadEndPanel } from './DeadEndPanel';
  */
 export function Overlay({ boardRef }: { boardRef?: RefObject<HTMLElement | null> }) {
   const status = useGameStore((s) => s.status);
+  const WinContents = WIN_PANELS[useGameStore((s) => s.mode)];
   const moves = useGameStore((s) => s.moves.length);
   const undos = useGameStore((s) => s.undos);
   const optimal = useGameStore((s) => s.optimal);
@@ -25,7 +34,7 @@ export function Overlay({ boardRef }: { boardRef?: RefObject<HTMLElement | null>
   return (
     <Modal open={status !== 'playing'} titleId={titleId} fallbackFocusRef={boardRef}>
       {status === 'won' ? (
-        <WinPanel stars={stars} score={score} titleId={titleId} />
+        <WinContents stars={stars} score={score} titleId={titleId} />
       ) : (
         <DeadEndPanel stuck={status === 'stuck'} titleId={titleId} />
       )}

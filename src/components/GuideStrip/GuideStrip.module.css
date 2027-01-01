@@ -1,0 +1,40 @@
+.strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 420px;
+  margin: var(--space-2) auto;
+}
+
+/* Always two lines high, also with a short text or none, so the board below never moves. */
+.text {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 2.6em;
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+/* Visually hidden, but still in the accessibility tree. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--text-dim);
+}

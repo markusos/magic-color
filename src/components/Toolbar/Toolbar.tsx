@@ -13,6 +13,8 @@ export function Toolbar() {
   // While a live board generates, the bar sits under the spinner with no board to act on — every
   // control would target the level that's already been replaced. Disable the lot until it lands.
   const loading = useGameStore((s) => s.loading);
+  // The guided board marks the next pour itself.
+  const guided = useGameStore((s) => s.mode === 'guide');
   const hintLoading = useGameStore((s) => s.hintLoading);
   const hintUnavailable = useGameStore((s) => s.hintUnavailable);
   const hintTimedOut = useGameStore((s) => s.hintUnavailableReason === 'timeout');
@@ -39,7 +41,7 @@ export function Toolbar() {
         )}
         <button
           onClick={requestHint}
-          disabled={loading || status !== 'playing' || hintLoading}
+          disabled={loading || status !== 'playing' || hintLoading || guided}
           title="Show a hint"
         >
           {hintLoading ? (

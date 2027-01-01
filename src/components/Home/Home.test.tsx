@@ -17,7 +17,6 @@ function setState(overrides: Partial<Parameters<typeof useGameStore.setState>[0]
     dailyStreak: 0,
     dailyResult: null,
     campaignComplete: false,
-    loadLevel: vi.fn(),
     playRandom: vi.fn(),
     playDaily: vi.fn(),
     refreshDaily: vi.fn(),
@@ -60,21 +59,26 @@ describe('primary action', () => {
 });
 
 describe('continue reloads only when needed', () => {
+  beforeEach(() => {
+    useGameStore.setState(useGameStore.getInitialState());
+    resetStore();
+    useGameStore.getState().unlockUpTo(12);
+  });
+
   it('reloads the frontier board when arriving from another mode', async () => {
-    const loadLevel = vi.fn();
-    setState({ mode: 'daily', level: 3, furthest: 12, loadLevel });
+    useGameStore.setState({ mode: 'daily', level: 12 });
     render(<Home />);
     await userEvent.click(screen.getByRole('button', { name: 'Continue · Level 12' }));
-    expect(loadLevel).toHaveBeenCalledWith(12);
+    expect(useGameStore.getState()).toMatchObject({ mode: 'campaign', level: 12 });
     expect(window.location.hash).toBe('#/play');
   });
 
   it('keeps the in-progress board when already on the frontier level', async () => {
-    const loadLevel = vi.fn();
-    setState({ mode: 'campaign', level: 12, furthest: 12, loadLevel });
+    useGameStore.getState().loadLevel(12);
+    const { current } = useGameStore.getState();
     render(<Home />);
     await userEvent.click(screen.getByRole('button', { name: 'Continue · Level 12' }));
-    expect(loadLevel).not.toHaveBeenCalled();
+    expect(useGameStore.getState().current).toBe(current);
     expect(window.location.hash).toBe('#/play');
   });
 });
