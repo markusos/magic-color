@@ -149,6 +149,14 @@ describe('createCampaign', () => {
       expect(c.furthest).toBe(BAKED_LEVEL_COUNT);
     });
 
+    it('a result past the last baked level unlocks nothing', () => {
+      localStorage.setItem(
+        'magic-color:v1',
+        JSON.stringify({ version: 1, current: 3, best: { 2: 9, [BAKED_LEVEL_COUNT + 1]: 9 }, stars: {} }),
+      );
+      expect(createCampaign().furthest).toBe(3);
+    });
+
     it('heals a save that lost its unlock', () => {
       localStorage.setItem(
         'magic-color:v1',

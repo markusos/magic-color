@@ -39,6 +39,11 @@ export interface Progress {
    * Which run this is: 0 for a player who never used "Start Over", else the time of the last one (ms).
    * A tab that still holds the progress from before the wipe has a smaller epoch, so its copy loses
    * (see {@link reconcileProgress}).
+   *
+   * LIMIT: a tab that still runs an app version without this field drops it on every write. After a
+   * "Start Over", its blob reads as epoch 0. An open tab of this version then treats the blob as the
+   * older run and discards what that tab recorded. If no such tab is open, the next load accepts the
+   * blob, and with it any wiped progress that the old tab still held. This ends when that tab reloads.
    */
   epoch: number;
 }
@@ -58,16 +63,21 @@ function defaults(): Progress {
 
 const asStars = (n: number): Stars => Math.min(3, Math.max(1, Math.floor(n))) as Stars;
 
+/** JSON can hold 1e999, which parses to Infinity and serializes as null. Accept only usable numbers. */
+const isUsable = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(Math.floor(value));
+
 /** A whole number of at least `min`, or `min` when the value is missing or malformed. */
 const asCount = (value: unknown, min = 0): number =>
-  typeof value === 'number' ? Math.max(min, Math.floor(value)) : min;
+  isUsable(value) ? Math.max(min, Math.floor(value)) : min;
 
-/** Parse a per-level map, keeping only the numeric entries. */
+/** Parse a per-level map, keeping only usable numbers for whole levels from 1. */
 function asLevelMap<T extends number>(value: unknown, convert: (n: number) => T): Record<number, T> {
   const out: Record<number, T> = {};
   if (!value || typeof value !== 'object') return out;
-  for (const [level, raw] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof raw === 'number') out[Number(level)] = convert(raw);
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    const level = Number(key);
+    if (Number.isSafeInteger(level) && level >= 1 && isUsable(raw)) out[level] = convert(raw);
   }
   return out;
 }
@@ -79,7 +89,7 @@ function asDaily(value: unknown): Record<string, DailyRecord> {
   for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
     if (!raw || typeof raw !== 'object') continue;
     const { stars, moves } = raw as { stars?: unknown; moves?: unknown };
-    if (typeof stars !== 'number' || typeof moves !== 'number') continue;
+    if (!isUsable(stars) || !isUsable(moves)) continue;
     out[key] = { stars: asStars(stars), moves: Math.max(0, Math.floor(moves)) };
   }
   return out;
@@ -107,33 +117,35 @@ export function parseProgress(raw: string): Progress | null {
   };
 }
 
-/** Copy an unreadable blob aside, because the next {@link saveProgress} replaces it. */
+/** Make sure that an unreadable blob has a copy. Throws when the copy cannot be written. */
 function backUpUnreadable(raw: string): void {
   const first = localStorage.getItem(FIRST_BACKUP_KEY);
-  if (first === null) localStorage.setItem(FIRST_BACKUP_KEY, raw);
-  else if (first !== raw) localStorage.setItem(LATEST_BACKUP_KEY, raw);
+  if (first === raw || localStorage.getItem(LATEST_BACKUP_KEY) === raw) return;
+  localStorage.setItem(first === null ? FIRST_BACKUP_KEY : LATEST_BACKUP_KEY, raw);
 }
 
 /**
  * Load progress. Returns fresh defaults when nothing is stored, when storage is unavailable, and when
- * this version cannot read the blob. In the last case the original text is copied aside first.
+ * this version cannot read the blob. {@link saveProgress} keeps a copy of such a blob.
  */
 export function loadProgress(): Progress {
   try {
     const raw = localStorage.getItem(PROGRESS_KEY);
-    if (!raw) return defaults();
-    const progress = parseProgress(raw);
-    if (progress) return progress;
-    backUpUnreadable(raw);
+    return (raw && parseProgress(raw)) || defaults();
   } catch {
-    // Storage unavailable — play from defaults.
+    return defaults(); // storage unavailable
   }
-  return defaults();
 }
 
-/** Persist progress. Silently no-ops if storage is unavailable. */
+/**
+ * Persist progress. An unreadable blob is copied aside before this replaces it. When that copy cannot be
+ * written (storage full), nothing is written: the original stays, and play continues in memory. Silently
+ * no-ops if storage is unavailable.
+ */
 export function saveProgress(progress: Progress): void {
   try {
+    const stored = localStorage.getItem(PROGRESS_KEY);
+    if (stored && !parseProgress(stored)) backUpUnreadable(stored);
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
   } catch {
     // Storage unavailable (private mode / quota) — progress just won't survive a reload.
@@ -190,7 +202,8 @@ function union<K extends PropertyKey, V>(
 ): Record<K, V> {
   const out = { ...a };
   for (const key of Object.keys(b) as K[]) {
-    out[key] = Object.hasOwn(a, key) ? pick(a[key], b[key]) : b[key];
+    // Not `Object.hasOwn`: the oldest browsers in the build target lack it.
+    out[key] = Object.prototype.hasOwnProperty.call(a, key) ? pick(a[key], b[key]) : b[key];
   }
   return out;
 }

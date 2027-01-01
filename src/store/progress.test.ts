@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   clearProgress,
   loadProgress,
@@ -89,6 +89,26 @@ describe('progress persistence', () => {
       }),
     );
     expect(loadProgress().daily).toEqual({ good: { stars: 3, moves: 5 } });
+  });
+
+  it('accepts only whole levels from 1, and only finite numbers', () => {
+    const read = parseProgress(
+      '{"version":1,"current":1e999,"best":{"5":9,"2.5":9,"0":9,"-3":9,"x":9,"6":1e999},' +
+        '"stars":{"5":3,"2.5":3},"hintsUsed":1e999,"epoch":1e999,' +
+        '"daily":{"2026-06-24":{"stars":3,"moves":1e999}}}',
+    );
+    expect(read).toEqual(base({ best: { 5: 9 }, stars: { 5: 3 } }));
+  });
+
+  // The build targets Safari 15.0 and Chrome 89, and nothing polyfills newer functions.
+  it('merges in a browser without Object.hasOwn', () => {
+    const original = Object.getOwnPropertyDescriptor(Object, 'hasOwn');
+    Reflect.deleteProperty(Object, 'hasOwn');
+    try {
+      expect(mergeProgress(base({ best: { 1: 9 } }), base({ best: { 1: 7 } })).best).toEqual({ 1: 7 });
+    } finally {
+      if (original) Object.defineProperty(Object, 'hasOwn', original);
+    }
   });
 
   it('tallies hints immutably', () => {
@@ -193,20 +213,40 @@ describe('progress persistence', () => {
     it('keeps the first copy and the latest copy', () => {
       for (const raw of ['first', 'second', 'third', 'third']) {
         localStorage.setItem(KEY, raw);
-        loadProgress();
+        saveProgress(loadProgress());
       }
       expect(backups().sort()).toEqual(['first', 'third']);
     });
 
+    it('leaves the original in place while the copy cannot be written', () => {
+      localStorage.setItem(KEY, 'the only copy');
+      const real = globalThis.localStorage;
+      const full: Partial<Storage> = {
+        getItem: (key) => real.getItem(key),
+        setItem: (key, value) => {
+          if (key !== KEY) throw new DOMException('full', 'QuotaExceededError');
+          real.setItem(key, value);
+        },
+      };
+      vi.stubGlobal('localStorage', full);
+      try {
+        saveProgress(base({ current: 2 }));
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      expect(localStorage.getItem(KEY)).toBe('the only copy');
+    });
+
     it('makes no copy of a readable blob', () => {
       saveProgress(base({ current: 4 }));
-      loadProgress();
+      saveProgress(base({ current: 5 }));
       expect(backups()).toEqual([]);
     });
 
     it('clearProgress removes the copies too', () => {
       localStorage.setItem(KEY, 'not json');
-      loadProgress();
+      saveProgress(loadProgress());
+      expect(backups()).toHaveLength(1);
       clearProgress();
       expect(localStorage.length).toBe(0);
     });
