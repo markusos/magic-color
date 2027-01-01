@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { CalendarDays, Check, Flame, Settings as SettingsIcon, Share } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { navigate } from '../../useHashRoute';
 import { GAME_URL } from '../../game/daily';
 import { isStandaloneDisplay } from '../../install/installState';
-import { shareOrCopy } from '../../share';
 import { hasProgress } from '../../store/progressStats';
 import { InstallBanner } from '../InstallBanner/InstallBanner';
 import { PatternNudge } from '../PatternNudge/PatternNudge';
+import { useShare } from '../useShare';
 import corner from '../CornerButton.module.css';
 import styles from './Home.module.css';
 
@@ -28,7 +28,7 @@ export function Home() {
   const fresh = furthest <= 1;
   // A Home Screen app that starts empty may belong to a player with progress in the browser.
   const offerRestore = useGameStore((s) => !hasProgress(s.campaignStats())) && isStandaloneDisplay();
-  const [copied, setCopied] = useState(false);
+  const { share, copied, failureText } = useShare();
 
   // The daily rolls over at 00:00 UTC, and an installed PWA can sit on this screen right through it —
   // so re-read the stored result whenever Home is shown, rather than trusting the snapshot the store
@@ -43,24 +43,13 @@ export function Home() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [refreshDaily]);
 
-  // Revert the "copied" confirmation after a moment. An effect rather than a bare timeout in the
-  // handler: tapping Play inside those two seconds unmounts Home, and the cleanup cancels the
-  // pending reset instead of leaving it to fire against an unmounted component.
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  // Share the game: the native share sheet on phones, a clipboard copy of the link elsewhere.
-  const onShare = async () => {
-    const outcome = await shareOrCopy({
+  // Share the game itself. The daily result has its own button on the win panel.
+  const onShare = () =>
+    void share({
       title: 'Magic Color',
       text: 'Sort the colors. One tube at a time.',
       url: GAME_URL,
     });
-    if (outcome === 'copied') setCopied(true);
-  };
 
   const onPlay = () => {
     continueCampaign();
@@ -81,8 +70,8 @@ export function Home() {
     <div className={styles.home}>
       <button
         className={`${corner.button} ${corner.left} ${styles.cornerLink}`}
-        onClick={() => void onShare()}
-        aria-label={copied ? 'Link copied' : 'Share Magic Color'}
+        onClick={onShare}
+        aria-label="Share Magic Color"
       >
         {copied ? (
           <Check size={24} strokeWidth={2} aria-hidden />
@@ -90,6 +79,9 @@ export function Home() {
           <Share size={24} strokeWidth={2} aria-hidden />
         )}
       </button>
+      <p className={styles.shareStatus} role="status">
+        {copied ? 'Copied!' : failureText}
+      </p>
 
       <button
         className={`${corner.button} ${corner.right} ${styles.cornerLink}`}

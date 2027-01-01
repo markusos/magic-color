@@ -3,11 +3,9 @@
  * and whichever action the mode offers — Next Level, Next Board, or the daily's Share / Home pair.
  *
  * Split from {@link Overlay}, which now owns only what BOTH end states share (visibility and the
- * score). Nearly all of the former file's weight — the three confetti tiers, the
- * praise ladder, the clipboard round-trip and its "Copied!" countdown — was win-specific and had
- * nothing to do with the dead-end alert it sat next to.
+ * score). Nearly all of the former file's weight — the three confetti tiers, the praise ladder, the
+ * share button — was win-specific and had nothing to do with the dead-end alert it sat next to.
  */
-import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Home, Share, Trophy } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
@@ -16,6 +14,7 @@ import { navigate } from '../../useHashRoute';
 import type { Stars as StarCount } from '../../game/stars';
 import { Stars } from '../Stars/Stars';
 import { Confetti } from '../Confetti/Confetti';
+import { useShare } from '../useShare';
 import modal from '../Modal.module.css';
 import styles from './Overlay.module.css';
 
@@ -27,7 +26,7 @@ export function WinPanel({ stars, score, titleId }: { stars: StarCount; score: n
   const endlessStreak = useGameStore((s) => s.endlessStreak);
   const dailyKey = useGameStore((s) => s.dailyKey);
   const dailyStreak = useGameStore((s) => s.dailyStreak);
-  const [copied, setCopied] = useState(false);
+  const { share, copied, failureText } = useShare();
 
   const endless = mode === 'endless';
   const daily = mode === 'daily';
@@ -41,25 +40,10 @@ export function WinPanel({ stars, score, titleId }: { stars: StarCount; score: n
           ? 'Nicely done!'
           : 'Level Complete!';
 
-  // Revert the "Copied" confirmation after a moment so a second share reads clearly. An effect
-  // rather than a bare timeout in the handler: the panel can be dismissed (Home, Next Level) inside
-  // those two seconds, and the cleanup cancels the pending reset instead of leaving it to fire
-  // against an unmounted component.
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  // Copy the shareable daily result to the clipboard (backendless sharing — see PLAN.md B2).
-  const onShare = async () => {
+  const onShare = () => {
     if (!dailyKey) return;
-    try {
-      await navigator.clipboard.writeText(dailyShareText(dailyKey, { stars, moves: score }));
-      setCopied(true);
-    } catch {
-      // Clipboard unavailable (insecure context / denied) — leave the button in its default state.
-    }
+    // No `url`: the text already ends with the address.
+    void share({ title: 'Magic Color', text: dailyShareText(dailyKey, { stars, moves: score }) });
   };
 
   return (
@@ -104,7 +88,7 @@ export function WinPanel({ stars, score, titleId }: { stars: StarCount; score: n
               {dailyStreak} day{dailyStreak === 1 ? '' : 's'} in a row
             </p>
           )}
-          <button className={modal.primary} onClick={() => void onShare()}>
+          <button className={modal.primary} onClick={onShare}>
             {copied ? (
               <>
                 <Check size={18} strokeWidth={2} aria-hidden />
@@ -117,6 +101,9 @@ export function WinPanel({ stars, score, titleId }: { stars: StarCount; score: n
               </>
             )}
           </button>
+          <p className={styles.shareStatus} role="status">
+            {failureText}
+          </p>
           <button className={styles.secondary} onClick={() => navigate('home')}>
             <Home size={18} strokeWidth={2} aria-hidden />
             Home

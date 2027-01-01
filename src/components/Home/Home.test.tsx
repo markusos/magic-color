@@ -148,11 +148,16 @@ describe('secondary navigation', () => {
     expect(window.location.hash).toBe('#/settings');
   });
 
-  it('Share invokes the share helper and confirms on copy', async () => {
+  it.each([
+    ['shared', ''],
+    ['copied', 'Copied!'],
+    ['cancelled', ''],
+    ['failed', 'Could not share. Try again.'],
+  ] as const)('Share: the result "%s" shows "%s"', async (outcome, text) => {
+    vi.mocked(shareOrCopy).mockResolvedValueOnce(outcome);
     render(<Home />);
     await userEvent.click(screen.getByRole('button', { name: 'Share Magic Color' }));
     expect(shareOrCopy).toHaveBeenCalledOnce();
-    // A clipboard copy flips the button to its "Link copied" confirmation.
-    expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
+    expect(screen.getByRole('status').textContent).toBe(text);
   });
 });
