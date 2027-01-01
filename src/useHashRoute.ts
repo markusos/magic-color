@@ -33,13 +33,12 @@ function subscribe(onChange: () => void): () => void {
   return () => window.removeEventListener('hashchange', onChange);
 }
 
+/** The current screen, for code outside React. */
+export const currentScreen = (): Screen => parse(window.location.hash);
+
 /** The current screen, re-rendering on hash changes. */
 export function useScreen(): Screen {
-  return useSyncExternalStore(
-    subscribe,
-    () => parse(window.location.hash),
-    () => 'home',
-  );
+  return useSyncExternalStore(subscribe, currentScreen, () => 'home');
 }
 
 /** Navigate to a screen by setting the hash (adds a history entry, so Back works). */

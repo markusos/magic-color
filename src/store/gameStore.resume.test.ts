@@ -24,6 +24,11 @@ type SlotName = 'campaign' | 'replay' | 'daily' | 'archive';
 const KEY = (slot: SlotName) => `magic-color:attempt:${slot}`;
 const rawSlot = (slot: SlotName) => localStorage.getItem(KEY(slot));
 const savedSlot = (slot: SlotName) => JSON.parse(rawSlot(slot) ?? 'null') as SavedAttempt | null;
+/** Start as if no board was on the screen yet, for example after an update from an older version. */
+const forgetLastBoard = () => {
+  sessionStorage.clear();
+  localStorage.removeItem('magic-color:last-board');
+};
 const atLevel = (current: number) => ({ v1: { version: 1, current, best: {}, stars: {} } });
 
 const overlaysOf = ({ hidden, funnels, ice }: GameStore) => ({ hidden, funnels, ice });
@@ -156,6 +161,7 @@ describe('random play with reloads', () => {
       const random = mulberry32(level);
       vi.spyOn(Math, 'random').mockImplementation(mulberry32(level + 1));
       localStorage.clear();
+      sessionStorage.clear();
       const store = bootStore(atLevel(level));
       mechanicsOnBoard(overlaysOf(store.getState())).forEach((m) => seen.add(m));
       pourAny(store, 1);
@@ -192,6 +198,7 @@ describe('random play with reloads', () => {
         pour(store, move.from, move.to);
       }
       localStorage.clear();
+      sessionStorage.clear();
     }
     expect([...seen].sort()).toEqual(['deadlocked', 'playing', 'stuck']);
   });
@@ -297,6 +304,7 @@ describe('a win', () => {
     const pours = line.map(({ from, to }) => [from, to]);
     const daily = dailyAttempt(board([['r', 'r'], ['r'], []], 3), { savedAt: Date.now(), pours: [[1, 0]] });
 
+    forgetLastBoard();
     const store = bootStore({ 'attempt:campaign': { ...saved, pours }, 'attempt:daily': daily });
     expect(store.getState()).toMatchObject({ mode: 'campaign', level: 2, status: 'playing', moves: [] });
     expect(store.getState()).toMatchObject({ furthest: 2, best: null, bestStars: null, dailyResult: null });
@@ -417,6 +425,7 @@ describe('a slot that cannot be used', () => {
   ])('with %s is deleted, and the level starts fresh with the progress intact', (_name, slot) => {
     const damaged = slot();
     localStorage.clear();
+    sessionStorage.clear();
     const store = bootStore({
       v1: { version: 1, current: 200, best: { 199: 30 }, stars: { 199: 2 }, hintsUsed: 4 },
       'attempt:campaign': damaged,
@@ -445,6 +454,7 @@ describe('a slot that cannot be used', () => {
     const { current } = first.getState();
     first.getState().loadLevel(3);
     pourAny(first, 1);
+    forgetLastBoard();
     const store = bootStore({ 'attempt:replay': 'x' });
     expect(store.getState()).toMatchObject({ level: 5, current });
   });

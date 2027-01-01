@@ -208,6 +208,10 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   undo, hint and Go Back. An untouched board saves nothing, so a look at a board replaces no attempt. Restart and a win clear the
   slot. Not saved: random boards, the guided board, a live campaign level past the bake, and undone pours. Without the
   undone pours, a `stuck` board can come back as `playing`, and its panel then shows later.
+  A reload shows the board that was last on the screen, also an untouched one (`store/lastBoard.ts`). The key
+  `magic-color:last-board` names it in `sessionStorage`, for this tab, and in `localStorage`, for a new tab or a closed
+  app. After a win it names the frontier level. Without a usable name, and after a random board, the newest attempt shows.
+  An untouched daily board is dealt again only at `#/play`, because the generation blocks the page.
 - **Campaign finale and chapter summaries** (2027-01-01) — the win panel names the end of a chapter (60, 120, 180) and
   of the campaign (240), with the star totals (`components/Overlay/campaignEnd.ts`). Each level of the chapter, or of
   the campaign, needs a star. After an admin unlock with gaps, the normal win panel shows. Nothing is stored, so a replay

@@ -2,8 +2,8 @@
  * Zustand store: the bridge between the pure engine and the React UI. It owns the mutable
  * session state (current board, undo history, selection, status) and the player's campaign
  * position (which level), delegating every rule decision to the engine, every level recipe to
- * `progression`, all progress to the `campaign` service, and the unfinished attempts to `savedAttempt` —
- * the store itself never touches localStorage.
+ * `progression`, all progress to the `campaign` service, the unfinished attempts to `savedAttempt`, and the
+ * name of the board on the screen to `lastBoard` — the store itself never touches localStorage.
  *
  * Progression is a single linear track: `level` is the player's global position and the board is
  * regenerated from it on demand. The reached level and best scores live in `campaign`, which the
@@ -67,7 +67,9 @@ import {
   toSavedAttempt,
   writeAttempt,
 } from './savedAttempt';
+import { type LastBoard, readLastBoard, writeLastBoard } from './lastBoard';
 import { askToKeepStorage } from '../persistStorage';
+import { currentScreen } from '../useHashRoute';
 import { clearOwnedStorage } from '../storage';
 
 export type { GameStatus };
@@ -383,9 +385,25 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
       MODES[get().mode].recordWin();
       if (get().mode !== 'guide') askToKeepStorage(); // now there is a record to keep
       // The attempt is over. When the browser refused the record, a reload needs the attempt to win again.
-      if (campaign.stored) clearAttempt(get(), campaign.epoch);
+      if (campaign.stored) {
+        clearAttempt(get(), campaign.epoch);
+        // A reload does not show a won board again. It shows the level that the campaign goes on with.
+        if (get().mode !== 'endless') rememberBoard(frontierBoard());
+      }
     }
   };
+
+  /** Record which board a reload shows. A tab that missed a "Start Over" has no board of the new run. */
+  const rememberBoard = (board: LastBoard) => {
+    if (campaign.refresh()) writeLastBoard(board, campaign.epoch);
+  };
+
+  const frontierBoard = (): LastBoard => ({
+    mode: 'campaign',
+    level: campaign.furthest,
+    dailyKey: null,
+    dailyLate: false,
+  });
 
   /** Play a pour that the core has decided. */
   const applyPour = (pour: Pour) => commit(afterPour(get(), pour));
@@ -497,6 +515,15 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     ...progressMirror(),
   });
 
+  /** What the spinner shows before a daily board exists. `applyDaily` sets the real phase. */
+  const pendingDaily = (key: string, late: boolean) => ({
+    mode: 'daily' as const,
+    dailyKey: key,
+    dailyLate: late,
+    phase: 'hard' as const,
+    mechanics: mechanicsForLevel(MAX_UNLOCK_LEVEL),
+  });
+
   /** The daily has no per-level best or stars. */
   const dailyFields = (key: string) => ({
     mode: 'daily' as const,
@@ -536,11 +563,8 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     dailyLate: saved.late ?? false,
   });
 
-  /** Put a saved attempt back in play. It is now the newest, so that a reload shows this same board. */
-  const restoreAttempt = (resumable: Resumable) => {
-    install(resumedFields(resumable));
-    writeAttempt(resumable.slot, { ...resumable.saved, savedAt: Date.now() });
-  };
+  /** Put a saved attempt back in play. Its slot stays as it is. */
+  const restoreAttempt = (resumable: Resumable) => install(resumedFields(resumable));
 
   /** Commit the guided first board. It needs no generation, so it shows at once. */
   const startGuide = () => installBoard(GUIDE_LEVEL, { mode: 'guide', best: null, bestStars: null });
@@ -635,9 +659,8 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
 
   /**
    * Enter the daily challenge of a date. Without a saved attempt of it, flip on the spinner (the daily is
-   * always live) and generate the date-seeded board on the next macrotask. `phase` is a provisional
-   * spinner-header label; `applyDaily` sets the board's real phase. The date is in UTC, so the board matches
-   * every other device.
+   * always live) and generate the date-seeded board on the next macrotask. The date is in UTC, so the board
+   * matches every other device.
    */
   const playDaily = (day?: string) => {
     const today = todayKey();
@@ -650,16 +673,7 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     }
     // The untouched board in play is in no slot. Keep it, because a new one could be late.
     if (get().mode === 'daily' && get().dailyKey === key && !isPlayed(get())) return;
-    beginLoad(
-      {
-        mode: 'daily',
-        dailyKey: key,
-        dailyLate: key !== today,
-        phase: 'hard',
-        mechanics: mechanicsForLevel(MAX_UNLOCK_LEVEL),
-      },
-      () => applyDaily(key),
-    );
+    beginLoad(pendingDaily(key, key !== today), () => applyDaily(key));
   };
 
   /**
@@ -794,14 +808,18 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     showProgress();
   };
 
-  // Save each pour, undo and hint. A board that was only put in play saves nothing, so a look at a board
+  // Save each pour, undo and hint. A board that was only put in play saves no attempt, so a look at a board
   // never replaces an attempt with pours. Neither does a selection, which changes none of these fields.
   api.subscribe((state, prev) => {
-    if (state.boardNonce !== prev.boardNonce) return;
+    if (state.boardNonce !== prev.boardNonce) {
+      rememberBoard(state);
+      return;
+    }
     const { current, undos, hintUsed } = state;
     if (current === prev.current && undos === prev.undos && hintUsed === prev.hintUsed) return;
     const saved = toSavedAttempt(state, campaign.epoch);
     if (!saved || !campaign.refresh()) return; // another tab can hold a newer attempt, or a new run
+    writeLastBoard(state, campaign.epoch); // another tab can have shown another board since
     if (saved.mode === 'campaign') {
       writeAttempt(saved.level === campaign.furthest ? 'campaign' : 'replay', saved);
       return;
@@ -812,25 +830,44 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     writeAttempt(saved.late ? 'archive' : 'daily', saved);
   });
 
-  // The board at the start: the newest saved attempt, else the frontier level. An attempt above the
+  // The board at the start: the one that was last on the screen, with its saved attempt or else fresh. When
+  // that board is unknown or random, the newest saved attempt, else the frontier level. A level above the
   // frontier is not from this progress. A daily board counts for its own day, so it can go on later, but not
-  // before that day: the clock was then wrong at the save, or is wrong now. A fresh board gets new random
-  // hues; `initial` stays canonical so Restart re-rolls them. A baked start loads instantly; a tail start
-  // shows the spinner and generates on the next macrotask (mirrors `loadLevel`).
-  const resumed = newestAttempt(campaign.epoch, ({ level, dailyKey }) =>
-    dailyKey === null ? level <= campaign.furthest : dailyKey <= todayKey(),
-  );
-  const startLevel = resumed?.saved.level ?? campaign.furthest;
-  const startsNow = resumed !== null || hasBakedLevel(startLevel);
+  // before that day: the clock was then wrong at the save, or is wrong now.
+  const isOpen = ({ level, dailyKey }: Pick<GameStore, 'level' | 'dailyKey'>) =>
+    dailyKey === null ? level <= campaign.furthest : dailyKey <= todayKey();
+  const lastBoard = () => {
+    const last = readLastBoard(campaign.epoch);
+    if (!last || last.mode === 'endless' || !isOpen(last)) return null;
+    return last.mode === 'guide' && !needsGuide() ? null : last;
+  };
+  const savedCopy = ({ mode, level, dailyKey }: LastBoard) => {
+    if (mode === 'campaign') return savedLevel(level);
+    return dailyKey === null ? null : savedDaily(dailyKey);
+  };
+  const known = lastBoard();
+  const savedKnown = known && savedCopy(known);
+  // An untouched daily board must be generated again, which blocks the page. Only the game screen needs it.
+  const last = known?.mode === 'daily' && !savedKnown && currentScreen() !== 'play' ? null : known;
+  const resumed = last ? savedKnown : newestAttempt(campaign.epoch, isOpen);
+  const startLevel = Math.min(resumed?.saved.level ?? last?.level ?? campaign.furthest, campaign.furthest);
+  const showsGuide = last?.mode === 'guide';
+  // A fresh board gets new random hues; `initial` stays canonical so Restart re-rolls them. A baked start
+  // loads instantly; a tail start shows the spinner and generates on the next macrotask (mirrors `loadLevel`).
+  const startsNow = resumed !== null || showsGuide || hasBakedLevel(startLevel);
   const freshStart = () => {
-    const level = startsNow ? levelFields(getLevel(startLevel)) : pendingLevelFields(startLevel);
-    return { ...level, ...boardFields(level) };
+    if (!startsNow) {
+      const level = pendingLevelFields(startLevel);
+      return { ...level, ...boardFields(level) };
+    }
+    const level = levelFields(showsGuide ? GUIDE_LEVEL : getLevel(startLevel));
+    return { ...level, ...boardFields(level), ...(showsGuide ? { mode: 'guide' as const } : {}) };
   };
   const start = resumed ? resumedFields(resumed) : freshStart();
   resetVisited(start); // seed the core-side visited registry with the boards of the attempt
   if (!startsNow) deferLoad(() => applyLevel(startLevel));
 
-  return {
+  const startState: GameStore = {
     dailyKey: null,
     dailyLate: false,
     ...campaignFields(startLevel),
@@ -978,6 +1015,13 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
 
     cancelAutoSolve: autoSolver.stop,
   };
+  // The other screens do not show the board, so they do not make it the last one.
+  if (currentScreen() === 'play') rememberBoard(last ?? startState);
+  if (resumed || !last?.dailyKey) return startState;
+  const { dailyKey, dailyLate } = last;
+  beforeLoad = startState; // the board to show when the generation fails
+  deferLoad(() => applyDaily(dailyKey));
+  return { ...startState, ...pendingDaily(dailyKey, dailyLate), loading: true };
 };
 
 /** A store that starts from the saved progress. The app uses only {@link useGameStore}. */

@@ -97,7 +97,7 @@ mechanic load), and assigns boards to the curve with shape variety. The result i
 `levels.data.ts`. Levels past the baked range — and the post-campaign **Play Random** endless
 mode and the date-seeded **Daily Challenge** — are generated **live** through the wasm core
 (best-of-N within a short budget, behind a spinner). Persistence stores the progress and the
-unfinished attempts (`store/savedAttempt.ts`); every other board is baked or regenerated on demand. Settings copies that progress as a text code and merges such a code
+unfinished attempts (`store/savedAttempt.ts`), and names the board that was last on the screen (`store/lastBoard.ts`); every other board is baked or regenerated on demand. Settings copies that progress as a text code and merges such a code
 into the progress of another device (`store/backup.ts`). Nothing leaves the device by itself.
 
 ### Guaranteed-solvable generation
