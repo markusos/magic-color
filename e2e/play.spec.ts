@@ -10,6 +10,8 @@ import { test, expect } from '@playwright/test';
  * the same code path a player's taps drive, just chosen by the solver.
  */
 test('auto-solves a level to a win, driving the real board + win overlay', async ({ page }) => {
+  // The gate runs this beside two other busy lanes, where the default 30 s is too short.
+  test.slow();
   await page.goto('/');
 
   // Reveal the hidden admin panel: 7 taps on the Settings title within 600ms of each other. Fire
@@ -19,18 +21,19 @@ test('auto-solves a level to a win, driving the real board + win overlay', async
     for (let i = 0; i < 7; i++) el.click();
   });
 
-  // Turn the Level Inspector on (persists to the settings store), then start level 1.
+  // Turn the Level Inspector on (persists to the settings store), then jump to level 2. It is one of
+  // the shortest baked boards: 7 pours, where level 1 needs 16.
   await page.getByRole('switch', { name: 'Level Inspector' }).click();
-  await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await page.getByLabel('Level to jump to').fill('2');
+  await page.getByRole('button', { name: 'Go', exact: true }).click();
 
-  // The board renders (baked level 1 is instant), then open the inspector and auto-solve.
+  // The board renders (a baked level is instant), then open the inspector and auto-solve.
   await expect(page.getByLabel(/^bottle \d/i).first()).toBeVisible();
   await page.getByRole('button', { name: 'Show level inspector' }).click();
   await page.getByRole('button', { name: 'auto-solve' }).click();
 
   // Auto-solve pours to a win; a campaign win always offers "Next Level" in the overlay. Generous
-  // timeout — the solve steps through ~16 pours with per-move animation.
+  // timeout — the solve steps through 7 pours with per-move animation.
   const nextLevel = page.getByRole('button', { name: 'Next Level' });
   await expect(nextLevel).toBeVisible({ timeout: 30_000 });
   // The overlay shows the earned rating. Scope to the overlay panel (the button's parent) — an

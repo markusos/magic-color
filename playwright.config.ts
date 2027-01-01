@@ -37,11 +37,13 @@ export default defineConfig({
       },
     },
   ],
-  // Build once, then serve the built app. Reuse an already-running preview locally for a fast loop.
+  // Build once, then serve the built app. Never reuse a running server: it can serve an old build, or
+  // the build of another worktree. If the port is busy, the run stops with an error. Set E2E_PORT to
+  // run the suite in two worktrees at the same time.
   webServer: {
     command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
     port: PORT,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 180_000,
   },
 });
