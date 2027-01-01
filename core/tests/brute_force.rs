@@ -264,10 +264,11 @@ fn explore(b: &Board) -> Option<Graph> {
             let seen = view(&state, &hidden, b.overlays(), Some(from), || false);
             let source = rules.pourable(from) > 0;
             assert_eq!(seen.selectable[from], source, "source {from} on {state:?}");
-            for to in 0..n {
+            assert_eq!(seen.pour_targets.len(), n, "targets on {state:?}");
+            for (to, &target) in seen.pour_targets.iter().enumerate() {
                 let expected = rules.pour(from, to);
                 let pour = || format!("pour {from} to {to} on {state:?}");
-                assert_eq!(seen.pour_targets[to], expected.is_some(), "{}", pour());
+                assert_eq!(target, expected.is_some(), "{}", pour());
                 let tap = plan_tap(&state, &hidden, b.overlays(), Some(from), to);
                 let TapOutcome::Pour {
                     next,
