@@ -171,6 +171,20 @@ runs from `exe/…` and the matching `npm run …`): `exe/test` → the gate, `e
 | `exe/levels` or `npm run build:levels` | bake the campaign natively → `levels.data.ts` (+ provenance, archive); deterministic — reproduces the committed levels (`scripts/levels.ts`) |
 | `npm run bench` | generation benchmark |
 
+### Test on a phone
+
+The dev and preview servers listen on this computer only. To open the app on a phone, pass `--host`:
+
+```bash
+exe/run --host                                     # the dev server with hot reload
+npm run build && npm run preview -- --host         # the production build
+```
+
+Connect the phone to the same network, and open the `Network:` URL that Vite prints. Use `--host`
+only on a network that you trust, and stop the server when you finish: each device on that network
+can reach it. The phone gets plain HTTP, so install, offline play, the share sheet and clipboard
+copy do not work there. Test those on the deployed site.
+
 ### The Rust core
 
 Changing anything under `core/` needs a Rust toolchain (stable) with the `clippy` and `rustfmt`

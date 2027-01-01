@@ -50,18 +50,19 @@ export default defineConfig({
   // newer floor than Vite's default 'modules' target (Safari 14 / Chrome 87), so raise it to the TLA
   // baseline — years old by now and well within any device that can run this PWA.
   build: { target: ['chrome89', 'edge89', 'firefox89', 'safari15'] },
-  // Bind to 0.0.0.0 so the dev/preview server is reachable from other devices on the LAN.
+  // The dev and preview servers listen on localhost only. A dev server must not be open to the whole
+  // network by default. Pass `--host` to test on a phone (see "Test on a phone" in README.md).
   // Honor a PORT env override (used by preview tooling) so an assigned port is actually bound.
-  server: { host: true, port: process.env.PORT ? Number(process.env.PORT) : undefined },
-  preview: { host: true },
+  server: { port: process.env.PORT ? Number(process.env.PORT) : undefined },
   test: {
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
     css: true,
     // Vitest's default glob also matches `e2e/*.spec.ts` — but those are Playwright specs (run by
-    // `npm run test:e2e`), not vitest. Scope discovery to the app's own unit/component suites.
-    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    // `npm run test:e2e`), not vitest. Scope discovery to the app's own suites and the
+    // tests of the `scripts/` tooling.
+    include: ['src/**/*.{test,spec}.{ts,tsx}', 'scripts/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       // `npm run test:coverage` prints a terminal summary and writes an HTML report under coverage/.

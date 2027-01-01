@@ -12,7 +12,7 @@ matching `npm run` alias that invokes the exact same module, so use whichever yo
 | Do this | Command | Notes |
 | --- | --- | --- |
 | Run the quality gate | `exe/test` (or `npm run check`) | The full gate — **run before every commit.** |
-| Start the dev server | `exe/run` (or `npm run dev`) | Vite + hot reload at http://localhost:5173. Frontend-only — no Rust toolchain needed. Args pass through (`exe/run --port 3000`). |
+| Start the dev server | `exe/run` (or `npm run dev`) | Vite + hot reload at http://localhost:5173. Frontend-only — no Rust toolchain needed. Args pass through (`exe/run --port 3000`). It listens on localhost only. Pass `--host` to test on a phone. |
 | Dev server **+** wasm watcher | `exe/dev` (or `npm run dev:all`) | Vite AND auto-rebuild of the wasm on every `core/src` edit, under one command (Ctrl-C stops both). Use when editing rules + app together; needs cargo + wasm-pack. Args pass to Vite. |
 | Wasm watcher only | `npm run dev:core` | Just the watcher (no server): re-runs `core:wasm` on each `.rs` save. Pair with a separate `npm run dev` if you prefer split terminals. |
 | Re-bake the levels | `exe/levels` (or `npm run build:levels`) | Deterministic native bake → `levels.data.ts`. Slow (minutes) + all-cores. |

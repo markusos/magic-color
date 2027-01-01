@@ -19,6 +19,6 @@ export default defineConfig({
   root,
   base: './',
   plugins: [react()],
-  server: { port: 5174, strictPort: false, host: true },
+  server: { port: 5174, strictPort: false },
   build: { outDir: resolve(root, '../dist-report'), emptyOutDir: true },
 });
