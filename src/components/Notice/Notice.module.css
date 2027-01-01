@@ -1,0 +1,40 @@
+/* Pinned above the toolbar. The side margins center it, so a long message can use the whole width of a
+   small phone. Taps go through it to the board. */
+.notice {
+  position: fixed;
+  inset-inline: var(--space-3);
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 6px 14px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-lg);
+  background: rgba(10, 8, 24, 0.9);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font-size: 0.85rem;
+  text-align: center;
+  text-wrap: balance;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  animation: notice-in 0.2s ease-out;
+}
+
+.notice[data-tone='problem'] {
+  color: var(--danger);
+}
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notice {
+    animation: none;
+  }
+}

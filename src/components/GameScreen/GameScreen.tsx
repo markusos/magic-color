@@ -13,6 +13,7 @@ import { navigate } from '../../useHashRoute';
 import { GuideStrip } from '../GuideStrip/GuideStrip';
 import { LoadFailedNotice } from './LoadFailedNotice';
 import { MoveAnnouncer } from './MoveAnnouncer';
+import { RescueNotice } from './RescueNotice';
 import appStyles from '../../App.module.css';
 import corner from '../CornerButton.module.css';
 import styles from './GameScreen.module.css';
@@ -93,6 +94,7 @@ export function GameScreen() {
       )}
 
       <LoadFailedNotice />
+      <RescueNotice />
 
       <footer className={appStyles.footer}>
         <Toolbar />

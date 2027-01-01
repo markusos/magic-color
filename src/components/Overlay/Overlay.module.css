@@ -72,3 +72,44 @@
 .start {
   min-height: 44px;
 }
+
+.secondary[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.deadEnd button {
+  min-height: 44px;
+}
+
+.note,
+.searchStatus {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  text-wrap: balance;
+}
+
+/* One line stays free, so the panel does not jump when the text comes. */
+.searchStatus {
+  min-height: 1.5em;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+/* Ring + spin come from the shared global `.spinner-ring` (tokens.css). */
+.spinner {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  --spinner-width: 2px;
+  --spinner-track: rgba(255, 255, 255, 0.25);
+  --spinner-speed: 0.8s;
+}
+
+/* The text beside it already says that the search runs, so this ring can stand still. */
+@media (prefers-reduced-motion: reduce) {
+  .secondary .spinner {
+    animation: none;
+  }
+}

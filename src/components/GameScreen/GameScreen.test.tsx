@@ -255,3 +255,23 @@ describe('failed board load', () => {
     }
   });
 });
+
+describe('after "Go Back"', () => {
+  it.each([
+    ['found', 'You can win from here.'],
+    ['restarted', 'The first pour had no way forward. The board starts again.'],
+  ] as const)('says what happened (%s), then clears the notice', (rescueResult, text) => {
+    vi.useFakeTimers();
+    try {
+      setState({ rescueResult });
+      render(<GameScreen />);
+      expect(screen.getByText(text)).toHaveAttribute('role', 'status');
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.queryByText(text)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
