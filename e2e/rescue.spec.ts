@@ -35,7 +35,7 @@ test('a dead end on a small phone offers a way back, and the real solver finds i
   expect(await scrollRange()).toBe(0);
   await page.setViewportSize({ width: 320, height: 1400 });
   const largeText = await page.addStyleTag({ content: 'html { font-size: 32px; }' });
-  expect(await scrollRange()).toBe(0);
+  await expect.poll(scrollRange).toBe(0); // the panel follows the resize a moment later
   await largeText.evaluate((el) => (el as HTMLElement).remove());
   await page.setViewportSize({ width: 320, height: 568 });
 
