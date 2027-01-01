@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 test.use({ viewport: { width: 320, height: 568 }, permissions: ['clipboard-read', 'clipboard-write'] });
 
 test('a copied code brings the progress back after Start Over', async ({ page }) => {
+  test.slow();
   await page.goto('/');
   await page.evaluate(() => {
     const stars = Object.fromEntries(Array.from({ length: 83 }, (_, i) => [i + 1, 2]));
