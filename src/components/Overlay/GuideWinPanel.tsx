@@ -11,7 +11,7 @@ export function GuideWinPanel({ titleId }: { titleId: string }) {
         You got it!
       </h2>
       <p className={styles.sub}>Fill each tube with one color to win. Fewer pours earn more stars.</p>
-      <button className={`${modal.primary} ${styles.start}`} onClick={nextLevel}>
+      <button className={`${modal.primary} ${styles.onlyButton}`} onClick={nextLevel}>
         Start Level 1
       </button>
     </>

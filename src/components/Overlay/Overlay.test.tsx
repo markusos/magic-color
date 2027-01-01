@@ -157,16 +157,82 @@ describe('win — daily mode', () => {
     }
   });
 
-  it('copies a shareable result and flips the button to "Copied!"', async () => {
-    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    setState({ mode: 'daily', dailyKey: '2026-07-13', dailyStreak: 3 });
+  const FAILED = 'Could not share. Try again.';
+  const TEXT = 'Magic Color · 2026-07-13 · ⭐⭐⭐ · 5 moves\nhttps://magic-color.ostberg.dev/';
+
+  /** Fakes the share sheet. `undefined` is a browser without one. */
+  function setShare(share: (() => Promise<void>) | undefined) {
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+  }
+
+  async function shareResult() {
+    setState({ mode: 'daily', dailyKey: '2026-07-13', dailyStreak: 3, undos: 5 });
     render(<Overlay />);
-
-    expect(screen.getByText('3 days in a row')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Share Result' }));
+  }
 
-    expect(write).toHaveBeenCalledOnce();
+  afterEach(() => {
+    delete (navigator as { share?: unknown }).share;
+  });
+
+  it('opens the share sheet with the result, and shows no text after it', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const share = vi.fn().mockResolvedValue(undefined);
+    setShare(share);
+    await shareResult();
+
+    // No url of its own: the text has the address, and a second one would show it twice.
+    expect(share).toHaveBeenCalledWith({ title: 'Magic Color', text: TEXT });
+    expect(write).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Share Result' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it.each([
+    ['is missing', undefined],
+    ['fails', () => Promise.reject(new Error('boom'))],
+  ])('copies the result when the share sheet %s', async (_, share) => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    setShare(share);
+    await shareResult();
+
+    expect(write).toHaveBeenCalledWith(TEXT);
     expect(screen.getByRole('button', { name: 'Copied!' })).toBeInTheDocument();
+    expect(screen.getByText('3 days in a row')).toBeInTheDocument();
+  });
+
+  it('shows and copies nothing when the player closes the share sheet', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    setShare(() => Promise.reject(new DOMException('closed', 'AbortError')));
+    await shareResult();
+
+    expect(write).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Share Result' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('asks the player to try again when the share and the copy both fail', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+    setShare(undefined);
+    await shareResult();
+    expect(screen.getByRole('status')).toHaveTextContent(FAILED);
+
+    write.mockResolvedValue();
+    await userEvent.click(screen.getByRole('button', { name: 'Share Result' }));
+    expect(screen.getByRole('button', { name: 'Copied!' })).toBeInTheDocument();
+    expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
+  });
+
+  it('takes the failure text away as soon as the player tries again', async () => {
+    vi.spyOn(navigator.clipboard, 'writeText')
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockReturnValue(new Promise(() => {})); // the second try has no result yet
+    setShare(undefined);
+    await shareResult();
+    expect(screen.getByRole('status')).toHaveTextContent(FAILED);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Share Result' }));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('the Home button routes home', async () => {

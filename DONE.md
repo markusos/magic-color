@@ -50,14 +50,15 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   `campaign.recordDaily`, refreshes `dailyStreak`/`dailyResult`; `nextLevel` no-ops). Additive
   `daily: Record<date, {stars,moves}>` on the progress blob (no version bump; older saves default `{}`).
   UI: Home "Daily Challenge" button with streak/done chip, GameScreen "Daily · date" header, win overlay
-  with copy-to-clipboard "Share Result" + "Home", and a daily-streak row on the stats screen. Completes
+  with "Share Result" + "Home", and a daily-streak row on the stats screen. Completes
   Track B. See `track-b-engagement` memo.
   - **Sharing** — `dailyShareText` (daily.ts) appends the deployed game URL (`GAME_URL`) on its own line
     so a paste links back to play. A UI-agnostic `shareOrCopy` helper (`src/share.ts`, unit-tested)
     prefers the native Web Share API (system share sheet on phones), falls back to a clipboard copy
-    elsewhere, and respects a user-cancelled share (AbortError → no silent copy). A share button in
-    Home's top-left corner (mirroring the Settings cog) shares the game itself; it flips to a check
-    ("Link copied") for 2s on the copy fallback.
+    elsewhere, and respects a user-cancelled share (AbortError → `cancelled`: no silent copy, no text). A
+    share button in Home's top-left corner (mirroring the Settings cog) shares the game itself. Home and
+    the daily win panel both use `useShare()` (2027-01-01): "Copied!" for 2s on the copy fallback, and
+    "Could not share. Try again." when the copy fails too.
 - **Track E1 — Level Inspector + importable provenance** (2026-06-26) — a floating debug overlay
   (`components/Debug/InspectorPanel.tsx`) toggled from the Settings admin hatch (new `inspector` flag in
   `store/settings.ts`) that surfaces the active board's live `PlayableLevel` metadata (source baked/live,
