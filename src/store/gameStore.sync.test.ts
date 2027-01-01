@@ -120,5 +120,5 @@ it('Start Over removes the copy of an unreadable save', () => {
   createCampaign().reach(1);
   expect(Object.values({ ...localStorage })).toContain('not json');
   store().startOver();
-  expect(Object.keys(localStorage)).toEqual([KEY]);
+  expect(Object.keys(localStorage).sort()).toEqual(['magic-color:last-board', KEY]);
 });

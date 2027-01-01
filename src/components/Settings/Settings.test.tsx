@@ -86,6 +86,17 @@ describe('Start Over', () => {
   });
 });
 
+it('Start Over shows the guided board on the game screen', async () => {
+  useGameStore.setState(useGameStore.getInitialState());
+  useGameStore.getState().unlockUpTo(20);
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  render(<Settings />);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Start Over' }));
+  expect(window.location.hash).toBe('#/play');
+  expect(useGameStore.getState()).toMatchObject({ mode: 'guide', moves: [], furthest: 1 });
+});
+
 describe('hidden admin hatch', () => {
   it('stays hidden until the title is tapped seven times', async () => {
     render(<Settings />);

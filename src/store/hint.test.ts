@@ -29,6 +29,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
   store().startOver();
+  store().loadLevel(1);
   pour(); // the opening board has a committed hint, which needs no worker
 });
 afterEach(() => vi.useRealTimers());

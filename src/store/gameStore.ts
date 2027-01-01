@@ -2,8 +2,8 @@
  * Zustand store: the bridge between the pure engine and the React UI. It owns the mutable
  * session state (current board, undo history, selection, status) and the player's campaign
  * position (which level), delegating every rule decision to the engine, every level recipe to
- * `progression`, all progress to the `campaign` service, and the unfinished attempts to `savedAttempt` —
- * the store itself never touches localStorage.
+ * `progression`, all progress to the `campaign` service, the unfinished attempts to `savedAttempt`, and the
+ * name of the board on the screen to `lastBoard` — the store itself never touches localStorage.
  *
  * Progression is a single linear track: `level` is the player's global position and the board is
  * regenerated from it on demand. The reached level and best scores live in `campaign`, which the
@@ -62,12 +62,17 @@ import {
   clearAttempt,
   holdsDaily,
   isPlayed,
+  isSlotKey,
   newestAttempt,
   type Resumable,
+  type SeenSlots,
   toSavedAttempt,
+  unseenAttempt,
   writeAttempt,
 } from './savedAttempt';
+import { type LastBoard, readLastBoard, writeLastBoard } from './lastBoard';
 import { askToKeepStorage } from '../persistStorage';
+import { currentScreen } from '../useHashRoute';
 import { clearOwnedStorage } from '../storage';
 
 export type { GameStatus };
@@ -286,7 +291,7 @@ export interface GameStore {
   refreshDaily: () => void;
   /** Admin/testing: re-generate the current board (re-rolls in endless; deterministic reload otherwise). */
   reloadBoard: () => void;
-  /** Wipe saved progress and return to level 1. */
+  /** Wipe saved progress and begin again as a new player, with the guided board. */
   startOver: () => void;
   /** The code that holds all saved progress (see `store/backup.ts`). */
   backupCode: () => string;
@@ -349,6 +354,8 @@ if (typeof Worker !== 'undefined') void initCoreWasm();
 const initGame: StateCreator<GameStore> = (set, get, api) => {
   // The persisted campaign — the sole owner of the progress.
   const campaign = createCampaign(({ startedOver }) => onExternalProgress(startedOver));
+  // What this tab knows of the saved attempts. Another tab can have saved a newer one.
+  const seen: SeenSlots = new Map();
 
   /** This attempt's score and rating. */
   const attemptResult = () => rateAttempt({ ...get(), moves: get().moves.length });
@@ -383,9 +390,25 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
       MODES[get().mode].recordWin();
       if (get().mode !== 'guide') askToKeepStorage(); // now there is a record to keep
       // The attempt is over. When the browser refused the record, a reload needs the attempt to win again.
-      if (campaign.stored) clearAttempt(get(), campaign.epoch);
+      if (campaign.stored) {
+        clearAttempt(get(), campaign.epoch, seen);
+        // A reload does not show a won board again. It shows the level that the campaign goes on with.
+        if (get().mode !== 'endless') rememberBoard(frontierBoard());
+      }
     }
   };
+
+  /** Record which board a reload shows. A tab that missed a "Start Over" has no board of the new run. */
+  const rememberBoard = (board: LastBoard) => {
+    if (campaign.refresh()) writeLastBoard(board, campaign.epoch);
+  };
+
+  const frontierBoard = (): LastBoard => ({
+    mode: 'campaign',
+    level: campaign.furthest,
+    dailyKey: null,
+    dailyLate: false,
+  });
 
   /** Play a pour that the core has decided. */
   const applyPour = (pour: Pour) => commit(afterPour(get(), pour));
@@ -405,7 +428,7 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
   /** Deal the level again, as a new attempt. */
   const restart = (fields: Partial<GameStore> = {}) => {
     autoSolver.stop();
-    clearAttempt(get(), campaign.epoch); // the player gave it up
+    clearAttempt(get(), campaign.epoch, seen); // the player gave it up
     startAttempt({ ...boardFields(get(), { shuffle: true }), ...fields });
   };
 
@@ -497,6 +520,15 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     ...progressMirror(),
   });
 
+  /** What the spinner shows before a daily board exists. `applyDaily` sets the real phase. */
+  const pendingDaily = (key: string, late: boolean) => ({
+    mode: 'daily' as const,
+    dailyKey: key,
+    dailyLate: late,
+    phase: 'hard' as const,
+    mechanics: mechanicsForLevel(MAX_UNLOCK_LEVEL),
+  });
+
   /** The daily has no per-level best or stars. */
   const dailyFields = (key: string) => ({
     mode: 'daily' as const,
@@ -536,31 +568,59 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     dailyLate: saved.late ?? false,
   });
 
-  /** Put a saved attempt back in play. It is now the newest, so that a reload shows this same board. */
+  /** Put a saved attempt back in play. Its slot stays as it is, so two tabs cannot answer each other. */
   const restoreAttempt = (resumable: Resumable) => {
+    seen.set(resumable.slot, resumable.raw);
     install(resumedFields(resumable));
-    writeAttempt(resumable.slot, { ...resumable.saved, savedAt: Date.now() });
+  };
+
+  /**
+   * Show the attempt that another tab saved on this same board after this tab last read or wrote it. A hint,
+   * a rescue or an auto-solve run on the older board ends. Returns whether the board changed.
+   */
+  const takeOverNewer = (): boolean => {
+    if (get().loading) return false; // the board in play is already on its way out
+    const newer = unseenAttempt(get(), campaign.epoch, seen);
+    if (newer) restoreAttempt(newer);
+    return newer !== null;
+  };
+
+  /**
+   * An action of the player on the board. When the board is out of date, the action only shows the newer one:
+   * the player chose it for a board that is gone. This includes Restart, which would delete pours that the
+   * player has not seen here. A second tap then restarts.
+   */
+  const onLatestBoard = (action: () => void) => () => {
+    if (!takeOverNewer()) action();
   };
 
   /** Commit the guided first board. It needs no generation, so it shows at once. */
-  const startGuide = () => installBoard(GUIDE_LEVEL, { mode: 'guide', best: null, bestStars: null });
+  const startGuide = () => installBoard(GUIDE_LEVEL, { ...campaignFields(1), mode: 'guide' });
 
   const needsGuide = () => !useOnboarding.getState().guideDone && isNewPlayer(campaign.stats());
+
+  /**
+   * Put the board in play that the campaign goes on with: the frontier level, or the guided board for a
+   * player with no progress. A saved attempt of the frontier level comes before the guide.
+   */
+  const enterFrontier = () => {
+    const saved = savedLevel(campaign.furthest);
+    if (saved) restoreAttempt(saved);
+    else if (needsGuide()) startGuide();
+    else loadLevel(campaign.furthest);
+  };
 
   const continueCampaign = () => {
     const { mode, level } = get();
     const onFrontier = mode === 'campaign' && level === campaign.furthest;
-    if (onFrontier && isPlayed(get())) return;
-    const saved = savedLevel(campaign.furthest);
-    if (saved) {
-      restoreAttempt(saved);
+    if (onFrontier && isPlayed(get())) {
+      takeOverNewer();
       return;
     }
-    if (needsGuide()) {
-      if (mode !== 'guide') startGuide();
-      return;
-    }
-    if (!onFrontier) loadLevel(campaign.furthest);
+    // The guide with its pours, or the untouched frontier level, gives way only to a saved attempt.
+    const inPlace = needsGuide() ? mode === 'guide' : onFrontier;
+    if (inPlace && !savedLevel(campaign.furthest)) return;
+    enterFrontier();
   };
 
   /** A fresh 32-bit seed for a random board. */
@@ -635,9 +695,8 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
 
   /**
    * Enter the daily challenge of a date. Without a saved attempt of it, flip on the spinner (the daily is
-   * always live) and generate the date-seeded board on the next macrotask. `phase` is a provisional
-   * spinner-header label; `applyDaily` sets the board's real phase. The date is in UTC, so the board matches
-   * every other device.
+   * always live) and generate the date-seeded board on the next macrotask. The date is in UTC, so the board
+   * matches every other device.
    */
   const playDaily = (day?: string) => {
     const today = todayKey();
@@ -650,16 +709,7 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     }
     // The untouched board in play is in no slot. Keep it, because a new one could be late.
     if (get().mode === 'daily' && get().dailyKey === key && !isPlayed(get())) return;
-    beginLoad(
-      {
-        mode: 'daily',
-        dailyKey: key,
-        dailyLate: key !== today,
-        phase: 'hard',
-        mechanics: mechanicsForLevel(MAX_UNLOCK_LEVEL),
-      },
-      () => applyDaily(key),
-    );
+    beginLoad(pendingDaily(key, key !== today), () => applyDaily(key));
   };
 
   /**
@@ -763,12 +813,15 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     },
   };
 
-  /** Show the wiped progress: default settings and no seen cards (in memory), no daily result, and level 1. */
+  /**
+   * Show the wiped progress: default settings and no seen cards (in memory), no daily result, and the guided
+   * board. Another tab can have played on since its Start Over. This tab then shows that progress.
+   */
   const enterNewRun = () => {
     useSettings.getState().resetAll();
     useOnboarding.getState().reset();
     refreshDaily();
-    loadLevel(1);
+    enterFrontier();
   };
 
   /**
@@ -794,43 +847,89 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     showProgress();
   };
 
-  // Save each pour, undo and hint. A board that was only put in play saves nothing, so a look at a board
+  // Save each pour, undo and hint. A board that was only put in play saves no attempt, so a look at a board
   // never replaces an attempt with pours. Neither does a selection, which changes none of these fields.
   api.subscribe((state, prev) => {
-    if (state.boardNonce !== prev.boardNonce) return;
+    if (state.boardNonce !== prev.boardNonce) {
+      rememberBoard(state);
+      return;
+    }
     const { current, undos, hintUsed } = state;
     if (current === prev.current && undos === prev.undos && hintUsed === prev.hintUsed) return;
     const saved = toSavedAttempt(state, campaign.epoch);
     if (!saved || !campaign.refresh()) return; // another tab can hold a newer attempt, or a new run
+    if (unseenAttempt(saved, campaign.epoch, seen)) {
+      // A solver answer can change the board without a tap. Not now: the caller still works on this board.
+      queueMicrotask(takeOverNewer);
+      return;
+    }
+    writeLastBoard(state, campaign.epoch); // another tab can have shown another board since
     if (saved.mode === 'campaign') {
-      writeAttempt(saved.level === campaign.furthest ? 'campaign' : 'replay', saved);
+      writeAttempt(saved.level === campaign.furthest ? 'campaign' : 'replay', saved, seen);
       return;
     }
     const today = todayKey();
     // A tab that is still open on the board of yesterday must not replace the attempt of today.
     if (!saved.late && saved.dailyKey !== today && holdsDaily('daily', today, campaign.epoch)) return;
-    writeAttempt(saved.late ? 'archive' : 'daily', saved);
+    writeAttempt(saved.late ? 'archive' : 'daily', saved, seen);
   });
 
-  // The board at the start: the newest saved attempt, else the frontier level. An attempt above the
+  // Show a newer attempt before the player taps: at once in a tab that is open beside the other one, and on
+  // the return to a tab that was frozen. A won board stays, because its panel shows the result.
+  const lookForNewer = () => {
+    if (get().status !== 'won') takeOverNewer();
+  };
+  window.addEventListener('storage', ({ key }) => {
+    if (key !== null && isSlotKey(key)) lookForNewer();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') lookForNewer();
+  });
+
+  // A board can be in play before the game screen shows it, for example the frontier level behind Home.
+  window.addEventListener('hashchange', () => {
+    if (currentScreen() === 'play' && get().status !== 'won') rememberBoard(get());
+  });
+
+  // The board at the start: the one that was last on the screen, with its saved attempt or else fresh. When
+  // that board is unknown or random, the newest saved attempt, else the frontier level. A level above the
   // frontier is not from this progress. A daily board counts for its own day, so it can go on later, but not
-  // before that day: the clock was then wrong at the save, or is wrong now. A fresh board gets new random
-  // hues; `initial` stays canonical so Restart re-rolls them. A baked start loads instantly; a tail start
-  // shows the spinner and generates on the next macrotask (mirrors `loadLevel`).
-  const resumed = newestAttempt(campaign.epoch, ({ level, dailyKey }) =>
-    dailyKey === null ? level <= campaign.furthest : dailyKey <= todayKey(),
-  );
-  const startLevel = resumed?.saved.level ?? campaign.furthest;
-  const startsNow = resumed !== null || hasBakedLevel(startLevel);
+  // before that day: the clock was then wrong at the save, or is wrong now.
+  const isOpen = ({ level, dailyKey }: Pick<GameStore, 'level' | 'dailyKey'>) =>
+    dailyKey === null ? level <= campaign.furthest : dailyKey <= todayKey();
+  const lastBoard = () => {
+    const last = readLastBoard(campaign.epoch);
+    if (!last || last.mode === 'endless' || !isOpen(last)) return null;
+    return last.mode === 'guide' && !needsGuide() ? null : last;
+  };
+  const savedCopy = ({ mode, level, dailyKey }: LastBoard) => {
+    if (mode === 'campaign') return savedLevel(level);
+    return dailyKey === null ? null : savedDaily(dailyKey);
+  };
+  const known = lastBoard();
+  const savedKnown = known && savedCopy(known);
+  // An untouched daily board must be generated again, which blocks the page. Only the game screen needs it.
+  const last = known?.mode === 'daily' && !savedKnown && currentScreen() !== 'play' ? null : known;
+  const resumed = last ? savedKnown : newestAttempt(campaign.epoch, isOpen);
+  if (resumed) seen.set(resumed.slot, resumed.raw);
+  const startLevel = Math.min(resumed?.saved.level ?? last?.level ?? campaign.furthest, campaign.furthest);
+  const showsGuide = last?.mode === 'guide';
+  // A fresh board gets new random hues; `initial` stays canonical so Restart re-rolls them. A baked start
+  // loads instantly; a tail start shows the spinner and generates on the next macrotask (mirrors `loadLevel`).
+  const startsNow = resumed !== null || showsGuide || hasBakedLevel(startLevel);
   const freshStart = () => {
-    const level = startsNow ? levelFields(getLevel(startLevel)) : pendingLevelFields(startLevel);
-    return { ...level, ...boardFields(level) };
+    if (!startsNow) {
+      const level = pendingLevelFields(startLevel);
+      return { ...level, ...boardFields(level) };
+    }
+    const level = levelFields(showsGuide ? GUIDE_LEVEL : getLevel(startLevel));
+    return { ...level, ...boardFields(level), ...(showsGuide ? { mode: 'guide' as const } : {}) };
   };
   const start = resumed ? resumedFields(resumed) : freshStart();
   resetVisited(start); // seed the core-side visited registry with the boards of the attempt
   if (!startsNow) deferLoad(() => applyLevel(startLevel));
 
-  return {
+  const startState: GameStore = {
     dailyKey: null,
     dailyLate: false,
     ...campaignFields(startLevel),
@@ -887,6 +986,7 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
 
     tapBottle: (i) => {
       autoSolver.stop(); // a manual tap takes over from any auto-solve run
+      if (get().status === 'playing' && takeOverNewer()) return;
       const { current, selected, status, hidden, funnels, ice } = get();
       if (status !== 'playing') return;
 
@@ -949,7 +1049,7 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
       }
     },
 
-    undo: () => {
+    undo: onLatestBoard(() => {
       autoSolver.stop();
       const { history } = get();
       if (history.length === 0) return;
@@ -957,27 +1057,34 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
       // star score), and `visited` stays monotonic so re-treading the same branch still reads as
       // circling. `visited` already holds the board before, so it is never falsely `stuck`.
       commit(rewindTo(get(), history.length - 1));
-    },
+    }),
 
-    restart: () => restart(),
+    restart: onLatestBoard(() => restart()),
 
-    requestHint: () => {
+    requestHint: onLatestBoard(() => {
       if (get().mode !== 'guide') hintCtl.request();
-    },
+    }),
 
     dismissHintUnavailable: hintCtl.dismissUnavailable,
 
-    goBack: rescueCtl.request,
+    goBack: onLatestBoard(rescueCtl.request),
     cancelGoBack: rescueCtl.cancel,
     dismissRescueResult: () => set({ rescueResult: null }),
 
-    autoSolve: () => {
+    autoSolve: onLatestBoard(() => {
       hintCtl.cancel();
       autoSolver.start();
-    },
+    }),
 
     cancelAutoSolve: autoSolver.stop,
   };
+  // The other screens do not show the board, so they do not make it the last one.
+  if (currentScreen() === 'play') rememberBoard(last ?? startState);
+  if (resumed || !last?.dailyKey) return startState;
+  const { dailyKey, dailyLate } = last;
+  beforeLoad = startState; // the board to show when the generation fails
+  deferLoad(() => applyDaily(dailyKey));
+  return { ...startState, ...pendingDaily(dailyKey, dailyLate), loading: true };
 };
 
 /** A store that starts from the saved progress. The app uses only {@link useGameStore}. */

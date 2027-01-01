@@ -48,5 +48,7 @@ export function bootStore(saved: Record<string, unknown> = {}) {
 /** Start a spec as a new player: no saved progress, default settings, and level 1 in play. */
 export function resetStore(): void {
   localStorage.clear();
+  sessionStorage.clear();
   useGameStore.getState().startOver();
+  useGameStore.getState().loadLevel(1); // Start Over shows the guided board first
 }

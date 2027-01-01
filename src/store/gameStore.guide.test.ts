@@ -101,11 +101,39 @@ describe('a new player', () => {
   it('sees the guide again after Start Over', () => {
     store().continueCampaign();
     followMarks();
+    store().nextLevel();
+    createCampaign().complete(8, 20, 2);
     store().startOver();
-    expect(store()).toMatchObject({ mode: 'campaign', level: 1 });
+    // Settings goes straight to the game screen, with no tap on Play.
+    expect(store()).toMatchObject({ mode: 'guide', status: 'playing', moves: [] });
+    expect(store()).toMatchObject({ level: 1, furthest: 1, levelStars: {}, best: null, bestStars: null });
     expect(guideDone()).toBe(false);
+    followMarks();
+    store().nextLevel();
+    expect(store()).toMatchObject({ mode: 'campaign', level: 1 });
+  });
+
+  it('sees a fresh guide after Start Over in the middle of it', () => {
     store().continueCampaign();
-    expect(store().mode).toBe('guide');
+    tap(0, 2);
+    store().startOver();
+    expect(store()).toMatchObject({ mode: 'guide', moves: [] });
+  });
+
+  it('sees the guide at once in another open tab that receives the Start Over', () => {
+    createCampaign().complete(8, 20, 2);
+    const here = bootStore();
+    const other = bootStore();
+    other.getState().loadLevel(9);
+    here.getState().startOver();
+    window.dispatchEvent(new StorageEvent('storage', { key: PROGRESS }));
+    expect(other.getState()).toMatchObject({
+      mode: 'guide',
+      level: 1,
+      furthest: 1,
+      levelStars: {},
+      moves: [],
+    });
   });
 });
 

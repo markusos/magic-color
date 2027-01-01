@@ -190,7 +190,7 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   colors, three pours) for a player with nothing saved (`isNewPlayer`). `#/play` still opens level 1. `GuideStrip` says
   what to tap, and the marks come from the core hint for the board in play (`store/guide.ts`), so they stay right after
   an undo or a different pour. The new `'guide'` `GameMode` keeps no record, no hint count and no streak. A win or "Skip"
-  sets `guideDone` in `store/onboarding.ts`, and Start Over clears it. Progress that arrives while the guide is open (a
+  sets `guideDone` in `store/onboarding.ts`. Start Over clears it and shows the guide at once, in each open tab. Progress that arrives while the guide is open (a
   restored backup, another tab) replaces it with the frontier level. `continueCampaign()` in the store now owns the rule
   behind "Play" and "Continue".
 - **Go Back at a dead end** (2027-01-01) — the dead-end panel offers a second way out: `goBack()` searches the
@@ -208,6 +208,13 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   undo, hint and Go Back. An untouched board saves nothing, so a look at a board replaces no attempt. Restart and a win clear the
   slot. Not saved: random boards, the guided board, a live campaign level past the bake, and undone pours. Without the
   undone pours, a `stuck` board can come back as `playing`, and its panel then shows later.
+  Two tabs can play the same board. A tab compares each slot with the text that it last read or wrote. Another text is a
+  newer attempt, so the tab shows it and does not write or delete: on a `storage` event, on the return to the tab, and
+  before each action. This includes Restart. Its first tap shows the newer board, and a second one restarts it.
+  A reload shows the board that was last on the screen, also an untouched one (`store/lastBoard.ts`). The key
+  `magic-color:last-board` names it in `sessionStorage`, for this tab, and in `localStorage`, for a new tab or a closed
+  app. After a win it names the frontier level. Without a usable name, and after a random board, the newest attempt shows.
+  An untouched daily board is dealt again only at `#/play`, because the generation blocks the page.
 - **Campaign finale and chapter summaries** (2027-01-01) — the win panel names the end of a chapter (60, 120, 180) and
   of the campaign (240), with the star totals (`components/Overlay/campaignEnd.ts`). Each level of the chapter, or of
   the campaign, needs a star. After an admin unlock with gaps, the normal win panel shows. Nothing is stored, so a replay
