@@ -208,3 +208,7 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   undo, hint and Go Back. An untouched board saves nothing, so a look at a board replaces no attempt. Restart and a win clear the
   slot. Not saved: random boards, the guided board, a live campaign level past the bake, and undone pours. Without the
   undone pours, a `stuck` board can come back as `playing`, and its panel then shows later.
+- **Campaign finale** (2027-01-01) — a win on level 240 shows "Campaign complete!" in the win panel, with the star
+  total, "Play Random" and "Home" (`components/Overlay/campaignEnd.ts`). It needs a star on each level. After an admin
+  unlock with gaps, the normal win panel shows. Nothing is stored, so a replay shows it again. The button of level 240
+  always says "Play Random". A dialog that is taller than the screen now scrolls.

@@ -1,7 +1,9 @@
 import { useId, type ComponentProps, type ComponentType, type RefObject } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { type GameMode, useGameStore } from '../../store/gameStore';
 import { rateAttempt } from '../../game/stars';
 import { Modal } from '../Modal';
+import { campaignEnd } from './campaignEnd';
 import { GuideWinPanel } from './GuideWinPanel';
 import { WinPanel } from './WinPanel';
 import { DeadEndPanel } from './DeadEndPanel';
@@ -28,6 +30,8 @@ export function Overlay({ boardRef }: { boardRef?: RefObject<HTMLElement | null>
   const hintUsed = useGameStore((s) => s.hintUsed);
   const rescuing = useGameStore((s) => s.rescuing);
   const rescueTimedOut = useGameStore((s) => s.rescueResult === 'timeout');
+  // A prop keeps its value during the exit animation. The store then already holds the next board.
+  const ending = useGameStore(useShallow(campaignEnd));
   const titleId = useId();
   const { score, stars } = rateAttempt({ moves, undos, hintUsed, optimal, twoStarMax });
 
@@ -36,7 +40,7 @@ export function Overlay({ boardRef }: { boardRef?: RefObject<HTMLElement | null>
   return (
     <Modal open={status !== 'playing'} titleId={titleId} fallbackFocusRef={boardRef}>
       {status === 'won' ? (
-        <WinContents stars={stars} score={score} titleId={titleId} />
+        <WinContents stars={stars} score={score} ending={ending} titleId={titleId} />
       ) : (
         <DeadEndPanel
           stuck={status === 'stuck'}

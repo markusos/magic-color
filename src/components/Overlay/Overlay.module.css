@@ -46,7 +46,14 @@
   margin: 0 0 var(--space-4);
 }
 
-/* Stack the daily win actions (Share + Home) full-width. */
+/* The title at the end of a chapter or of the campaign. It is the name of the dialog. */
+.endTitle {
+  margin: 0 0 var(--space-1);
+  font-size: 1.3rem;
+  color: var(--accent);
+}
+
+/* Stack two win actions full-width: Share and Home, or Play Random and Home. */
 .actions {
   display: flex;
   flex-direction: column;

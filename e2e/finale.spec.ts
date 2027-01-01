@@ -1,0 +1,73 @@
+import { readFileSync } from 'node:fs';
+import { test, expect, type Page } from '@playwright/test';
+
+/** The end of the campaign on the smallest phone. */
+
+const LINES = JSON.parse(readFileSync(new URL('../scripts/levels.golden.json', import.meta.url), 'utf8')) as {
+  level: number;
+  line: [number, number][];
+}[];
+
+/** Start with `stars` on each level from 1 to `solved`, and with the next level as the frontier. */
+async function startWith(page: Page, solved: number, stars: number) {
+  await page.addInitScript(
+    ([count, each]) => {
+      if (localStorage.getItem('magic-color:v1')) return; // a reload keeps the new wins
+      const levels = Array.from({ length: count }, (_, i) => i + 1);
+      const all = (value: number) => Object.fromEntries(levels.map((level) => [level, value]));
+      localStorage.setItem(
+        'magic-color:v1',
+        JSON.stringify({ version: 1, current: count + 1, best: all(90), stars: all(each) }),
+      );
+    },
+    [solved, stars] as const,
+  );
+}
+
+/** Win the level in play with the committed winning line. */
+async function win(page: Page, level: number) {
+  const line = LINES.find((entry) => entry.level === level)?.line ?? [];
+  for (const tube of line.flat()) {
+    await page.getByLabel(new RegExp(`^bottle ${tube + 1}\\b`, 'i')).click();
+  }
+}
+
+test('the finale fits a small phone, and large text scrolls to both buttons', async ({ page }) => {
+  test.slow(); // 29 pours
+  await page.setViewportSize({ width: 320, height: 568 });
+  await startWith(page, 239, 2);
+  await page.goto('/#/play');
+  await win(page, 240);
+
+  const dialog = page.getByRole('dialog', { name: 'Campaign complete!' });
+  const random = dialog.getByRole('button', { name: 'Play Random' });
+  const home = dialog.getByRole('button', { name: 'Home' });
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText(/^All 240 levels solved · \d+ of 720 stars$/)).toBeInViewport({ ratio: 1 });
+  await expect(random).toBeFocused();
+  for (const button of [random, home]) {
+    await expect(button).toBeInViewport({ ratio: 1 });
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+
+  await page.addStyleTag({ content: 'html { font-size: 32px; }' });
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  // The wheel scrolls only what a player can scroll.
+  await dialog.hover();
+  await page.mouse.wheel(0, -2000);
+  await expect(dialog.getByRole('img', { name: /of 3 stars/ })).toBeInViewport({ ratio: 1 });
+  await page.mouse.wheel(0, 2000);
+  await expect(home).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Shift+Tab');
+  await expect(home).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(random).toBeFocused();
+  await expect(random).toBeInViewport({ ratio: 1 });
+
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel(/^bottle \d/i).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Random', { exact: true })).toBeVisible();
+});
