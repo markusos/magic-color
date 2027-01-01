@@ -42,12 +42,7 @@ fn main() {
 
     for l in &levels {
         let board = decode(l);
-        let Board {
-            state,
-            funnels,
-            ice,
-            ..
-        } = &board;
+        let Board { state, set } = &board;
 
         // --- G4: static checks ---
         if state.tubes.iter().all(|t| is_complete(t, state.capacity)) {
@@ -69,10 +64,10 @@ fn main() {
                 &format!("twoStarMax {} <= optimal {}", l.two_star_max, l.optimal),
             );
         }
-        if l.mechanics.iter().any(|m| m == "funnel") && funnels.iter().all(|&f| f == NO_COLOR) {
+        if l.mechanics.iter().any(|m| m == "funnel") && set.funnels.iter().all(|&f| f == NO_COLOR) {
             fail(l.level, "funnel chapter level shows no funnel");
         }
-        if l.mechanics.iter().any(|m| m == "ice") && ice.iter().all(|t| t.trigger == NO_COLOR) {
+        if l.mechanics.iter().any(|m| m == "ice") && set.ice.iter().all(|t| t.trigger == NO_COLOR) {
             fail(l.level, "ice chapter level shows no ice");
         }
 

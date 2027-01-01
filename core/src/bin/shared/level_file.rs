@@ -8,8 +8,9 @@ use serde::Deserialize;
 
 use magic_color_core::hidden::any_hidden;
 use magic_color_core::ice::{any_frozen, IceTube};
+use magic_color_core::mechanics::OverlaySet;
 use magic_color_core::session::{plan_tap, view, Status, TapOutcome};
-use magic_color_core::state::{Hidden, State, Tube};
+use magic_color_core::state::{State, Tube};
 use magic_color_core::types::{color_index, NO_COLOR};
 
 /// A winning line: one `(from, to)` pair of tube indices for each pour.
@@ -40,9 +41,7 @@ struct Golden {
 /// A level's board in core types.
 pub struct Board {
     pub state: State,
-    pub hidden: Hidden,
-    pub funnels: Vec<u8>,
-    pub ice: Vec<IceTube>,
+    pub set: OverlaySet,
 }
 
 pub fn read_levels(dir: &str) -> Vec<Level> {
@@ -105,9 +104,11 @@ impl Level {
                 tubes,
                 capacity: self.capacity,
             },
-            hidden,
-            funnels,
-            ice,
+            set: OverlaySet {
+                hidden,
+                funnels,
+                ice,
+            },
         })
     }
 }
@@ -135,13 +136,13 @@ impl Board {
     /// Play `line` through the core's own tap rules. An error says why it is not a win.
     pub fn replay(&self, line: &[(u8, u8)]) -> Result<(), String> {
         let mut state = self.state.clone();
-        let mut hidden = self.hidden.clone();
+        let mut hidden = self.set.hidden.clone();
         for (step, &(from, to)) in line.iter().enumerate() {
             match plan_tap(
                 &state,
                 &hidden,
-                &self.funnels,
-                &self.ice,
+                &self.set.funnels,
+                &self.set.ice,
                 Some(from as usize),
                 to as usize,
             ) {
@@ -159,14 +160,22 @@ impl Board {
             }
         }
         // Ask the same `view` that the runtime renders from. A won board needs no stuck check.
-        let status = view(&state, &hidden, &self.funnels, &self.ice, None, || false).status;
+        let status = view(
+            &state,
+            &hidden,
+            &self.set.funnels,
+            &self.set.ice,
+            None,
+            || false,
+        )
+        .status;
         if status != Status::Won {
             return Err("golden line does not reach a win".to_string());
         }
         if any_hidden(&hidden) {
             return Err("golden line leaves concealed cells".to_string());
         }
-        if any_frozen(&state, &hidden, &self.ice) {
+        if any_frozen(&state, &hidden, &self.set.ice) {
             return Err("golden line leaves frozen cells".to_string());
         }
         Ok(())

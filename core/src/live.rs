@@ -14,7 +14,7 @@ use crate::hidden::capped_solve_moves;
 use crate::jsnum::js_round;
 use crate::mechanics::{build_overlays, OverlaySet};
 use crate::progression::{seed_for_level, Mechanic, MechanicDensity};
-use crate::search::{near_optimal_cutoffs, optimal_capped_moves, Overlays};
+use crate::search::{near_optimal_cutoffs, optimal_capped_moves};
 use crate::types::DEFAULT_CAPACITY;
 
 /// `LiveGenConfig` — the coarse pool size, fine finalists, and fine dead-end samples.
@@ -78,10 +78,7 @@ fn percentile_score(scores: &[f64], p: f64) -> f64 {
 /// The live star cutoffs (`cutoffsFor`): exact A* + tier sweep on small standard boards,
 /// capped-replay proxy + `+2` band elsewhere.
 fn cutoffs_for(level: &GeneratedLevel, overlays: &OverlaySet) -> (u32, u32) {
-    let stat = Overlays {
-        funnels: Some(&overlays.funnels),
-        ice: Some(&overlays.ice),
-    };
+    let stat = overlays.overlays();
     let small = level.bottles <= EXACT_OPTIMAL_MAX_BOTTLES && level.capacity <= DEFAULT_CAPACITY;
     let optimal = if small {
         optimal_capped_moves(&level.state, &overlays.hidden, RUNTIME_OPTIMAL_BUDGET, stat)
@@ -144,11 +141,13 @@ pub fn pick_best(plan: &LivePlan, target: f64, config: &LiveConfig) -> Option<Li
         let coarse_metrics: Vec<Metrics> = built
             .iter()
             .map(|(g, o)| {
-                let stat = Overlays {
-                    funnels: Some(&o.funnels),
-                    ice: Some(&o.ice),
-                };
-                measure_metrics(&g.state, &o.hidden, &g.solution, &CHEAP_METRICS, stat)
+                measure_metrics(
+                    &g.state,
+                    &o.hidden,
+                    &g.solution,
+                    &CHEAP_METRICS,
+                    o.overlays(),
+                )
             })
             .collect();
         let coarse = composite_scores(&coarse_metrics);
@@ -174,11 +173,7 @@ pub fn pick_best(plan: &LivePlan, target: f64, config: &LiveConfig) -> Option<Li
             .iter()
             .map(|&i| {
                 let (g, o) = &built[i];
-                let stat = Overlays {
-                    funnels: Some(&o.funnels),
-                    ice: Some(&o.ice),
-                };
-                measure_metrics(&g.state, &o.hidden, &g.solution, &fine_opts, stat)
+                measure_metrics(&g.state, &o.hidden, &g.solution, &fine_opts, o.overlays())
             })
             .collect();
         let fine = composite_scores(&fine_measured);

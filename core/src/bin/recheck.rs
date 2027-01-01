@@ -14,7 +14,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use magic_color_core::difficulty::{two_star_max, CAMPAIGN_OPTIMUM_BUDGET, OPTIMAL_NODE_BUDGET};
-use magic_color_core::search::{astar, Outcome, Overlays};
+use magic_color_core::search::{astar, Outcome};
 
 #[path = "shared/level_file.rs"]
 mod level_file;
@@ -34,16 +34,8 @@ struct Checked {
 fn recheck(level: &Level, line: &Line) -> Result<Checked, String> {
     let board = level.board()?;
     board.replay(line)?;
-    let overlays = Overlays {
-        funnels: Some(&board.funnels),
-        ice: Some(&board.ice),
-    };
-    let shortest = match astar(
-        &board.state,
-        &board.hidden,
-        CAMPAIGN_OPTIMUM_BUDGET,
-        overlays,
-    ) {
+    let (hidden, overlays) = (&board.set.hidden, board.set.overlays());
+    let shortest = match astar(&board.state, hidden, CAMPAIGN_OPTIMUM_BUDGET, overlays) {
         Outcome::Won(shortest) => shortest,
         Outcome::NoWin => return Err("the search finds no win, but the line wins".to_string()),
         Outcome::OutOfBudget => {
@@ -68,13 +60,7 @@ fn recheck(level: &Level, line: &Line) -> Result<Checked, String> {
         level: level.level,
         optimal,
         optimal_exact: true,
-        two_star_max: two_star_max(
-            &board.state,
-            &board.hidden,
-            optimal,
-            OPTIMAL_NODE_BUDGET,
-            overlays,
-        ),
+        two_star_max: two_star_max(&board.state, hidden, optimal, OPTIMAL_NODE_BUDGET, overlays),
         // Each shortest win is as good. Keep the committed one, so that a refactor changes no line.
         line: if shortest.len() == line.len() {
             line.clone()

@@ -18,9 +18,10 @@ use wasm_bindgen::prelude::*;
 use crate::funnels::Funnels;
 use crate::ice::{Ice, IceTube};
 use crate::live::{pick_best, LiveConfig, LivePlan};
+use crate::mechanics::OverlaySet;
 use crate::progression::{Mechanic, MechanicDensity};
 use crate::rng::Mulberry32;
-use crate::search::{hint_move, Hint, Overlays};
+use crate::search::{hint_move, Hint};
 use crate::session::{force_pour, plan_tap, view, Status, TapOutcome};
 use crate::state::{Hidden, State};
 use crate::stuck::{is_stuck_in_loop, VisitedBoards};
@@ -51,7 +52,7 @@ fn decode(
     hidden: &[u16],
     funnels: &[u8],
     ice_pairs: &[u8],
-) -> (State, Hidden, Funnels, Ice) {
+) -> (State, OverlaySet) {
     let n = bottles as usize;
     let state = State::from_cells(cells, n, capacity);
     let hidden: Hidden = if hidden.is_empty() {
@@ -79,7 +80,12 @@ fn decode(
             })
             .collect()
     };
-    (state, hidden, funnels, ice)
+    let set = OverlaySet {
+        hidden,
+        funnels,
+        ice,
+    };
+    (state, set)
 }
 
 /// A decoded board + its overlays — the boundary handle for the per-action gameplay calls
@@ -89,9 +95,7 @@ fn decode(
 #[wasm_bindgen]
 pub struct Board {
     state: State,
-    hidden: Hidden,
-    funnels: Funnels,
-    ice: Ice,
+    set: OverlaySet,
 }
 
 #[wasm_bindgen]
@@ -105,30 +109,17 @@ impl Board {
         funnels: &[u8],
         ice_pairs: &[u8],
     ) -> Board {
-        let (state, hidden, funnels, ice) =
-            decode(cells, bottles, capacity, hidden, funnels, ice_pairs);
-        Board {
-            state,
-            hidden,
-            funnels,
-            ice,
-        }
-    }
-
-    fn overlays(&self) -> Overlays<'_> {
-        Overlays {
-            funnels: Some(&self.funnels),
-            ice: Some(&self.ice),
-        }
+        let (state, set) = decode(cells, bottles, capacity, hidden, funnels, ice_pairs);
+        Board { state, set }
     }
 
     fn is_stuck(&self, max_nodes: u32) -> bool {
         VISITED.with(|v| {
             is_stuck_in_loop(
                 &self.state,
-                &self.hidden,
+                &self.set.hidden,
                 &v.borrow(),
-                self.overlays(),
+                self.set.overlays(),
                 max_nodes as usize,
             )
         })
@@ -140,8 +131,8 @@ impl Board {
     pub fn hint(&self, max_nodes: u32) -> i32 {
         match hint_move(
             &self.state,
-            &self.hidden,
-            self.overlays(),
+            &self.set.hidden,
+            self.set.overlays(),
             max_nodes as usize,
         ) {
             Hint::Move(from, to) => ((from as i32) << 8) | to as i32,
@@ -227,9 +218,9 @@ impl Board {
     pub fn view(&self, selected: i32, stuck_max_nodes: u32) -> BoardView {
         let v = view(
             &self.state,
-            &self.hidden,
-            &self.funnels,
-            &self.ice,
+            &self.set.hidden,
+            &self.set.funnels,
+            &self.set.ice,
             usize::try_from(selected).ok(),
             || self.is_stuck(stuck_max_nodes),
         );
@@ -282,9 +273,9 @@ impl Board {
     pub fn tap(&self, selected: i32, i: u8) -> TapResult {
         match plan_tap(
             &self.state,
-            &self.hidden,
-            &self.funnels,
-            &self.ice,
+            &self.set.hidden,
+            &self.set.funnels,
+            &self.set.ice,
             usize::try_from(selected).ok(),
             i as usize,
         ) {
@@ -316,7 +307,7 @@ impl Board {
     /// The free-pour debug cheat (F6): engine-geometry-only move, mechanics ignored. Returns a
     /// pour-kind TapResult, or ignore-kind when nothing can move.
     pub fn force_pour(&self, from: u8, to: u8) -> TapResult {
-        match force_pour(&self.state, &self.hidden, from as usize, to as usize) {
+        match force_pour(&self.state, &self.set.hidden, from as usize, to as usize) {
             None => empty_tap(0),
             Some((next, revealed, mv)) => TapResult {
                 kind: 3,

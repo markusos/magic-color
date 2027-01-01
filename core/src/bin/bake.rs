@@ -29,7 +29,7 @@ use magic_color_core::progression::{
     campaign_density, chapter_for_level, phase_for_level, seed_for_level, target_percentile,
     Mechanic, CAMPAIGN_LENGTH, CHAPTER_LEN, MECHANIC_SETS, SHAPES,
 };
-use magic_color_core::search::{optimal_capped_line, Overlays};
+use magic_color_core::search::optimal_capped_line;
 use magic_color_core::solver::key_without_overlays;
 use magic_color_core::state::State;
 use magic_color_core::types::{color_index, color_name, NO_COLOR};
@@ -250,10 +250,7 @@ fn main() {
                             dead_end_node_budget: 50_000,
                             dead_end_seed: tag as u32,
                         },
-                        Overlays {
-                            funnels: Some(&overlays.funnels),
-                            ice: Some(&overlays.ice),
-                        },
+                        overlays.overlays(),
                     );
                     Candidate {
                         level,
@@ -395,10 +392,7 @@ fn main() {
                     state,
                     &chosen.overlays.hidden,
                     GOLDEN_LINE_BUDGET,
-                    Overlays {
-                        funnels: Some(&chosen.overlays.funnels),
-                        ice: Some(&chosen.overlays.ice),
-                    },
+                    chosen.overlays.overlays(),
                 )
                 .unwrap_or_else(|| panic!("no golden line for the exact optimum (L{level_no})"))
             } else {
