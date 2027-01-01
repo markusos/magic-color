@@ -18,6 +18,7 @@ export default function App() {
       <div className={styles.app}>
         {screen === 'play' && <GameScreen />}
         {screen === 'settings' && <Settings />}
+        {screen === 'settings/restore' && <Settings restoreOpen />}
         {screen === 'levels' && <LevelSelect />}
         {screen === 'stats' && <StatsScreen />}
         {screen === 'home' && <Home />}

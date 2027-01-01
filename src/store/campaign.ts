@@ -12,8 +12,10 @@
  * is stored and combines it with this tab's copy, and the service reports a change that another tab made
  * (see {@link ExternalChange}).
  */
+import { type Backup, encodeBackup } from './backup';
 import {
   loadProgress,
+  mergeProgress,
   PROGRESS_KEY,
   reconcileProgress,
   recordDaily,
@@ -54,6 +56,8 @@ export interface Campaign {
   recordFor: (level: number) => LevelRecord;
   /** Read-only aggregate of all saved progress, for the stats screen. */
   stats: () => CampaignStats;
+  /** All saved progress as a backup code. */
+  backupCode: () => string;
   /** Mark a level as reached (raises the frontier, never lowers it) and persist. */
   reach: (level: number) => void;
   /**
@@ -79,9 +83,20 @@ export interface Campaign {
    * Unlocking to `max` also flips `campaignComplete`, opening "Play Random".
    */
   unlockTo: (level: number, max: number) => void;
+  /**
+   * Add a backup to the progress and persist. It raises records and adds missing ones. It never lowers or
+   * removes one, and this device stays in its own run.
+   */
+  restore: (backup: Backup) => WriteOutcome;
   /** Wipe all saved progress and reset to level 1. Other open tabs drop their copy. */
   reset: () => void;
 }
+
+/**
+ * What happened to a change: `saved` in storage, only in `memory` because the browser refused the write,
+ * or `dropped` because another tab had started over (see `update` in {@link createCampaign}).
+ */
+export type WriteOutcome = 'saved' | 'memory' | 'dropped';
 
 /** Progress that changed from outside this tab. */
 export interface ExternalChange {
@@ -133,14 +148,14 @@ export function createCampaign(onExternalChange?: (change: ExternalChange) => vo
    * page that was frozen may never get the `storage` event. Report it later, and not in the middle of
    * the caller's own state change.
    */
-  const update = (change: (latest: Progress) => Progress) => {
+  const update = (change: (latest: Progress) => Progress): WriteOutcome => {
     pull();
     if (progress.epoch !== reportedEpoch) {
       queueMicrotask(report);
-      return;
+      return 'dropped';
     }
     progress = withUnlocks(change(progress));
-    saveProgress(progress);
+    return saveProgress(progress) ? 'saved' : 'memory';
   };
 
   const recordFor = (level: number): LevelRecord => ({
@@ -176,6 +191,7 @@ export function createCampaign(onExternalChange?: (change: ExternalChange) => vo
     },
     recordFor,
     stats: () => aggregateProgress(progress),
+    backupCode: () => encodeBackup(progress),
     reach(level) {
       update((latest) => ({ ...latest, current: Math.max(latest.current, level) }));
     },
@@ -213,6 +229,11 @@ export function createCampaign(onExternalChange?: (change: ExternalChange) => vo
             ? { ...latest.best, [max]: Number.MAX_SAFE_INTEGER }
             : latest.best,
       }));
+    },
+    restore(backup) {
+      // The merge takes the larger epoch. A foreign one would name another run, and then `update` would
+      // drop each later win in this tab. So the backup always gets the local epoch.
+      return update((latest) => mergeProgress(latest, { ...backup, epoch: latest.epoch }));
     },
     reset() {
       progress = startNewRun(progress);

@@ -1,5 +1,8 @@
 import { Download, Share, SquarePlus } from 'lucide-react';
 import type { InstallPlatform } from '../../install/installState';
+import { useGameStore } from '../../store/gameStore';
+import { hasProgress } from '../../store/progressStats';
+import { CopyBackupCode } from '../Backup/CopyBackupCode';
 import styles from './InstallBanner.module.css';
 
 // The app icon (served from public/), referenced the same way as in index.html so it resolves
@@ -11,7 +14,8 @@ const APP_ICON = `${import.meta.env.BASE_URL}icon.svg`;
  * Laid out as an iOS-style promo card — app icon, title + subtitle, then the action — so it reads
  * the same as the rest of the app's UI. Android/Chromium gets a full-width button that fires the
  * real native prompt; iOS Safari gets the manual Share → "Add to Home Screen" steps (no install
- * API exists there).
+ * API exists there). A player with progress also gets a step to carry it over, because the Home Screen
+ * app may have its own storage.
  */
 export function InstallInstructions({
   platform,
@@ -21,6 +25,7 @@ export function InstallInstructions({
   install: () => Promise<boolean>;
 }) {
   const isAndroid = platform === 'android';
+  const hasSomethingToMove = useGameStore((s) => hasProgress(s.campaignStats()));
 
   return (
     <div className={styles.content}>
@@ -46,6 +51,16 @@ export function InstallInstructions({
           <Download size={18} strokeWidth={2} aria-hidden />
           Install app
         </button>
+      )}
+
+      {!isAndroid && hasSomethingToMove && (
+        <div className={styles.transfer}>
+          <p className={styles.text}>
+            The Home Screen app may not see this progress. Copy a backup code first, then restore it in the
+            app.
+          </p>
+          <CopyBackupCode />
+        </div>
       )}
     </div>
   );

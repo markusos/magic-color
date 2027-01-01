@@ -163,3 +163,10 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   runs G1 vector conformance + G3/G4 native `verify` self-check + G5 artifact freshness. Committed `.wasm`
   and `levels.data.ts` are both stamped with the crate-source hash (`levelVersion` delegates to
   `coreVersion`). See the Track F memory notes + git history for phase-by-phase as-built detail.
+- **Progress backup** (2027-01-01) — Settings copies all progress as a text code (`MC1.<payload>.<checksum>`,
+  `store/backup.ts`) and restores one after a preview. The payload is the stored Progress JSON, so an additive
+  progress field travels with no change to the code format. A restore merges (`campaign.restore`): it never lowers
+  or removes a record, and it keeps the LOCAL epoch, because a foreign one would make the tab drop each later win.
+  On iOS, the install card offers the code first, because a Home Screen app may not see the progress of Safari. An
+  installed app with no progress shows a "Restore progress" link on Home (`#/settings/restore`). After the first
+  win of a page load, the app asks the browser to keep its storage (`persistStorage.ts`).

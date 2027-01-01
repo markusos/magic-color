@@ -1,5 +1,6 @@
 /** Fixtures for specs that play on the real game store. */
-import { useGameStore, type GameStore } from '../store/gameStore';
+import { createGameStore, useGameStore, type GameStore } from '../store/gameStore';
+import { storageKey } from '../storage';
 import { wasmStuck } from '../game/coreWasm';
 import { emptyOverlays } from '../game/mechanics';
 import type { GameState } from '../game/types';
@@ -31,6 +32,18 @@ export function playBoard(state: GameState, overrides: Partial<GameStore> = {}):
 /** Wait until a deferred board load has run. It waits for the same two frames as `deferAfterPaint`. */
 export const flushLoad = () =>
   new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+/**
+ * Start the app from stored data: write `saved` to storage, and build a store from all that is there. A
+ * key is a name without the app's prefix, for example `v1` for the progress. A string is stored as it is,
+ * so that a spec can store damaged data. With no argument, this is a reload.
+ */
+export function bootStore(saved: Record<string, unknown> = {}) {
+  for (const [name, value] of Object.entries(saved)) {
+    localStorage.setItem(storageKey(name), typeof value === 'string' ? value : JSON.stringify(value));
+  }
+  return createGameStore();
+}
 
 /** Start a spec as a new player: no saved progress, default settings, and level 1 in play. */
 export function resetStore(): void {

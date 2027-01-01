@@ -7,7 +7,7 @@ import { InstallInstructions } from './InstallInstructions';
 import styles from './InstallBanner.module.css';
 
 /**
- * Closable "add to home screen" card pinned to the bottom of the Home screen. Shows only when the
+ * Closable "add to home screen" card below the Home content. Shows only when the
  * app isn't installed and the platform can offer it (Android prompt / iOS Safari instructions).
  *
  * Dismissal is sticky: closing it persists the current unlock frontier, and the banner stays hidden

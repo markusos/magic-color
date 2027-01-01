@@ -139,16 +139,17 @@ export function loadProgress(): Progress {
 
 /**
  * Persist progress. An unreadable blob is copied aside before this replaces it. When that copy cannot be
- * written (storage full), nothing is written: the original stays, and play continues in memory. Silently
- * no-ops if storage is unavailable.
+ * written (storage full), nothing is written: the original stays, and play continues in memory. Returns
+ * whether the write worked. It never throws.
  */
-export function saveProgress(progress: Progress): void {
+export function saveProgress(progress: Progress): boolean {
   try {
     const stored = localStorage.getItem(PROGRESS_KEY);
     if (stored && !parseProgress(stored)) backUpUnreadable(stored);
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+    return true;
   } catch {
-    // Storage unavailable (private mode / quota) — progress just won't survive a reload.
+    return false; // Storage unavailable (private mode / quota): progress won't survive a reload.
   }
 }
 
@@ -218,7 +219,8 @@ function union<K extends PropertyKey, V>(
  * Only two saves that grew apart (two devices) can show too few.
  *
  * This ignores what "Start Over" means: use {@link reconcileProgress} for two copies of one device's
- * save. Call this directly to add a backup to the current progress on purpose.
+ * save. Call this directly to add a backup to the current progress on purpose, and give the backup the
+ * epoch of the current progress first: the larger epoch wins here.
  */
 export function mergeProgress(a: Progress, b: Progress): Progress {
   return {

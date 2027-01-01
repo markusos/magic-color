@@ -153,3 +153,13 @@
   background: rgba(255, 183, 3, 0.15);
 }
 
+/* A text link for the few players who need it. It must not compete with Play. */
+.quiet {
+  min-height: 44px;
+  font-size: 0.95rem;
+  color: var(--text-dim);
+  background: transparent;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

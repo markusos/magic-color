@@ -49,7 +49,7 @@ test('corner and dismiss buttons have a 44 px hit area', async ({ page }) => {
   expect(await missesAround(page.getByRole('button', { name: 'Dismiss tip' }))).toEqual([]);
 
   await page.goto('/#/settings');
-  expect(await missesAround(page.getByRole('button', { name: 'Back' }))).toEqual([]);
+  expect(await missesAround(page.getByRole('button', { name: 'Back', exact: true }))).toEqual([]);
 
   await page.goto('/#/play');
   const info = page.getByRole('button', { name: 'How to play' });
