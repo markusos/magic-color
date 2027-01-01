@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 test.use({ viewport: { width: 320, height: 568 } });
 
 test('the calendar fits, keeps its place after a reload, and opens a past day', async ({ page }) => {
+  test.slow(); // the daily board is generated live
   await page.goto('/');
   await page.getByRole('button', { name: 'Daily calendar' }).click();
   await expect(page).toHaveURL(/#\/daily$/);
@@ -27,5 +28,5 @@ test('the calendar fits, keeps its place after a reload, and opens a past day', 
 
   await day.click();
   await expect(page.getByText('Daily · Jun 26')).toBeVisible();
-  await expect(page.getByLabel(/^bottle \d/i).first()).toBeVisible();
+  await expect(page.getByLabel(/^bottle \d/i).first()).toBeVisible({ timeout: 30_000 });
 });

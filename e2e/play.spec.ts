@@ -12,6 +12,8 @@ import { test, expect } from '@playwright/test';
 test('auto-solves a level to a win, driving the real board + win overlay', async ({ page }) => {
   // The gate runs this beside two other busy lanes, where the default 30 s is too short.
   test.slow();
+  // Most players see the animations, so the path to a win runs with them.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
 
   // Reveal the hidden admin panel: 7 taps on the Settings title within 600ms of each other. Fire

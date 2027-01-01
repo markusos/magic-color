@@ -191,6 +191,8 @@ test.describe('on a desktop', () => {
 
 test('a double tap on "Next Level" advances one level and keeps focus on the board', async ({ page }) => {
   test.setTimeout(90_000); // the solver plays the whole level first, and CI machines are slow
+  // The second tap lands while the panel fades out and the next board comes in.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(() =>
     localStorage.setItem('magic-color:settings:v1', JSON.stringify({ inspector: true })),
   );

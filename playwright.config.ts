@@ -24,8 +24,10 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
-    // Deterministic rendering: kill the framer-motion animations that would otherwise race asserts.
-    reducedMotion: 'reduce',
+    // Deterministic rendering: no movement that could race an assertion. Playwright ignores this option
+    // directly under `use`. A test of the main path asks for normal motion itself, with
+    // `page.emulateMedia`, because most players see the animations.
+    contextOptions: { reducedMotion: 'reduce' },
     trace: 'on-first-retry',
   },
   projects: [

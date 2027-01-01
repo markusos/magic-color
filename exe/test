@@ -8,8 +8,7 @@
 #   Steps run in concurrent lanes (app | core | e2e); pass --serial for one-at-a-time grouped output.
 #   Each run verifies the committed levels. It also verifies the bake in the folder that you name, or
 #   in ./bake-out if that exists. A named folder without a bake is an error.
-#   The e2e step needs a Chromium, and the wasm clippy step needs the wasm32 target. Without them, the
-#   steps skip on a local machine and fail in CI.
+#   The e2e step needs a Chromium. Without one, the step skips on a local machine and fails in CI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"

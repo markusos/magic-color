@@ -27,7 +27,7 @@ Narrower loops: `npm test` / `npm run test:watch` / `npm run test:coverage` (vit
 
 One gate runs both sides of the codebase, in three **concurrent lanes** (so wall-clock ≈ the slowest lane):
 
-- **app** — prettier (format check) → eslint → typescript (app) → typescript (`scripts/` dev tooling) → vitest (with a coverage floor; see `vite.config.ts`)
+- **app** — prettier (format check) → eslint → typescript (app) → typescript (`scripts/` dev tooling and `e2e/`) → vitest (with a coverage floor; see `vite.config.ts`)
 - **core** — rustfmt → clippy → cargo test (crate unit tests + frozen golden-vector replays) → verify (the committed levels)
 - **e2e** — Playwright smokes against a production build (skips if no Chromium is installed; uses port 4173 or `E2E_PORT`)
 
@@ -59,10 +59,10 @@ See `.claude/skills/check/SKILL.md` for the full breakdown.
   `scripts/`, which is typechecked without them). Pure `src/game/*`
   logic has no DOM; component/store tests use jsdom + Testing Library and prefer accessible-name selectors
   (the app exposes aria-labels — no test ids). E2E specs live in `e2e/` and are run only by Playwright.
-- `scripts/` ARE linted and typechecked — `npm run lint` covers them (type-aware, via
-  `tsconfig.scripts.json`) and `npm run typecheck:scripts` is a gate step, so a type error in the
-  gate itself is caught statically. `exe/` are thin bash launchers (not TypeScript); sanity-check
-  those by running them.
+- `scripts/`, `e2e/` and `playwright.config.ts` ARE linted and typechecked — `npm run lint` covers
+  them (type-aware, via `tsconfig.scripts.json`) and `npm run typecheck:scripts` is a gate step, so a
+  type error in the gate itself or in a browser spec is caught statically. `exe/` are thin bash
+  launchers (not TypeScript); sanity-check those by running them.
 
 ## Layout
 
