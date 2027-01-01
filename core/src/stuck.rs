@@ -89,7 +89,7 @@ pub fn is_stuck_in_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::search::hint_move;
+    use crate::search::{hint_move, Hint};
     use crate::state::Tube;
     use crate::types::NO_COLOR;
 
@@ -106,7 +106,8 @@ mod tests {
         let hidden = vec![0; 5];
         let funnels = vec![NO_COLOR, 0, NO_COLOR, NO_COLOR, 2];
         let overlays = Overlays::funnels_only(Some(&funnels));
-        assert!(hint_move(&state, &hidden, overlays, 10_000).is_some());
+        let hint = hint_move(&state, &hidden, overlays, 10_000);
+        assert!(matches!(hint, Hint::Move(..)));
 
         let mut visited = VisitedBoards::starting_at(&state);
         // Visit all that is reachable without that pour.

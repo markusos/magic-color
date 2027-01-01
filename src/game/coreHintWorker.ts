@@ -5,7 +5,7 @@
  * uncaught error, so that `solverWorker` discards this worker, answers from the main thread, and
  * tries a new worker next time.
  */
-import { initCoreWasm, wasmHintMove, type HintWorkerReply, type HintWorkerRequest } from './coreWasm';
+import { initCoreWasm, wasmHint, type HintWorkerReply, type HintWorkerRequest } from './coreWasm';
 
 self.onmessage = (e: MessageEvent<HintWorkerRequest>) => {
   const { id, state, hidden, overlays, maxNodes } = e.data;
@@ -17,8 +17,9 @@ self.onmessage = (e: MessageEvent<HintWorkerRequest>) => {
       });
       return;
     }
-    const move = wasmHintMove(state, hidden, overlays, maxNodes);
+    const result = wasmHint(state, hidden, overlays, maxNodes);
+    const move = result?.kind === 'move' ? result.move : null;
     // Echo the request id so the caller can tell this answer from a superseded solve's.
-    (self as unknown as Worker).postMessage({ id, move } satisfies HintWorkerReply);
+    (self as unknown as Worker).postMessage({ id, move, result } satisfies HintWorkerReply);
   });
 };

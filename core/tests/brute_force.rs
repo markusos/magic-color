@@ -12,7 +12,9 @@ use magic_color_core::engine::is_won;
 use magic_color_core::funnels::Funnels;
 use magic_color_core::ice::{Ice, IceTube};
 use magic_color_core::rng::Mulberry32;
-use magic_color_core::search::{hint_move, near_optimal_cutoffs, optimal_capped_moves, Overlays};
+use magic_color_core::search::{
+    hint_move, near_optimal_cutoffs, optimal_capped_moves, Hint, Overlays,
+};
 use magic_color_core::session::{plan_tap, view, Status, TapOutcome};
 use magic_color_core::solver::{bfs_optimal, search};
 use magic_color_core::state::{Hidden, State, Tube};
@@ -233,23 +235,23 @@ fn compare(b: &Board, kinds: Kinds, g: &Graph, visited: &VisitedBoards, at: usiz
     check("search", optimal == truth, format!("{optimal:?}"));
 
     let hint = hint_move(state, hidden, overlays, NO_LIMIT);
-    let after_hint = hint.and_then(|(from, to)| {
-        match plan_tap(
-            state,
-            hidden,
-            &b.funnels,
-            &b.ice,
-            Some(from as usize),
-            to as usize,
-        ) {
-            TapOutcome::Pour {
-                next, next_hidden, ..
-            } => g.distance[g.index[&ref_key(&next, &next_hidden, &b.funnels, &b.ice)]],
-            _ => None,
+    let ok = match (hint, truth) {
+        (Hint::Move(from, to), Some(pours)) => {
+            let (from, to) = (from as usize, to as usize);
+            match plan_tap(state, hidden, &b.funnels, &b.ice, Some(from), to) {
+                TapOutcome::Pour {
+                    next, next_hidden, ..
+                } => {
+                    let after = g.index[&ref_key(&next, &next_hidden, &b.funnels, &b.ice)];
+                    g.distance[after] == pours.checked_sub(1)
+                }
+                _ => false,
+            }
         }
-    });
-    let wanted = truth.and_then(|d| d.checked_sub(1));
-    check("hint", after_hint == wanted, format!("{hint:?}"));
+        (Hint::NoMove, None | Some(0)) => true,
+        _ => false,
+    };
+    check("hint", ok, format!("{hint:?}"));
 
     // Nothing new is left to reach, so the verdict must be exactly "no win is possible".
     let verdict = status(b, state, hidden, || {

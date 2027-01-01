@@ -10,7 +10,9 @@ use magic_color_core::funnels::{compute_funnels, eligible_tubes, FUNNEL_PROB};
 use magic_color_core::generator::{generate_level, GenerateOptions, ParMode};
 use magic_color_core::hidden::{capped_solve_moves, compute_hidden, exposable_cells, HIDDEN_PROB};
 use magic_color_core::ice::{build_ice, IceTube, ICE_PROB};
-use magic_color_core::search::{hint_move, near_optimal_cutoffs, optimal_capped_moves, Overlays};
+use magic_color_core::search::{
+    hint_move, near_optimal_cutoffs, optimal_capped_moves, Hint, Overlays,
+};
 use magic_color_core::solver::{bfs_optimal, useful_moves, DEFAULT_MAX_NODES};
 use magic_color_core::state::{State, Tube};
 use magic_color_core::types::{Move, NO_COLOR};
@@ -205,11 +207,11 @@ fn solver_vectors_replay_exactly() {
             case.cutoffs.as_ref().map(|c| (c.optimal, c.two_star_max)),
             "{tag}: nearOptimalCutoffs differs"
         );
-        assert_eq!(
-            hint_move(state, &hidden, overlays, case.hint_budget),
-            case.hint,
-            "{tag}: hintMove differs"
-        );
+        let hint = match hint_move(state, &hidden, overlays, case.hint_budget) {
+            Hint::Move(from, to) => Some((from, to)),
+            Hint::NoMove | Hint::OutOfBudget => None,
+        };
+        assert_eq!(hint, case.hint, "{tag}: hintMove differs");
 
         // G2 seed: replay the solution, asserting each step's useful-move set (exact order —
         // both sides enumerate from-asc × to-asc) and the sampled boards.

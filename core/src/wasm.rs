@@ -17,7 +17,7 @@ use crate::ice::{Ice, IceTube};
 use crate::live::{pick_best, LiveConfig, LivePlan};
 use crate::progression::{Mechanic, MechanicDensity};
 use crate::rng::Mulberry32;
-use crate::search::{hint_move, Overlays};
+use crate::search::{hint_move, Hint, Overlays};
 use crate::session::{force_pour, plan_tap, view, Status, TapOutcome};
 use crate::state::{Hidden, State, Tube};
 use crate::stuck::{is_stuck_in_loop, VisitedBoards};
@@ -139,9 +139,9 @@ impl Board {
         })
     }
 
-    /// First move of an optimal continuation (the in-game hint / auto-solve step), or `-1` when
-    /// there is nothing to suggest (solved, stuck, or node budget exhausted). Encoded as
-    /// `(from << 8) | to` — bottle counts are ≤ 15, so a byte each is generous.
+    /// First move of a shortest win (the in-game hint / auto-solve step), encoded as
+    /// `(from << 8) | to`. `-1` means that no move helps: the board is solved, or no win is
+    /// reachable. `-2` means that the search used its node budget, so there is no verdict.
     pub fn hint(&self, max_nodes: u32) -> i32 {
         match hint_move(
             &self.state,
@@ -149,8 +149,9 @@ impl Board {
             self.overlays(),
             max_nodes as usize,
         ) {
-            Some((from, to)) => ((from as i32) << 8) | to as i32,
-            None => -1,
+            Hint::Move(from, to) => ((from as i32) << 8) | to as i32,
+            Hint::NoMove => -1,
+            Hint::OutOfBudget => -2,
         }
     }
 }

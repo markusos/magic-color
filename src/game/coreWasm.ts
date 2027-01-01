@@ -4,7 +4,7 @@
  * (color = palette INDEX, `255` = none; boards as `bottles × capacity` cell bytes; concealment
  * as per-tube bitmasks; ice as per-tube `(trigger, height)` pairs) and exposes:
  *
- *   - `wasmHintMove` — the hint seam, used by the wasm hint worker;
+ *   - `wasmHint` / `wasmHintMove` — the hint seam, used by the wasm hint worker;
  *   - `wasmStuck` — the stuck-loop check with the visited set held CORE-SIDE (the F3 design
  *     point resolved per F6: canonical keys never cross the boundary — the core owns them);
  *   - `initCoreWasm` — idempotent async init, safe to fire-and-forget.
@@ -16,8 +16,8 @@
  *
  * Entry points split into two groups, and the split is intentional rather than an oversight:
  *
- *   - FAIL SOFT — `wasmStuck.*` and `wasmHintMove` return the "unavailable" value (no verdict /
- *     no hint). These are ADVISORY: a missing stuck nudge or hint degrades the experience but
+ *   - FAIL SOFT — `wasmStuck.*`, `wasmHint` and `wasmHintMove` return the "unavailable" value (no
+ *     verdict / no hint). These are ADVISORY: a missing stuck nudge or hint degrades the experience but
  *     leaves a playable board, and under-firing is the safe direction for both.
  *   - THROW — `wasmBoardView`, `wasmPlanTap` and `wasmForcePour`. These are the RULES. Since F6
  *     retired the JS twin there is no second implementation to fall back to, so there is no
@@ -53,6 +53,15 @@ export interface HintMove {
   to: number;
 }
 
+/** What the core answers to a hint request. */
+export type HintResult =
+  /** The first pour of a shortest win. */
+  | { kind: 'move'; move: HintMove }
+  /** No pour helps: the board is solved, or the core proved that no win is reachable. */
+  | { kind: 'none' }
+  /** The search used its node budget. There is no verdict: the board can still be winnable. */
+  | { kind: 'budget' };
+
 /** A solve request: the board to search and the node budget to spend on it. */
 export interface HintRequest {
   state: GameState;
@@ -75,6 +84,8 @@ export interface HintWorkerRequest extends HintRequest {
 export interface HintWorkerReply {
   id: number;
   move: HintMove | null;
+  /** The complete answer behind `move`. `null` if the core cannot answer (see {@link wasmHint}). */
+  result?: HintResult | null;
 }
 
 /** The core's "no color" sentinel (see core `types::NO_COLOR`). */
@@ -218,17 +229,20 @@ function masksToGrid(bottles: readonly { length: number }[], masks: Uint16Array)
   return bottles.map((col, b) => Array.from({ length: col.length }, (_, i) => (masks[b]! & (1 << i)) !== 0));
 }
 
+/** The core's hint code for "the node budget ran out" (see core `Board::hint`). */
+const HINT_OUT_OF_BUDGET = -2;
+
 /**
- * The first move of an optimal continuation, via the Rust core (`null` = solved / stuck /
- * budget exhausted / core not ready — or a board the boundary can't encode, e.g. an
- * admin-injected test board with non-palette color ids).
+ * The core's answer to "what is the next pour?". `null` if the core cannot answer at all: it is not
+ * ready, or the boundary cannot encode the board (for example an admin-injected test board with
+ * non-palette color ids).
  */
-export function wasmHintMove(
+export function wasmHint(
   state: GameState,
   hidden: HiddenGrid,
   overlays: Overlays | undefined,
   maxNodes: number,
-): HintMove | null {
+): HintResult | null {
   if (!ready) return null;
   let encoded: number;
   try {
@@ -236,8 +250,19 @@ export function wasmHintMove(
   } catch {
     return null; // unencodable board — "no hint" beats a crash
   }
-  if (encoded < 0) return null;
-  return { from: encoded >> 8, to: encoded & 0xff };
+  if (encoded >= 0) return { kind: 'move', move: { from: encoded >> 8, to: encoded & 0xff } };
+  return { kind: encoded === HINT_OUT_OF_BUDGET ? 'budget' : 'none' };
+}
+
+/** {@link wasmHint} for a caller that needs only the pour: each other answer is `null`. */
+export function wasmHintMove(
+  state: GameState,
+  hidden: HiddenGrid,
+  overlays: Overlays | undefined,
+  maxNodes: number,
+): HintMove | null {
+  const result = wasmHint(state, hidden, overlays, maxNodes);
+  return result?.kind === 'move' ? result.move : null;
 }
 
 /** The plan fields the live selection loop needs (a `LevelPlan` slice — no import to avoid a cycle). */

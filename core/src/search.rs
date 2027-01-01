@@ -203,6 +203,23 @@ fn astar_cmp(a: &AStarNode, b: &AStarNode) -> i64 {
     a.f - b.f
 }
 
+/// How a bounded search ended.
+enum Outcome<T> {
+    Won(T),
+    /// The search explored each reachable state, and none of them is a win.
+    NoWin,
+    OutOfBudget,
+}
+
+impl<T> Outcome<T> {
+    fn won(self) -> Option<T> {
+        match self {
+            Outcome::Won(answer) => Some(answer),
+            Outcome::NoWin | Outcome::OutOfBudget => None,
+        }
+    }
+}
+
 /// Shared A* core for `optimal_capped_moves` (returns the depth) and `hint_move` (returns the
 /// root move carried along the optimal path). Node budget bites on pop, exactly like JS.
 fn astar(
@@ -210,7 +227,7 @@ fn astar(
     hidden0: &Hidden,
     max_nodes: usize,
     overlays: Overlays,
-) -> Option<(u32, Option<(u8, u8)>)> {
+) -> Outcome<(u32, Option<(u8, u8)>)> {
     let key0 = state_key(state0, Some(hidden0), overlays);
     let mut best_g: HashMap<Key, u32> = HashMap::from([(key0.clone(), 0)]);
     let mut heap: MinHeap<AStarNode> = MinHeap::new(astar_cmp);
@@ -230,11 +247,11 @@ fn astar(
             continue; // stale heap entry
         }
         if is_solved(&cur.state, &cur.hidden, overlays) {
-            return Some((cur.g, cur.first));
+            return Outcome::Won((cur.g, cur.first));
         }
         nodes += 1;
         if nodes > max_nodes {
-            return None;
+            return Outcome::OutOfBudget;
         }
 
         for succ in capped_successors(&cur.state, &cur.hidden, overlays) {
@@ -254,7 +271,7 @@ fn astar(
             }
         }
     }
-    None
+    Outcome::NoWin
 }
 
 /// Exact minimum player pours (capped/reveal/overlay-aware A*), or `None` on budget
@@ -266,21 +283,29 @@ pub fn optimal_capped_moves(
     overlays: Overlays,
 ) -> Option<u32> {
     // The JS A* does not early-return on an already-solved root (it pops it as g=0).
-    astar(state0, hidden0, max_nodes, overlays).map(|(g, _)| g)
+    astar(state0, hidden0, max_nodes, overlays)
+        .won()
+        .map(|(g, _)| g)
 }
 
-/// First move of an optimal continuation, or `None` (solved / stuck / budget) — port of
-/// `hintMove`.
-pub fn hint_move(
-    state0: &State,
-    hidden0: &Hidden,
-    overlays: Overlays,
-    max_nodes: usize,
-) -> Option<(u8, u8)> {
-    if is_solved(state0, hidden0, overlays) {
-        return None;
+/// The answer to a hint request.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Hint {
+    /// The first move `(from, to)` of a shortest win.
+    Move(u8, u8),
+    /// No move helps: the board is solved, or the search proved that no win is reachable.
+    NoMove,
+    /// The search used its node budget. The board can still be winnable.
+    OutOfBudget,
+}
+
+/// First move of a shortest win from this board.
+pub fn hint_move(state0: &State, hidden0: &Hidden, overlays: Overlays, max_nodes: usize) -> Hint {
+    match astar(state0, hidden0, max_nodes, overlays) {
+        Outcome::Won((_, Some((from, to)))) => Hint::Move(from, to),
+        Outcome::Won((_, None)) | Outcome::NoWin => Hint::NoMove,
+        Outcome::OutOfBudget => Hint::OutOfBudget,
     }
-    astar(state0, hidden0, max_nodes, overlays).and_then(|(_, first)| first)
 }
 
 /// The full optimal line (every pour of an optimal capped solve), for the bake's golden
@@ -460,8 +485,25 @@ mod tests {
     fn hint_returns_a_legal_first_move() {
         let s = state(vec![&[1, 1, 1], &[1], &[]], 4);
         let hidden = empty_hidden(&s);
-        let hint = hint_move(&s, &hidden, Overlays::default(), 10_000).expect("hint");
-        assert!(can_pour(&s, hint.0 as usize, hint.1 as usize));
+        let Hint::Move(from, to) = hint_move(&s, &hidden, Overlays::default(), 10_000) else {
+            panic!("a winnable board has a hint");
+        };
+        assert!(can_pour(&s, from as usize, to as usize));
+    }
+
+    #[test]
+    fn hint_separates_a_lost_board_from_a_search_that_ran_out() {
+        let hint = |s: &State, budget| hint_move(s, &empty_hidden(s), Overlays::default(), budget);
+        let solved = state(vec![&[1, 1, 1, 1], &[]], 4);
+        assert_eq!(hint(&solved, 10_000), Hint::NoMove);
+
+        // Moves remain, but the one free half tube never separates the colors.
+        let lost = state(vec![&[0, 1, 0, 1], &[1, 0, 1, 0], &[0, 1]], 4);
+        assert_eq!(hint(&lost, 10_000), Hint::NoMove);
+
+        let winnable = state(vec![&[2, 1, 1, 1], &[1, 2, 2, 2], &[]], 4);
+        assert!(matches!(hint(&winnable, 10_000), Hint::Move(..)));
+        assert_eq!(hint(&winnable, 1), Hint::OutOfBudget);
     }
 
     #[test]
