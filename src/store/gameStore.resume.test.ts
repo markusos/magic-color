@@ -868,6 +868,17 @@ describe('Start Over and a second tab', () => {
     expect(rawSlot('campaign')).toBe(saved);
   });
 
+  it('an untouched daily gives way to the attempt of another tab', async () => {
+    const first = bootStore();
+    const other = bootStore();
+    first.getState().playDaily();
+    other.getState().playDaily();
+    await flushLoad();
+    pourAny(other, 2);
+    first.getState().playDaily();
+    expect(attempt(first)).toEqual(attempt(other));
+  });
+
   it('a win in one tab leaves the attempt of another board alone', () => {
     const first = bootStore(atLevel(2));
     const other = bootStore();
