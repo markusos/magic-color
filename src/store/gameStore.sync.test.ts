@@ -50,14 +50,14 @@ describe('progress from another tab', () => {
     const other = createCampaign();
     other.complete(1, 30, 2);
     other.complete(2, 12, 3);
-    other.recordDaily(todayKey(), 3, 10);
+    other.recordDaily(todayKey(), { stars: 3, moves: 10, late: false });
     other.recordRandomHard(4);
     announce();
 
     expect(store().furthest).toBe(3);
     expect(store().levelStars).toEqual({ 1: 2, 2: 3 });
     expect(store().best).toBe(30);
-    expect(store().dailyResult).toEqual({ stars: 3, moves: 10 });
+    expect(store().dailyResult).toEqual({ stars: 3, moves: 10, late: false });
     expect(store().dailyStreak).toBe(1);
     expect(store().endlessBestStreak).toBe(4);
     expect(store().current).toBe(inPlay);

@@ -16,7 +16,7 @@ const CODE = encodeBackup({
   stars: { 1: 3, 83: 1 },
   randomHardBestStreak: 0,
   hintsUsed: 0,
-  daily: { '2026-07-01': { stars: 2, moves: 31 } },
+  daily: { '2026-07-01': { stars: 2, moves: 31, late: false } },
   epoch: 0,
 });
 

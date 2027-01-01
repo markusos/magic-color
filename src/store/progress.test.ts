@@ -12,6 +12,8 @@ import {
   saveProgress,
   type Progress,
 } from './progress';
+import type { DailyRecord } from '../game/daily';
+import type { Stars } from '../game/stars';
 
 const base = (over: Partial<Progress> = {}): Progress => ({
   version: 1,
@@ -75,8 +77,12 @@ describe('progress persistence', () => {
   });
 
   it('round-trips and sanitizes the daily map (dropping malformed entries)', () => {
-    saveProgress(base({ daily: { '2026-06-24': { stars: 2, moves: 14 } } }));
-    expect(loadProgress().daily).toEqual({ '2026-06-24': { stars: 2, moves: 14 } });
+    const daily: Progress['daily'] = {
+      '2026-06-24': { stars: 2, moves: 14, late: false },
+      '2026-06-25': { stars: 3, moves: 9, late: true },
+    };
+    saveProgress(base({ daily }));
+    expect(loadProgress().daily).toEqual(daily);
 
     localStorage.setItem(
       'magic-color:v1',
@@ -88,7 +94,7 @@ describe('progress persistence', () => {
         daily: { good: { stars: 3, moves: 5 }, bad: { stars: 'x' }, alsoBad: 7 },
       }),
     );
-    expect(loadProgress().daily).toEqual({ good: { stars: 3, moves: 5 } });
+    expect(loadProgress().daily).toEqual({ good: { stars: 3, moves: 5, late: false } });
   });
 
   it('accepts only whole levels from 1, and only finite numbers', () => {
@@ -157,29 +163,43 @@ describe('progress persistence', () => {
     });
   });
 
+  it.each([undefined, null, 0, 1, 'true', {}])('reads a daily result with late: %j as on time', (late) => {
+    const daily = { '2026-06-24': { stars: 2, moves: 14, late } };
+    localStorage.setItem('magic-color:v1', JSON.stringify({ version: 1, current: 1, daily }));
+    expect(loadProgress().daily).toEqual({ '2026-06-24': { stars: 2, moves: 14, late: false } });
+  });
+
   describe('recordDaily', () => {
     const key = '2026-06-24';
+    const onTime = (stars: Stars, moves: number): DailyRecord => ({ stars, moves, late: false });
+    const late = (stars: Stars, moves: number): DailyRecord => ({ stars, moves, late: true });
 
     it('records the first result for a day', () => {
-      const r = recordDaily(base(), key, 2, 14);
-      expect(r.daily[key]).toEqual({ stars: 2, moves: 14 });
+      expect(recordDaily(base(), key, onTime(2, 14)).daily[key]).toEqual(onTime(2, 14));
+      expect(recordDaily(base(), key, late(2, 14)).daily[key]).toEqual(late(2, 14));
     });
 
     it('keeps a better result (more stars, or fewer moves at equal stars)', () => {
-      const first = recordDaily(base(), key, 2, 14);
-      expect(recordDaily(first, key, 3, 20).daily[key]).toEqual({ stars: 3, moves: 20 }); // more stars
-      expect(recordDaily(first, key, 2, 10).daily[key]).toEqual({ stars: 2, moves: 10 }); // fewer moves
+      const first = recordDaily(base(), key, onTime(2, 14));
+      expect(recordDaily(first, key, onTime(3, 20)).daily[key]).toEqual(onTime(3, 20)); // more stars
+      expect(recordDaily(first, key, onTime(2, 10)).daily[key]).toEqual(onTime(2, 10)); // fewer moves
     });
 
     it('ignores a worse result', () => {
-      const first = recordDaily(base(), key, 3, 12);
-      expect(recordDaily(first, key, 1, 8).daily[key]).toEqual({ stars: 3, moves: 12 }); // fewer stars
-      expect(recordDaily(first, key, 3, 20).daily[key]).toEqual({ stars: 3, moves: 12 }); // more moves
+      const first = recordDaily(base(), key, onTime(3, 12));
+      expect(recordDaily(first, key, onTime(1, 8))).toBe(first); // fewer stars
+      expect(recordDaily(first, key, onTime(3, 20))).toBe(first); // more moves
+    });
+
+    it('a late replay can improve the result, but never makes the day late', () => {
+      const first = recordDaily(base(), key, onTime(2, 14));
+      expect(recordDaily(first, key, late(3, 20)).daily[key]).toEqual(onTime(3, 20));
+      expect(recordDaily(first, key, late(1, 8))).toBe(first);
     });
 
     it('does not mutate the input', () => {
       const start = base();
-      recordDaily(start, key, 3, 5);
+      recordDaily(start, key, onTime(3, 5));
       expect(start.daily[key]).toBeUndefined();
     });
   });
@@ -268,7 +288,7 @@ describe('mergeProgress', () => {
     stars: { 1: 3, 2: 1 },
     randomHardBestStreak: 2,
     hintsUsed: 7,
-    daily: { [day1]: { stars: 2, moves: 14 } },
+    daily: { [day1]: { stars: 2, moves: 14, late: false } },
   });
   const b = base({
     current: 4,
@@ -276,7 +296,10 @@ describe('mergeProgress', () => {
     stars: { 1: 2, 2: 2, 3: 1 },
     randomHardBestStreak: 5,
     hintsUsed: 4,
-    daily: { [day1]: { stars: 2, moves: 11 }, [day2]: { stars: 1, moves: 30 } },
+    daily: {
+      [day1]: { stars: 2, moves: 11, late: true },
+      [day2]: { stars: 1, moves: 30, late: true },
+    },
   });
   const merged = base({
     current: 9,
@@ -284,7 +307,10 @@ describe('mergeProgress', () => {
     stars: { 1: 3, 2: 2, 3: 1 },
     randomHardBestStreak: 5,
     hintsUsed: 7, // the larger count: a sum would count shared hints twice
-    daily: { [day1]: { stars: 2, moves: 11 }, [day2]: { stars: 1, moves: 30 } },
+    daily: {
+      [day1]: { stars: 2, moves: 11, late: false },
+      [day2]: { stars: 1, moves: 30, late: true },
+    },
   });
 
   it('keeps the best of each field, in either order', () => {

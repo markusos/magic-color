@@ -107,24 +107,64 @@ describe('createCampaign', () => {
     it('records a daily result, keeps the best, and exposes it', () => {
       const c = createCampaign();
       expect(c.dailyResult('2026-06-24')).toBeNull();
-      expect(c.recordDaily('2026-06-24', 2, 14)).toEqual({ stars: 2, moves: 14 });
+      expect(c.recordDaily('2026-06-24', { stars: 2, moves: 14, late: false })).toEqual({
+        stars: 2,
+        moves: 14,
+        late: false,
+      });
       // A better attempt improves it; a worse one doesn't.
-      expect(c.recordDaily('2026-06-24', 3, 20)).toEqual({ stars: 3, moves: 20 });
-      expect(c.recordDaily('2026-06-24', 1, 5)).toEqual({ stars: 3, moves: 20 });
-      expect(c.dailyResult('2026-06-24')).toEqual({ stars: 3, moves: 20 });
+      expect(c.recordDaily('2026-06-24', { stars: 3, moves: 20, late: false })).toEqual({
+        stars: 3,
+        moves: 20,
+        late: false,
+      });
+      expect(c.recordDaily('2026-06-24', { stars: 1, moves: 5, late: false })).toEqual({
+        stars: 3,
+        moves: 20,
+        late: false,
+      });
+      expect(c.dailyResult('2026-06-24')).toEqual({ stars: 3, moves: 20, late: false });
     });
 
     it('computes the consecutive-day streak and persists daily results', () => {
       const c = createCampaign();
-      c.recordDaily('2026-06-22', 3, 10);
-      c.recordDaily('2026-06-23', 2, 12);
-      c.recordDaily('2026-06-24', 1, 18);
+      c.recordDaily('2026-06-22', { stars: 3, moves: 10, late: false });
+      c.recordDaily('2026-06-23', { stars: 2, moves: 12, late: false });
+      c.recordDaily('2026-06-24', { stars: 1, moves: 18, late: false });
       expect(c.dailyStreak('2026-06-24')).toBe(3);
 
       // Survives a reload.
       const reloaded = createCampaign();
-      expect(reloaded.dailyResult('2026-06-23')).toEqual({ stars: 2, moves: 12 });
+      expect(reloaded.dailyResult('2026-06-23')).toEqual({ stars: 2, moves: 12, late: false });
       expect(reloaded.dailyStreak('2026-06-24')).toBe(3);
+    });
+  });
+
+  describe('a late daily', () => {
+    const late = { stars: 3, moves: 10, late: true } as const;
+
+    it('fills no gap in the streak, also after a reload', () => {
+      const c = createCampaign();
+      c.recordDaily('2026-06-22', { stars: 3, moves: 10, late: false });
+      c.recordDaily('2026-06-24', { stars: 3, moves: 10, late: false });
+      expect(c.recordDaily('2026-06-23', late)).toEqual(late);
+      expect(c.dailyStreak('2026-06-24')).toBe(1);
+
+      const reloaded = createCampaign();
+      expect(reloaded.dailyResult('2026-06-23')).toEqual(late);
+      expect(reloaded.dailyStreak('2026-06-24')).toBe(1);
+    });
+
+    it('keeps the streak of a save from before late results', () => {
+      const daily = Object.fromEntries(
+        ['2026-06-22', '2026-06-23', '2026-06-24'].map((key) => [key, { stars: 2, moves: 14 }]),
+      );
+      localStorage.setItem('magic-color:v1', JSON.stringify({ version: 1, current: 3, daily }));
+      const c = createCampaign();
+      expect(c.dailyStreak('2026-06-24')).toBe(3);
+      c.recordDaily('2026-06-23', late); // better, and later than its day
+      expect(createCampaign().dailyStreak('2026-06-24')).toBe(3);
+      expect(createCampaign().dailyResult('2026-06-23')).toEqual({ ...late, late: false });
     });
   });
 
@@ -175,7 +215,7 @@ describe('createCampaign', () => {
       const other = createCampaign();
       other.complete(1, 9, 3);
       other.complete(2, 12, 2);
-      other.recordDaily('2026-06-24', 3, 10);
+      other.recordDaily('2026-06-24', { stars: 3, moves: 10, late: false });
       other.recordRandomHard(6);
 
       stale.complete(1, 14, 1);
@@ -184,7 +224,7 @@ describe('createCampaign', () => {
       expect(reloaded.furthest).toBe(3);
       expect(reloaded.recordFor(1)).toEqual({ best: 9, bestStars: 3 });
       expect(reloaded.recordFor(2)).toEqual({ best: 12, bestStars: 2 });
-      expect(reloaded.dailyResult('2026-06-24')).toEqual({ stars: 3, moves: 10 });
+      expect(reloaded.dailyResult('2026-06-24')).toEqual({ stars: 3, moves: 10, late: false });
       expect(reloaded.randomHardBestStreak).toBe(6);
     });
 

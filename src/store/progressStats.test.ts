@@ -84,7 +84,11 @@ describe('hasProgress', () => {
     ['a new player', {}, false],
     ['a player who only took a hint', { hintsUsed: 1 }, false],
     ['a player past level 1', { current: 2 }, true],
-    ['a player with only a daily result', { daily: { '2026-07-01': { stars: 1, moves: 30 } } }, true],
+    [
+      'a player with only a daily result',
+      { daily: { '2026-07-01': { stars: 1, moves: 30, late: false } } },
+      true,
+    ],
     ['a player with only a random win', { randomHardBestStreak: 1 }, true],
   ])('%s: %s', (_name, over, expected) => {
     expect(hasProgress(aggregateProgress(base(over)))).toBe(expected);

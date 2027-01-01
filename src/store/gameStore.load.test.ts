@@ -125,6 +125,16 @@ describe('a generation that fails', () => {
     expect(store().current).toBe(before);
   });
 
+  it("keeps today's board on time after a past day that failed", async () => {
+    store().playDaily();
+    await flushLoad();
+    const { dailyKey } = store();
+    generator.broken = true;
+    store().playDaily('2026-06-24');
+    await flushLoad();
+    expect(store()).toMatchObject({ loadFailed: true, dailyKey, dailyLate: false });
+  });
+
   it('also puts the board back when the new one fails at install', async () => {
     const before = store().current;
     store().playDaily();

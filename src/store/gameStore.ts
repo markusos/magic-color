@@ -239,9 +239,16 @@ export interface GameStore {
   endlessBestStreak: number;
   /** The UTC date key of the active daily board (`YYYY-MM-DD`), or null when not in daily mode. */
   dailyKey: string | null;
+  /**
+   * Whether the player started the daily board in play after its UTC day. Decided at the start, so a board
+   * that the player opens before midnight and finishes after it is on time.
+   */
+  dailyLate: boolean;
+  /** All stored daily results by UTC date, for the calendar. */
+  dailyResults: Record<string, DailyRecord>;
   /** Today's stored daily result (best stars/moves), or null if today's daily isn't solved yet. */
   dailyResult: DailyRecord | null;
-  /** Current daily-challenge streak (consecutive solved days ending today). */
+  /** Current daily-challenge streak (consecutive days solved on time, ending today). */
   dailyStreak: number;
 
   /** Load a level into play and persist it as reached. A saved attempt of that level goes on. */
@@ -265,8 +272,11 @@ export interface GameStore {
   loadRandom: (seed: number) => void;
   /** Dismiss the "could not create the board" notice (see {@link loadFailed}). */
   dismissLoadFailed: () => void;
-  /** Start today's daily challenge (the date-seeded showcase board), or go on with its saved attempt. */
-  playDaily: () => void;
+  /**
+   * Start the daily challenge of a UTC date (the date-seeded showcase board), or go on with its saved
+   * attempt. The default is today.
+   */
+  playDaily: (key?: string) => void;
   /**
    * Re-read today's stored daily result and streak (UTC). The daily rolls over at 00:00 UTC and an
    * installed PWA can stay resident across that boundary, so these two fields — snapshotted when the
@@ -348,6 +358,7 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     campaignComplete: campaign.campaignComplete,
     levelStars: campaign.levelStars,
     endlessBestStreak: campaign.randomHardBestStreak,
+    dailyResults: campaign.dailyResults,
   });
 
   /**
@@ -621,20 +632,28 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
   };
 
   /**
-   * Enter today's daily challenge. Without a saved attempt of it, flip on the spinner (the daily is always
-   * live) and generate the date-seeded board on the next macrotask. `phase` is a provisional spinner-header label; `applyDaily`
-   * sets the board's real phase. Always for today (UTC) so the board matches every other device.
+   * Enter the daily challenge of a date. Without a saved attempt of it, flip on the spinner (the daily is
+   * always live) and generate the date-seeded board on the next macrotask. `phase` is a provisional
+   * spinner-header label; `applyDaily` sets the board's real phase. The date is in UTC, so the board matches
+   * every other device.
    */
-  const playDaily = () => {
-    const key = todayKey();
-    refreshDaily(); // the board is for `key`; make sure the record beside it is too
+  const playDaily = (day?: string) => {
+    const today = todayKey();
+    const key = day ?? today;
+    refreshDaily(); // midnight UTC can have passed since the last look
     const saved = savedDaily(key);
     if (saved) {
       restoreAttempt(saved);
       return;
     }
     beginLoad(
-      { mode: 'daily', dailyKey: key, phase: 'hard', mechanics: mechanicsForLevel(MAX_UNLOCK_LEVEL) },
+      {
+        mode: 'daily',
+        dailyKey: key,
+        dailyLate: key !== today,
+        phase: 'hard',
+        mechanics: mechanicsForLevel(MAX_UNLOCK_LEVEL),
+      },
       () => applyDaily(key),
     );
   };
@@ -714,16 +733,17 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     },
 
     daily: {
-      // Keep the best result for the day of the BOARD, which can be yesterday after 00:00 UTC. Then
-      // read today's fields again. No per-level/campaign record.
+      // Keep the best result for the day of the BOARD, which can be a past day. Then read today's
+      // fields again. No per-level/campaign record.
       recordWin: () => {
-        const { dailyKey } = get();
+        const { dailyKey, dailyLate } = get();
         if (!dailyKey) return;
         const { score, stars } = attemptResult();
-        campaign.recordDaily(dailyKey, stars, score);
+        campaign.recordDaily(dailyKey, { stars, moves: score, late: dailyLate });
+        set(progressMirror());
         refreshDaily();
       },
-      // One board per day — there is no "next" (the win overlay offers Share / Home instead).
+      // One board per day — there is no "next" (the win overlay offers Share and a way out instead).
       next: () => {},
       reload: () => {
         const key = get().dailyKey ?? todayKey();
@@ -801,6 +821,7 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
 
   return {
     dailyKey: null,
+    dailyLate: false,
     ...campaignFields(startLevel),
     ...start,
     boardNonce: 0,

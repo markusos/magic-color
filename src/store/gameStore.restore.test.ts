@@ -77,7 +77,10 @@ describe('a restore', () => {
     stars: { 3: 3, 4: 1 },
     randomHardBestStreak: 5,
     hintsUsed: 7,
-    daily: { '2026-07-01': { stars: 3, moves: 12 }, '2026-07-02': { stars: 1, moves: 40 } },
+    daily: {
+      '2026-07-01': { stars: 3, moves: 12, late: false },
+      '2026-07-02': { stars: 1, moves: 40, late: false },
+    },
     epoch: 10,
   });
   const other = progress({
@@ -86,13 +89,21 @@ describe('a restore', () => {
     stars: { 3: 1, 4: 2, 5: 3 },
     randomHardBestStreak: 2,
     hintsUsed: 3,
-    daily: { '2026-07-01': { stars: 2, moves: 9 }, '2026-07-02': { stars: 2, moves: 30 } },
+    daily: {
+      '2026-07-01': { stars: 2, moves: 9, late: true },
+      '2026-07-02': { stars: 2, moves: 30, late: true },
+      '2026-07-03': { stars: 1, moves: 50, late: true },
+    },
   });
   const both = {
     ...local,
     best: { 3: 10, 4: 20, 5: 9 },
     stars: { 3: 3, 4: 2, 5: 3 },
-    daily: { '2026-07-01': { stars: 3, moves: 12 }, '2026-07-02': { stars: 2, moves: 30 } },
+    daily: {
+      '2026-07-01': { stars: 3, moves: 12, late: false },
+      '2026-07-02': { stars: 2, moves: 30, late: false },
+      '2026-07-03': { stars: 1, moves: 50, late: true },
+    },
   };
   const stored = () => JSON.parse(localStorage.getItem('magic-color:v1') ?? 'null') as unknown;
 
@@ -108,7 +119,7 @@ describe('a restore', () => {
   it('shows the restored records at once, and leaves the board in play alone', () => {
     const store = bootStore();
     const { current } = store.getState();
-    const daily = { [todayKey()]: { stars: 2 as const, moves: 14 } };
+    const daily = { [todayKey()]: { stars: 2 as const, moves: 14, late: false } };
     store
       .getState()
       .restoreProgress(backupOf(progress({ current: 84, best: { 1: 20 }, stars: { 1: 2 }, daily })));
@@ -118,7 +129,7 @@ describe('a restore', () => {
       best: 20,
       bestStars: 2,
       levelStars: { 1: 2 },
-      dailyResult: { stars: 2, moves: 14 },
+      dailyResult: { stars: 2, moves: 14, late: false },
       dailyStreak: 1,
     });
     expect(store.getState().current).toBe(current);
