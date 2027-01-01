@@ -1,17 +1,18 @@
 /**
  * Star rating for a solve, driven by the level's offline-computed solution structure. The bake (via
- * `nearOptimalCutoffs`) knows each board's EXACT optimal player-pour count and the adjusted ceiling
- * of the near-optimal band (`twoStarMax`) — the second distinct achievable solution length above
- * optimal. The rating is then exact, not a tolerance fudge:
+ * `nearOptimalCutoffs`) knows the optimal player-pour count of most boards and the adjusted
+ * ceiling of the near-optimal band (`twoStarMax`) — the second distinct achievable solution length above
+ * optimal. On those boards the rating is exact, not a tolerance fudge:
  *
- *   3 stars — a perfect solve: exactly the optimal number of pours
+ *   3 stars — a perfect solve: at most `optimal` pours
  *   2 stars — within the adjusted near-optimal band (≈1–2 steps off optimal, snapped to what the
  *             board actually offers)
  *   1 star  — any solve beyond that (just finishing)
  *
- * `optimal` is the hidden-aware minimum on small boards and a tight upper bound on the few big Hard
- * boards the exact search can't crack (see `optimalCappedMoves`/`nearOptimalCutoffs`); on those
- * `twoStarMax` falls back to `optimal + 2`, so the band stays meaningful either way.
+ * On a board that the exact search can't crack, `optimal` is only an estimate: the length of a known win
+ * (`optimalExact: false` in the provenance). It can be far above the true optimum. Level 32 has 47 against
+ * a true 32, and level 188 has 57 against 37. So 3 stars are easier to get there. On these boards
+ * `twoStarMax` is `optimal + 2`.
  */
 
 /** A solve earns at most 3 and at least 1 star. */
