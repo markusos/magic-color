@@ -5,11 +5,11 @@
  * accepts, completion) live in the Rust core (`core/src/*`), reached through `coreWasm.ts`. What
  * remains here is what the JS runtime still does with a board's overlays purely for presentation
  * and storage: shape an all-clear set, permute alongside a bottle re-order (shuffle), recolor for
- * display, and deserialize the committed bake. Each module still only DELEGATES to its mechanic's
+ * display, tell if a board has the mechanic, and deserialize the committed bake. Each module still only DELEGATES to its mechanic's
  * pure helpers (`recolorFunnels`/`recolorIce`, the grid `empty` shapers) — no rule logic here.
  *
- * (The former interaction methods `blocking`/`accepts`/`incomplete` and the build/serialize/
- * presence machinery were removed with the JS core in F5/F6; adding a mechanic's RULES is now a
+ * (The former interaction methods `blocking`/`accepts`/`incomplete` and the build/serialize
+ * machinery were removed with the JS core in F5/F6; adding a mechanic's RULES is now a
  * `core/` change, and its DISPLAY transforms are the small registry below.)
  */
 import { emptyGrid, type HiddenGrid } from './hidden';
@@ -17,6 +17,7 @@ import { noFunnels, recolorFunnels, type FunnelGrid } from './funnels';
 import { noIce, recolorIce, type IceGrid } from './ice';
 import type { Color, GameState, Mechanic } from './types';
 import { toColor } from './types';
+import { MECHANICS } from './progression';
 
 /** The full set of overlays a board can carry — one named field per mechanic. */
 export interface OverlaySet {
@@ -41,6 +42,8 @@ interface MechanicModule<V = unknown, S = unknown> {
   get(set: OverlaySet): V;
   put(set: OverlaySet, value: V): OverlaySet;
   empty(state: GameState): V;
+  /** Whether the overlay has at least one entry, so that the player can see the mechanic. */
+  present(value: V): boolean;
   /** Permute the overlay alongside a bottle re-order (shuffle). */
   permute(value: V, perm: readonly number[]): V;
   /** Remap any color tints through a recolor bijection (identity for the colorless `hidden`). */
@@ -53,6 +56,7 @@ const HIDDEN_MODULE: MechanicModule<HiddenGrid, boolean[][]> = {
   get: (set) => set.hidden,
   put: (set, value) => ({ ...set, hidden: value }),
   empty: emptyGrid,
+  present: (value) => value.some((col) => col.includes(true)),
   permute: (value, perm) => perm.map((i) => value[i]!),
   recolor: (value) => value, // concealment carries no color
   deserialize: (raw) => raw.map((col) => [...col]),
@@ -62,6 +66,7 @@ const FUNNEL_MODULE: MechanicModule<FunnelGrid, (string | null)[]> = {
   get: (set) => set.funnels,
   put: (set, value) => ({ ...set, funnels: value }),
   empty: noFunnels,
+  present: (value) => value.some((tint) => tint !== null),
   permute: (value, perm) => perm.map((i) => value[i]!),
   recolor: (value, map) => recolorFunnels(value, map),
   deserialize: (raw) => raw.map((tint) => (tint == null ? null : toColor(tint))),
@@ -71,6 +76,7 @@ const ICE_MODULE: MechanicModule<IceGrid, (string | null)[][]> = {
   get: (set) => set.ice,
   put: (set, value) => ({ ...set, ice: value }),
   empty: noIce,
+  present: (value) => value.some((col) => col.some((tint) => tint !== null)),
   permute: (value, perm) => perm.map((i) => value[i]!),
   recolor: (value, map) => recolorIce(value, map),
   deserialize: (raw) => raw.map((col) => col.map((tint) => (tint == null ? null : toColor(tint)))),
@@ -85,6 +91,17 @@ const MECHANIC_MODULES: Record<Mechanic, MechanicModule> = {
 /** An all-clear overlay set shaped to a board (every mechanic's empty). */
 export function emptyOverlays(state: GameState): OverlaySet {
   return { hidden: emptyGrid(state), funnels: noFunnels(state), ice: noIce(state) };
+}
+
+/**
+ * The mechanics that are really on a board, in the order of the campaign. The `mechanics` list of a
+ * level can name more: it holds what the chapter allows.
+ */
+export function mechanicsOnBoard(set: OverlaySet): Mechanic[] {
+  return MECHANICS.filter((mechanic) => {
+    const mod = MECHANIC_MODULES[mechanic];
+    return mod.present(mod.get(set));
+  });
 }
 
 /** Permute every overlay alongside a bottle re-order (shuffle). */
