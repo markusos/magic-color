@@ -1,6 +1,7 @@
 /** What the store shows when progress changes: a win in this tab, and a write from another tab. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useGameStore } from './gameStore';
+import { useOnboarding } from './onboarding';
 import { useSettings } from './settings';
 import { createCampaign } from './campaign';
 import { getLevel, hasBakedLevel } from '../game/levelLoader';
@@ -71,7 +72,8 @@ describe('progress from another tab', () => {
   it('a Start Over there starts this tab over too', () => {
     winLevelOne();
     store().nextLevel();
-    useSettings.getState().markChapterSeen(1);
+    useSettings.setState({ patterns: true });
+    useOnboarding.getState().markSeen(['hidden']);
     expect(store().level).toBe(2);
 
     createCampaign().reset();
@@ -79,7 +81,8 @@ describe('progress from another tab', () => {
     expect(store().level).toBe(1);
     expect(store().furthest).toBe(1);
     expect(store().levelStars).toEqual({});
-    expect(useSettings.getState().seenChapters).toEqual([]);
+    expect(useSettings.getState().patterns).toBe(false);
+    expect(useOnboarding.getState().seenMechanics).toEqual([]);
   });
 
   it('starts over even when no event comes and a write here finds the wiped storage', async () => {
