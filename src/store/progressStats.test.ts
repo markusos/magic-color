@@ -55,6 +55,19 @@ describe('aggregateProgress', () => {
     expect(agg.chapters[2]).toMatchObject({ completed: 0, stars: 0 });
   });
 
+  it('counts the three-star levels of each chapter', () => {
+    const stars: Record<number, Stars> = {
+      1: 3,
+      2: 2,
+      [CHAPTER_LEN]: 3,
+      [CHAPTER_LEN + 1]: 3,
+      [CHAPTER_LEN + 2]: 1,
+    };
+    const agg = aggregateProgress(base({ stars }));
+    expect(agg.chapters.map((c) => c.threeStarCount)).toEqual([2, 1, 0, 0]);
+    expect(agg.threeStarCount).toBe(3);
+  });
+
   it('excludes the admin-unlock sentinel (a best with no star)', () => {
     // unlockTo forges a `best` for the last level but records no star — it must not count as solved.
     const agg = aggregateProgress(

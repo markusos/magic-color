@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 
-/** The end of the campaign on the smallest phone. */
+/** The end of a chapter and of the campaign, on the smallest phone. */
 
 const LINES = JSON.parse(readFileSync(new URL('../scripts/levels.golden.json', import.meta.url), 'utf8')) as {
   level: number;
@@ -70,4 +70,19 @@ test('the finale fits a small phone, and large text scrolls to both buttons', as
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel(/^bottle \d/i).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('Random', { exact: true })).toBeVisible();
+});
+
+test('the end of a chapter shows its summary, and Next Level goes on', async ({ page }) => {
+  test.slow(); // 17 pours
+  await page.setViewportSize({ width: 320, height: 568 });
+  await startWith(page, 59, 2);
+  await page.goto('/#/play');
+  await win(page, 60);
+
+  await expect(page.getByRole('dialog', { name: 'Chapter 1 complete' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText(/^1\d\d of 180 stars · /)).toBeInViewport({ ratio: 1 });
+  const next = page.getByRole('button', { name: 'Next Level' });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await next.click();
+  await expect(page.getByText('Level 61')).toBeVisible();
 });

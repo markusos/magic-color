@@ -1,8 +1,8 @@
 /**
  * The win panel's contents: the rating, the praise line, the "new best" flourish, the score readout
  * and whichever action the mode offers — Next Level, Next Board, or the daily's Share button with a way
- * out (Home, or the calendar after a past day). The end
- * of the campaign adds its own title below the score, with Play Random and Home.
+ * out (Home, or the calendar after a past day). The end of a chapter or of the campaign adds its own title
+ * below the score (see `campaignEnd`).
  *
  * Split from {@link Overlay}, which now owns only what BOTH end states share (visibility and the
  * score). Nearly all of the former file's weight — the three confetti tiers, the praise ladder, the

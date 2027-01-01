@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { CAMPAIGN_LENGTH } from '../../game/progression';
+import { CAMPAIGN_LENGTH, CHAPTER_LEN } from '../../game/progression';
 import type { Stars } from '../../game/stars';
 import { useGameStore } from '../../store/gameStore';
 import { board } from '../../test/board';
@@ -23,11 +23,11 @@ function solve(first: number, last: number, stars: Stars) {
   });
 }
 
-/** Win `level` with one pour for 3 stars, while the overlay is on the page. */
-function winLevel(level: number) {
+/** Win `level` with one pour for `stars`, while the overlay is on the page. */
+function winLevel(level: number, stars: 2 | 3 = 3) {
   act(() => {
     store().loadLevel(level);
-    playBoard(board([['r', 'r', 'r'], ['r'], []]), { optimal: 1, twoStarMax: 2 });
+    playBoard(board([['r', 'r', 'r'], ['r'], []]), { optimal: stars === 3 ? 1 : 0, twoStarMax: 2 });
   });
   render(<Overlay />);
   act(() => {
@@ -40,6 +40,51 @@ beforeEach(resetStore);
 
 afterEach(() => {
   window.location.hash = '';
+});
+
+describe('the end of a chapter', () => {
+  it.each([1, 2, 3])('sums up chapter %i, with the stars of this win', (chapter) => {
+    const last = chapter * CHAPTER_LEN;
+    solve(1, last - 1, 2);
+    winLevel(last);
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(`Chapter ${chapter} complete`);
+    expect(screen.getByText('121 of 180 stars · 1 level with 3 stars')).toBeInTheDocument();
+    expect(screen.getByText('Perfect!')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next Level' })).toHaveFocus();
+  });
+
+  it('shows the summary again on a replay, and keeps the better stars', () => {
+    solve(1, 200, 3);
+    winLevel(CHAPTER_LEN, 2);
+    expect(screen.getByText('Nicely done!')).toBeInTheDocument();
+    expect(screen.getByText('180 of 180 stars · 60 levels with 3 stars')).toBeInTheDocument();
+  });
+
+  it('shows the normal win panel when one level of the chapter has no star', () => {
+    solve(2, CHAPTER_LEN - 1, 3);
+    winLevel(CHAPTER_LEN);
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Perfect!');
+    expect(screen.queryByText(/Chapter 1/)).not.toBeInTheDocument();
+  });
+
+  it('ignores a gap in another chapter', () => {
+    solve(CHAPTER_LEN + 1, 2 * CHAPTER_LEN - 1, 3);
+    winLevel(2 * CHAPTER_LEN);
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Chapter 2 complete');
+  });
+
+  it('shows nothing extra on the level before the last one', () => {
+    solve(1, CHAPTER_LEN, 3);
+    winLevel(CHAPTER_LEN - 1);
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Perfect!');
+  });
+
+  it('keeps the summary off a random board', () => {
+    solve(1, CHAPTER_LEN, 3);
+    winLevel(CHAPTER_LEN);
+    act(() => useGameStore.setState({ mode: 'endless' }));
+    expect(screen.queryByText('Chapter 1 complete')).not.toBeInTheDocument();
+  });
 });
 
 describe('the end of the campaign', () => {
