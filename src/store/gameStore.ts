@@ -328,7 +328,7 @@ const clearedAttempt = (): ClearedAttempt => ({
 
 export const useGameStore = create<GameStore>((set, get) => {
   // The persisted campaign — the sole owner of progress + localStorage.
-  const campaign = createCampaign();
+  const campaign = createCampaign(({ startedOver }) => onExternalProgress(startedOver));
 
   /** This attempt's score and rating: undos count toward the score, and a hint caps it to 1 star. */
   const attemptResult = (): { score: number; stars: Stars } => {
@@ -336,6 +336,14 @@ export const useGameStore = create<GameStore>((set, get) => {
     const score = moves.length + undos;
     return { score, stars: hintUsed ? 1 : starsFor(score, optimal, twoStarMax) };
   };
+
+  /** The campaign's progress as the store's reactive fields. Spread it wherever that progress moved. */
+  const progressMirror = () => ({
+    furthest: campaign.furthest,
+    campaignComplete: campaign.campaignComplete,
+    levelStars: campaign.levelStars,
+    endlessBestStreak: campaign.randomHardBestStreak,
+  });
 
   /**
    * Commit a new board: set the synchronously-known status, and on a win let the active mode record
@@ -463,7 +471,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         console.error('[load] board generation failed', err);
         // Put the previous board back with its attempt. The player can play on, or ask again from the
         // same win panel. Nothing was recorded, so nothing is counted twice.
-        set({ ...beforeLoad, loading: false, loadFailed: true });
+        set({ ...beforeLoad, ...progressMirror(), loading: false, loadFailed: true });
         beforeLoad = null;
       }
     });
@@ -478,9 +486,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       mode: 'campaign',
       level,
       ...campaign.recordFor(level),
-      furthest: campaign.furthest,
-      campaignComplete: campaign.campaignComplete,
-      levelStars: campaign.levelStars,
+      ...progressMirror(),
     });
   };
 
@@ -612,13 +618,13 @@ export const useGameStore = create<GameStore>((set, get) => {
         // `prevBest` is the best held BEFORE this attempt (set at level load, untouched during play).
         // Read it before `campaign.complete`, which overwrites the mirrored `best`.
         const record = campaign.complete(level, score, stars);
+        // The win has unlocked the next level, so Home offers it even if the player leaves now.
         // Completing the last baked level flips `campaignComplete`, unlocking the random mode on Home.
         set({
           ...record,
           // Only a genuine improvement over a prior best counts — never the first clear of a level.
           newBest: prevBest !== null && score < prevBest,
-          levelStars: campaign.levelStars,
-          campaignComplete: campaign.campaignComplete,
+          ...progressMirror(),
         });
       },
       next: () => {
@@ -673,6 +679,27 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
   };
 
+  /** Show the wiped progress: default settings (in memory), no daily result, and level 1. */
+  const enterNewRun = () => {
+    useSettings.getState().resetAll();
+    refreshDaily();
+    loadLevel(1);
+  };
+
+  /**
+   * Another tab changed the progress. Show it here, but leave the board and the attempt alone. After a
+   * "Start Over" there, start over here too: this board and these settings belong to the wiped run.
+   */
+  const onExternalProgress = (startedOver: boolean) => {
+    if (startedOver) {
+      enterNewRun();
+      return;
+    }
+    const { mode, level } = get();
+    set({ ...progressMirror(), ...(mode === 'campaign' ? campaign.recordFor(level) : {}) });
+    refreshDaily();
+  };
+
   // Initial level: resume where the player left off. The displayed board gets fresh random hues;
   // `initial` stays canonical so Restart re-rolls them. A baked start loads instantly; a tail start
   // shows the spinner and generates on the next macrotask (mirrors `loadLevel`).
@@ -709,12 +736,9 @@ export const useGameStore = create<GameStore>((set, get) => {
     twoStarMax: first?.twoStarMax ?? 2,
     liveProvenance: first?.liveProvenance ?? null,
     ...campaign.recordFor(startLevel),
-    furthest: campaign.furthest,
-    campaignComplete: campaign.campaignComplete,
-    levelStars: campaign.levelStars,
+    ...progressMirror(),
     mode: 'campaign',
     endlessStreak: 0,
-    endlessBestStreak: campaign.randomHardBestStreak,
     dailyKey: null,
     dailyResult: campaign.dailyResult(todayKey()),
     dailyStreak: campaign.dailyStreak(todayKey()),
@@ -732,23 +756,23 @@ export const useGameStore = create<GameStore>((set, get) => {
     reloadBoard,
     startOver: () => {
       // Clean slate: drop every `magic-color:*` key (campaign progress, settings, the "already seen"
-      // intros/nudge, the install-banner dismissal), then reset every in-memory store to its factory
-      // defaults so the app is indistinguishable from a first-ever launch. loadLevel(1) below
-      // re-persists a fresh default progress blob as play resumes; nothing from the prior run
-      // survives. Scoped to the namespace rather than `localStorage.clear()` on purpose — `base:
-      // './'` means this can also be served from a shared origin, and no reset of OUR progress should
-      // take a co-tenant's data with it. Every key we write carries the prefix, so it is still total.
+      // intros/nudge, the install-banner dismissal, copies of unreadable saves), then reset every
+      // in-memory store to its factory defaults so the app looks like a first-ever launch.
+      // `campaign.reset()` writes a fresh progress blob whose epoch makes the other open tabs drop
+      // their copy; nothing from the prior run survives. Scoped to the namespace rather than
+      // `localStorage.clear()` on purpose — `base: './'` means this can also be served from a shared
+      // origin, and no reset of OUR progress should take a co-tenant's data with it. Every key we
+      // write carries the prefix, so it is still total.
       clearOwnedStorage();
-      campaign.reset(); // reload the (now-empty) progress → defaults
-      useSettings.getState().resetAll(); // reset the settings store's in-memory state → defaults
-      loadLevel(1);
+      campaign.reset(); // progress → defaults, as a new run
+      enterNewRun();
     },
     campaignStats: () => campaign.stats(),
 
     unlockUpTo: (level) => {
       campaign.unlockTo(level, MAX_UNLOCK_LEVEL);
-      // Unlocking to the last level also opens "Play Random" — mirror both so Home reacts.
-      set({ furthest: campaign.furthest, campaignComplete: campaign.campaignComplete });
+      // Unlocking to the last level also opens "Play Random" — mirror it all so Home reacts.
+      set(progressMirror());
     },
 
     tapBottle: (i) => {

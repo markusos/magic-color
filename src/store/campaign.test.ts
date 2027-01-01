@@ -37,7 +37,7 @@ describe('createCampaign', () => {
     a.reach(4);
     a.complete(4, 7, 3);
     const b = createCampaign(); // a new service reads the same storage
-    expect(b.furthest).toBe(4);
+    expect(b.furthest).toBe(5); // the win on level 4 unlocked level 5
     expect(b.recordFor(4)).toEqual({ best: 7, bestStars: 3 });
   });
 
@@ -125,6 +125,96 @@ describe('createCampaign', () => {
       const reloaded = createCampaign();
       expect(reloaded.dailyResult('2026-06-23')).toEqual({ stars: 2, moves: 12 });
       expect(reloaded.dailyStreak('2026-06-24')).toBe(3);
+    });
+  });
+
+  describe('unlocking', () => {
+    it('a win unlocks the next level at once, and keeps it after a reload', () => {
+      const c = createCampaign();
+      c.complete(1, 10, 3);
+      expect(c.furthest).toBe(2);
+      expect(createCampaign().furthest).toBe(2);
+    });
+
+    it('a win on an early level does not lower the frontier', () => {
+      const c = createCampaign();
+      c.reach(9);
+      c.complete(3, 10, 3);
+      expect(c.furthest).toBe(9);
+    });
+
+    it('a win on the last level stays on the last level', () => {
+      const c = createCampaign();
+      c.complete(BAKED_LEVEL_COUNT, 10, 3);
+      expect(c.furthest).toBe(BAKED_LEVEL_COUNT);
+    });
+
+    it('heals a save that lost its unlock', () => {
+      localStorage.setItem(
+        'magic-color:v1',
+        JSON.stringify({ version: 1, current: 12, best: { 11: 20, 12: 25 }, stars: { 11: 2, 12: 3 } }),
+      );
+      const c = createCampaign();
+      expect(c.furthest).toBe(13);
+      expect(c.stats().current).toBe(13);
+    });
+  });
+
+  // Each service below stands for one open tab. They share storage and keep separate memory.
+  describe('two open tabs', () => {
+    it('a write keeps what the other tab recorded', () => {
+      const stale = createCampaign();
+      const other = createCampaign();
+      other.complete(1, 9, 3);
+      other.complete(2, 12, 2);
+      other.recordDaily('2026-06-24', 3, 10);
+      other.recordRandomHard(6);
+
+      stale.complete(1, 14, 1);
+
+      const reloaded = createCampaign();
+      expect(reloaded.furthest).toBe(3);
+      expect(reloaded.recordFor(1)).toEqual({ best: 9, bestStars: 3 });
+      expect(reloaded.recordFor(2)).toEqual({ best: 12, bestStars: 2 });
+      expect(reloaded.dailyResult('2026-06-24')).toEqual({ stars: 3, moves: 10 });
+      expect(reloaded.randomHardBestStreak).toBe(6);
+    });
+
+    it('counts each hint once', () => {
+      const a = createCampaign();
+      const b = createCampaign();
+      a.recordHint();
+      b.recordHint();
+      b.recordHint();
+      a.recordHint();
+      expect(createCampaign().stats().hintsUsed).toBe(4);
+    });
+
+    it('a stale tab cannot bring wiped progress back', () => {
+      const stale = createCampaign();
+      stale.complete(49, 20, 3);
+      stale.recordHint();
+      const other = createCampaign();
+      other.reset();
+
+      stale.complete(50, 20, 3); // the win belongs to the wiped run
+      stale.recordHint();
+      stale.reach(51);
+
+      const reloaded = createCampaign();
+      expect(reloaded.furthest).toBe(1);
+      expect(reloaded.levelStars).toEqual({});
+      expect(stale.furthest).toBe(1);
+    });
+
+    it('a tab that only holds old progress in memory cannot overwrite the new run', () => {
+      const other = createCampaign();
+      const stale = createCampaign();
+      stale.reach(30);
+      other.reset();
+      other.complete(1, 9, 3);
+      stale.recordRandomHard(4);
+      expect(createCampaign().furthest).toBe(2);
     });
   });
 });
