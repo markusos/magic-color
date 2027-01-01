@@ -40,9 +40,12 @@ impl VisitedBoards {
         self.boards.is_empty()
     }
 
-    fn keys(&self, overlays: Overlays) -> HashSet<Key> {
+    /// The canonical keys of the visited boards with `tubes` tubes. Another tube count comes from
+    /// another level, and the overlays do not fit it.
+    fn keys(&self, tubes: usize, overlays: Overlays) -> HashSet<Key> {
         self.boards
             .iter()
+            .filter(|words| words.len() == tubes)
             .map(|words| canonical_key(words.clone(), overlays))
             .collect()
     }
@@ -61,7 +64,7 @@ pub fn is_stuck_in_loop(
     if max_nodes == 0 {
         return false;
     }
-    let visited = visited.keys(overlays);
+    let visited = visited.keys(state.tubes.len(), overlays);
     let mut seen: HashSet<Key> = HashSet::from([state_key(state, Some(hidden), overlays)]);
     let mut stack: Vec<(State, Hidden)> = vec![(state.clone(), hidden.clone())];
     let mut nodes = 0usize;
@@ -125,6 +128,27 @@ mod tests {
         }
         assert!(!is_stuck_in_loop(
             &state, &hidden, &visited, overlays, 20_000
+        ));
+    }
+
+    #[test]
+    fn boards_with_another_tube_count_do_not_match() {
+        let small = State {
+            tubes: vec![Tube::from_cells(&[1, 1]), Tube::from_cells(&[0])],
+            capacity: 4,
+        };
+        let mut large = small.clone();
+        large.tubes.push(Tube::EMPTY);
+        let funnels = vec![NO_COLOR; 2];
+        let visited = VisitedBoards::starting_at(&large);
+        let overlays = Overlays::funnels_only(Some(&funnels));
+        // No pour is legal, so the answer comes from an empty closure and not from `visited`.
+        assert!(is_stuck_in_loop(
+            &small,
+            &vec![0; 2],
+            &visited,
+            overlays,
+            10
         ));
     }
 }
