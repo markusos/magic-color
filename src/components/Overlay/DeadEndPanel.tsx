@@ -54,7 +54,7 @@ export function DeadEndPanel({
         {stuck ? 'No way forward' : 'No moves left'}
       </h2>
       <p className={styles.sub}>{stuck ? 'Every move just loops back.' : 'This board is stuck.'}</p>
-      <div className={`${styles.actions} ${styles.deadEnd}`}>
+      <div className={styles.actions}>
         <button className={modal.primary} onClick={restart}>
           <RotateCcw size={18} strokeWidth={2} aria-hidden />
           Restart Level

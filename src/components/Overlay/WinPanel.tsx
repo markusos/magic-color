@@ -110,7 +110,7 @@ export function WinPanel({ stars, score, titleId }: { stars: StarCount; score: n
           </button>
         </div>
       ) : (
-        <button className={modal.primary} onClick={nextLevel}>
+        <button className={`${modal.primary} ${styles.onlyButton}`} onClick={nextLevel}>
           {endless ? 'Next Board' : 'Next Level'}
         </button>
       )}

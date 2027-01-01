@@ -53,14 +53,9 @@
   gap: var(--space-2);
 }
 
-.shareStatus {
-  margin: 0;
-  font-size: 0.9rem;
-}
-
-/* The empty line stays on the page for screen readers, so it must take back its gap. */
-.shareStatus:empty {
-  margin-top: calc(-1 * var(--space-2));
+.actions button,
+.onlyButton {
+  min-height: 44px;
 }
 
 .secondary {
@@ -78,21 +73,13 @@
   background: rgba(255, 255, 255, 0.14);
 }
 
-/* The only button of the guided board's win panel. */
-.start {
-  min-height: 44px;
-}
-
 .secondary[aria-disabled='true'] {
   opacity: 0.6;
   cursor: default;
 }
 
-.deadEnd button {
-  min-height: 44px;
-}
-
 .note,
+.shareStatus,
 .searchStatus {
   margin: 0;
   color: var(--text-dim);
@@ -101,6 +88,7 @@
 }
 
 /* One line stays free, so the panel does not jump when the text comes. */
+.shareStatus,
 .searchStatus {
   min-height: 1.5em;
   line-height: 1.5;
