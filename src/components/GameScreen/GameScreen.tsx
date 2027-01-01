@@ -7,6 +7,7 @@ import { InfoButton } from '../InfoButton/InfoButton';
 import { Toolbar } from '../Toolbar/Toolbar';
 import { Overlay } from '../Overlay/Overlay';
 import { MechanicCard } from '../MechanicCard/MechanicCard';
+import { shortDay } from '../../game/calendar';
 import { type GameMode, type GameStore, useGameStore } from '../../store/gameStore';
 import type { Difficulty } from '../../game/types';
 import { navigate } from '../../useHashRoute';
@@ -23,7 +24,10 @@ const PHASE_LABEL: Record<Difficulty, string> = { easy: 'Easy', normal: 'Normal'
 /** The header per mode: the title, and the chip below it. */
 const HEADER: Record<GameMode, (s: GameStore) => { title: string; chip: string | null }> = {
   campaign: (s) => ({ title: `Level ${s.level}`, chip: PHASE_LABEL[s.phase] }),
-  daily: (s) => ({ title: 'Daily', chip: s.dailyKey ?? PHASE_LABEL[s.phase] }),
+  daily: ({ dailyKey, dailyLate, phase }) =>
+    dailyKey && dailyLate
+      ? { title: `Daily · ${shortDay(dailyKey)}`, chip: PHASE_LABEL[phase] }
+      : { title: 'Daily', chip: dailyKey ?? PHASE_LABEL[phase] },
   endless: (s) => ({
     title: 'Random',
     chip: s.endlessStreak > 0 ? `Streak ${s.endlessStreak}` : PHASE_LABEL[s.phase],

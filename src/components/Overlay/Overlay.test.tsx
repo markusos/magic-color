@@ -22,6 +22,7 @@ function setState(overrides: Partial<Parameters<typeof useGameStore.setState>[0]
     mode: 'campaign',
     endlessStreak: 0,
     dailyKey: null,
+    dailyLate: false,
     dailyStreak: 0,
     nextLevel: vi.fn(),
     restart: vi.fn(),
@@ -240,6 +241,16 @@ describe('win — daily mode', () => {
     render(<Overlay />);
     await userEvent.click(screen.getByRole('button', { name: 'Home' }));
     expect(window.location.hash).toBe('#/');
+  });
+
+  it('after a past day, goes back to the calendar and shows no streak', async () => {
+    setState({ mode: 'daily', dailyKey: '2026-07-13', dailyLate: true, dailyStreak: 3 });
+    render(<Overlay />);
+    expect(screen.getByText('Daily Complete!')).toBeInTheDocument();
+    expect(screen.queryByText(/in a row/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Home' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Calendar' }));
+    expect(window.location.hash).toBe('#/daily');
   });
 });
 
