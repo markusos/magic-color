@@ -24,8 +24,9 @@ test('two pours are still there after a reload and Continue', async ({ page }) =
   const poured = await tubes(page);
   expect(poured).not.toEqual(opening);
 
-  await page.goto('/');
   await page.reload();
+  await expect.poll(() => tubes(page)).toEqual(poured);
+  await page.goto('/');
   await page.getByRole('button', { name: 'Continue · Level 2' }).click();
   await expect.poll(() => tubes(page)).toEqual(poured);
 
