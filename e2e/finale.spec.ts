@@ -50,7 +50,8 @@ test('the finale fits a small phone, and large text scrolls to both buttons', as
   const random = dialog.getByRole('button', { name: 'Play Random' });
   const home = dialog.getByRole('button', { name: 'Home' });
   await expect(dialog).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText(/^All 240 levels solved · \d+ of 720 stars$/)).toBeInViewport({ ratio: 1 });
+  const summary = page.getByText(/^All 240\u00a0levels solved\u00a0· \d+\u00a0of 720\u00a0stars$/);
+  await expect(summary).toBeInViewport({ ratio: 1 });
   await expect(random).toBeFocused();
   await expect(confetti(page)).toHaveCount(0); // reduced motion
   for (const button of [random, home]) {
@@ -89,7 +90,7 @@ test('the end of a chapter shows its summary, and Next Level goes on', async ({ 
 
   await expect(page.getByRole('dialog', { name: 'Chapter 1 complete' })).toBeInViewport({ ratio: 1 });
   await expect(confetti(page)).toHaveCount(1);
-  await expect(page.getByText(/^1\d\d of 180 stars · /)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText(/^1\d\d\u00a0of 180\u00a0stars\u00a0· /)).toBeInViewport({ ratio: 1 });
   const next = page.getByRole('button', { name: 'Next Level' });
   await expect(next).toBeInViewport({ ratio: 1 });
   await next.click();
