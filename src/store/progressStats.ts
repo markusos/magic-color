@@ -100,3 +100,8 @@ export function aggregateProgress(progress: Backup): CampaignStats {
 export function hasProgress(stats: CampaignStats): boolean {
   return stats.current > 1 || stats.dailiesSolved > 0 || stats.randomHardBestStreak > 0;
 }
+
+/** True for a player who has nothing saved, not even a hint. Only this player gets the guided board. */
+export function isNewPlayer(stats: CampaignStats): boolean {
+  return !hasProgress(stats) && stats.hintsUsed === 0;
+}

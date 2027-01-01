@@ -63,15 +63,21 @@ export function legalPours(
   return pours;
 }
 
-/** Every board reachable from `start` by legal pours (the closure the stuck check reasons over). */
-export function reachableClosure(start: GameState): GameState[] {
-  const seen = new Set<string>([stateKey(start)]);
+/**
+ * Every board reachable from `start` by legal pours (the closure the stuck check reasons over). Boards
+ * that differ only by tube order count once, unless `keyOf` tells them apart.
+ */
+export function reachableClosure(
+  start: GameState,
+  keyOf: (state: GameState) => string = stateKey,
+): GameState[] {
+  const seen = new Set<string>([keyOf(start)]);
   const states = [start];
   const stack = [start];
   while (stack.length > 0) {
     const current = stack.pop()!;
     for (const { next } of legalPours(current)) {
-      const key = stateKey(next);
+      const key = keyOf(next);
       if (!seen.has(key)) {
         seen.add(key);
         states.push(next);

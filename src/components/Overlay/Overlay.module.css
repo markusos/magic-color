@@ -67,3 +67,8 @@
 .secondary:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.14);
 }
+
+/* The only button of the guided board's win panel. */
+.start {
+  min-height: 44px;
+}

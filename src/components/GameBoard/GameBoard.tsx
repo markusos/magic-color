@@ -3,6 +3,7 @@ import { useGameStore } from '../../store/gameStore';
 import { useSettings } from '../../store/settings';
 import { viewOf } from '../../store/session';
 import { Bottle } from '../Bottle/Bottle';
+import { useGuide } from '../GuideStrip/useGuide';
 import { useBottleMetrics } from './useBottleMetrics';
 import styles from './GameBoard.module.css';
 
@@ -13,7 +14,8 @@ export function GameBoard() {
   const hidden = useGameStore((s) => s.hidden);
   const funnels = useGameStore((s) => s.funnels);
   const ice = useGameStore((s) => s.ice);
-  const hint = useGameStore((s) => s.hint);
+  const guide = useGuide();
+  const hint = useGameStore((s) => s.hint) ?? guide?.marks;
   const rejectedTube = useGameStore((s) => s.rejectedTube);
   const rejectedNonce = useGameStore((s) => s.rejectedNonce);
   const patterns = useSettings((s) => s.patterns);

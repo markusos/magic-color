@@ -1,0 +1,50 @@
+.strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 420px;
+  margin: var(--space-2) auto;
+}
+
+/* All texts share one cell, and the longest one sets its height. So the board below never moves. */
+.texts {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  align-items: center;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.texts > * {
+  grid-area: 1 / 1;
+}
+
+.spacer {
+  visibility: hidden;
+}
+
+.text {
+  position: relative;
+  margin: 0;
+}
+
+/* Visually hidden, but still in the accessibility tree. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--text-dim);
+}

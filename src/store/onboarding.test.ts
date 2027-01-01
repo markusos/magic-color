@@ -83,6 +83,13 @@ describe('markSeen', () => {
   });
 });
 
+it('finishGuide holds after a reload, and adds to what another tab wrote', async () => {
+  const store = await boot();
+  localStorage.setItem(KEY, JSON.stringify({ seenMechanics: ['ice'], guideDone: false }));
+  store.getState().finishGuide();
+  expect((await boot()).getState()).toMatchObject({ seenMechanics: ['ice'], guideDone: true });
+});
+
 describe('knownMechanics', () => {
   it('counts a mechanic with a seen card, and one whose own chapter has stars', () => {
     expect(knownMechanics({}, [])).toEqual([]);

@@ -176,3 +176,10 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   player has stars in the chapter that introduces the mechanic (`knownMechanics`). The record has its own key,
   `magic-color:onboarding:v1` (`store/onboarding.ts`). It also takes over `settings.seenChapters` at each start.
   The settings keep that list for an older app version, and it gets no new values.
+- **Guided first board** (2027-01-01) — "Play" on Home starts a tiny board (`game/guideBoard.ts`: three tubes, two
+  colors, three pours) for a player with nothing saved (`isNewPlayer`). `#/play` still opens level 1. `GuideStrip` says
+  what to tap, and the marks come from the core hint for the board in play (`store/guide.ts`), so they stay right after
+  an undo or a different pour. The new `'guide'` `GameMode` keeps no record, no hint count and no streak. A win or "Skip"
+  sets `guideDone` in `store/onboarding.ts`, and Start Over clears it. Progress that arrives while the guide is open (a
+  restored backup, another tab) replaces it with the frontier level. `continueCampaign()` in the store now owns the rule
+  behind "Play" and "Continue".

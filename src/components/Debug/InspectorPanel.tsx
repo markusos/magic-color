@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useGameStore } from '../../store/gameStore';
+import { type GameMode, useGameStore } from '../../store/gameStore';
 import { useSettings } from '../../store/settings';
 import { hasBakedLevel } from '../../game/levelLoader';
 import { chapterForLevel } from '../../game/progression';
@@ -80,7 +80,12 @@ export function InspectorPanel() {
   }, [baked, level]);
 
   const source = baked ? 'baked' : 'live';
-  const label = mode === 'campaign' ? `L${level}` : mode === 'daily' ? 'Daily' : 'Random';
+  const labels: Record<GameMode, string> = {
+    campaign: `L${level}`,
+    daily: 'Daily',
+    endless: 'Random',
+    guide: 'Guide',
+  };
   // Unified metrics view: baked boards use the committed (exact) provenance, live boards the generator's
   // (approximate) measurements. Both expose score / targetPercentile / family / metrics.
   const view = baked ? prov : liveProv;
@@ -90,7 +95,7 @@ export function InspectorPanel() {
   // carries the "Level inspector" name. A nested group repeating it is pure screen-reader noise.
   return (
     <div className={styles.readout}>
-      <h2 className={styles.title}>Inspector · {label}</h2>
+      <h2 className={styles.title}>Inspector · {labels[mode]}</h2>
 
       <Row label="source" value={source} />
       <Row label="phase" value={`${phase} · ch ${mode === 'campaign' ? chapterForLevel(level) : '—'}`} />

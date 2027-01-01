@@ -1,5 +1,5 @@
 /* Fills the space between header and toolbar. Overflow is visible so a selected tube's tilt/lift
-   can spill into the side padding instead of being clipped; the app shell's own overflow:hidden
+   can spill into the side padding instead of being clipped; the app shell's own overflow:clip
    still bounds everything to the screen, so this never introduces scrolling. */
 .boardArea {
   flex: 1;
