@@ -6,6 +6,8 @@ test.use({ viewport: { width: 320, height: 568 } });
 const tube = (page: Page, n: number) => page.getByRole('button', { name: new RegExp(`^bottle ${n},`) });
 
 test('the marks lead a new player to level 1, and the guide does not come back', async ({ page }) => {
+  // The first minutes of most players have animations, and the board must stay still beside them.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByText('How to play', { exact: true })).toBeVisible();

@@ -83,6 +83,8 @@ test('the finale fits a small phone, and large text scrolls to both buttons', as
 
 test('the end of a chapter shows its summary, and Next Level goes on', async ({ page }) => {
   test.slow(); // 17 pours
+  // Only normal motion has confetti. The pours are real taps on tubes that move.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 320, height: 568 });
   await startWith(page, 59, 2);
   await page.goto('/#/play');

@@ -7,6 +7,11 @@ import { test, expect } from '@playwright/test';
  * remaining follow-ups (PWA offline, layout-fit, visual regression) layer on top of this scaffold.
  */
 
+test('runs with reduced motion, unless a test asks for movement', async ({ page }) => {
+  await page.goto('/');
+  expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+});
+
 test('boots to the start screen', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Magic Color' })).toBeVisible();
