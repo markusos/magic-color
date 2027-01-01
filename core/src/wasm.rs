@@ -8,6 +8,9 @@
 //! `hintWorker.ts` when the admin flag is on) and the MAIN THREAD (sync calls — the
 //! stuck-loop check below and, come F6, the whole gameplay surface).
 
+// The getters that wasm-bindgen generates clone `Copy` fields.
+#![allow(clippy::clone_on_copy)]
+
 use std::cell::RefCell;
 
 use wasm_bindgen::prelude::*;

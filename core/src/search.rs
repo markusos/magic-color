@@ -202,7 +202,8 @@ fn by_estimate(a: &OpenNode, b: &OpenNode) -> i64 {
 }
 
 /// How a bounded search ended.
-enum Outcome<T> {
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome<T> {
     Won(T),
     /// The search explored each reachable state, and none of them is a win.
     NoWin,
@@ -220,7 +221,7 @@ impl<T> Outcome<T> {
 
 /// The A* behind the optimum, the hint and the golden line: the moves of a shortest win.
 /// `max_nodes` bounds the number of expanded boards.
-fn astar(
+pub fn astar(
     state0: &State,
     hidden0: &Hidden,
     max_nodes: usize,
