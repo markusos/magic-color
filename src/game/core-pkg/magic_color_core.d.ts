@@ -126,7 +126,7 @@ export function core_version(): string;
 /**
  * Run the live selection loop (`pickBest`) core-side. `mechanics_mask`: 1 = hidden,
  * 2 = funnel, 4 = ice (registry order is fixed internally). Returns `undefined` when every
- * salted pool comes up empty — the JS side then falls back to its light generator.
+ * salted pool comes up empty. There is no other generator, so the JS side then reports an error.
  */
 export function generate_live(level: number, colors: number, bottles: number, capacity: number, seed: number, mechanics_mask: number, density_hidden: number, density_funnel: number, density_ice: number, target: number, pool_size: number, finalists: number, fine_dead_end_samples: number): LiveLevel | undefined;
 
