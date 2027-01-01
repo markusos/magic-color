@@ -257,6 +257,15 @@ describe('failed board load', () => {
 });
 
 describe('after "Go Back"', () => {
+  it('does not repeat the notice when the player leaves the screen and returns', () => {
+    setState({ rescueResult: 'found' });
+    const { unmount } = render(<GameScreen />);
+    expect(screen.getByText('You can win from here.')).toBeInTheDocument();
+    unmount();
+    render(<GameScreen />);
+    expect(screen.queryByText('You can win from here.')).not.toBeInTheDocument();
+  });
+
   it.each([
     ['found', 'You can win from here.'],
     ['restarted', 'The first pour had no way forward. The board starts again.'],

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useGameStore } from '../../store/gameStore';
 import { Notice } from '../Notice/Notice';
 
@@ -8,6 +9,9 @@ import { Notice } from '../Notice/Notice';
 export function RescueNotice() {
   const result = useGameStore((s) => s.rescueResult);
   const dismiss = useGameStore((s) => s.dismissRescueResult);
+
+  // The player who leaves the screen has read it. Without this, it shows again on return.
+  useEffect(() => dismiss, [dismiss]);
 
   if (result === null || result === 'timeout') return null;
   return (
