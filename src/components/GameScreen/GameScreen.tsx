@@ -10,6 +10,7 @@ import { ChapterIntro } from '../ChapterIntro/ChapterIntro';
 import { useGameStore } from '../../store/gameStore';
 import type { Difficulty } from '../../game/types';
 import { navigate } from '../../useHashRoute';
+import { MoveAnnouncer } from './MoveAnnouncer';
 import appStyles from '../../App.module.css';
 import corner from '../CornerButton.module.css';
 import styles from './GameScreen.module.css';
@@ -75,6 +76,7 @@ export function GameScreen() {
       <div className={styles.boardRegion} ref={boardRef} role="group" aria-label="Board" tabIndex={-1}>
         {loading ? <Loader /> : <GameBoard />}
       </div>
+      <MoveAnnouncer />
 
       {autoSolving && (
         <div className={styles.autoSolve} role="status">

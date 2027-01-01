@@ -70,10 +70,26 @@ function coverScaleX(capacity: number): number {
 }
 
 /**
+ * The tube's bands from the top down, with equal neighbors merged: "2 emerald, ruby, 3 hidden". A
+ * concealed cell reads only as "hidden", and it never merges with a visible band, so the text does
+ * not leak what the hidden-colors mechanic withholds.
+ */
+function bandsTopDown(bottle: BottleData, hidden?: boolean[]): string {
+  const bands: { name: string; count: number }[] = [];
+  bottle.forEach((color, i) => {
+    const name = hidden?.[i] ? 'hidden' : color;
+    const above = bands[0];
+    if (above?.name === name) above.count += 1;
+    else bands.unshift({ name, count: 1 });
+  });
+  return bands.map(({ name, count }) => (count > 1 ? `${count} ${name}` : name)).join(', ');
+}
+
+/**
  * The tube's accessible description. A sighted player reads a tube's state straight off the glass —
  * the cap, the collar tint, the ice block, the highlight — so a label that only counts filled
- * segments leaves a screen-reader player unable to plan a single pour. Name the tube, what is on top
- * (the only thing that can be poured out), and every modifier that changes what is legal.
+ * segments leaves a screen-reader player unable to plan a single pour. Name the tube, its bands from
+ * top to bottom, and every modifier that changes what is legal.
  */
 function bottleLabel({
   index,
@@ -85,7 +101,8 @@ function bottleLabel({
   iceTint,
   capped,
   isTarget,
-}: Pick<Props, 'index' | 'bottle' | 'capacity' | 'hidden' | 'funnel' | 'capped' | 'isTarget'> & {
+  hintRole,
+}: Pick<Props, 'index' | 'bottle' | 'capacity' | 'hidden' | 'funnel' | 'capped' | 'isTarget' | 'hintRole'> & {
   frozenCount: number;
   iceTint: Color | null;
 }): string {
@@ -96,15 +113,14 @@ function bottleLabel({
     parts.push('empty');
   } else {
     parts.push(`${bottle.length} of ${capacity} filled`);
-    // The top band is the pourable one — concealed cells stay concealed here too, or the label
-    // would hand out exactly the information the hidden-colors mechanic exists to withhold.
-    parts.push(hidden?.[bottle.length - 1] ? 'top hidden' : `top ${bottle[bottle.length - 1]}`);
+    parts.push(`top to bottom: ${bandsTopDown(bottle, hidden)}`);
   }
   if (funnel != null) parts.push(`only accepts ${funnel}`);
   if (frozenCount > 0 && iceTint != null) {
     parts.push(`${frozenCount} frozen, thaws when ${iceTint} is complete`);
   }
   if (isTarget) parts.push('valid target');
+  if (hintRole) parts.push(hintRole === 'from' ? 'hint: pour from here' : 'hint: pour into here');
   return parts.join(', ');
 }
 
@@ -193,6 +209,7 @@ export function Bottle({
         iceTint,
         capped,
         isTarget,
+        hintRole,
       })}
       // A tube is a toggle: tap to pick it up as the pour source, tap again to put it down.
       aria-pressed={selected}

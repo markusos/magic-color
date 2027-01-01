@@ -35,9 +35,14 @@ const props = {
 describe('accessible label', () => {
   const labelOf = () => screen.getByRole('button').getAttribute('aria-label');
 
-  it('names the tube, its fill and the pourable top color', () => {
+  it('names the tube, its fill and its bands from top to bottom', () => {
     render(<Bottle {...props} index={3} />);
-    expect(labelOf()).toBe('bottle 3, 2 of 4 filled, top emerald');
+    expect(labelOf()).toBe('bottle 3, 2 of 4 filled, top to bottom: emerald, ruby');
+  });
+
+  it('merges equal neighbors, and keeps separated bands of one color apart', () => {
+    render(<Bottle {...props} bottle={tube(['g', 'r', 'g', 'g'])} />);
+    expect(labelOf()).toBe('bottle 1, 4 of 4 filled, top to bottom: 2 emerald, ruby, emerald');
   });
 
   it('reads an empty tube as empty rather than "0 of 4"', () => {
@@ -46,9 +51,22 @@ describe('accessible label', () => {
   });
 
   // The label must not leak what the hidden-colors mechanic exists to withhold.
-  it('withholds a concealed top color', () => {
-    render(<Bottle {...props} hidden={[false, true]} />);
-    expect(labelOf()).toBe('bottle 1, 2 of 4 filled, top hidden');
+  it('withholds each concealed color', () => {
+    render(<Bottle {...props} bottle={tube(['b', 'y', 'r', 'g'])} hidden={[true, true, false, false]} />);
+    expect(labelOf()).toBe('bottle 1, 4 of 4 filled, top to bottom: emerald, ruby, 2 hidden');
+  });
+
+  // A merged "2 ruby" would tell the player what the concealed cell holds.
+  it('does not merge a concealed cell with a visible neighbor of the same color', () => {
+    render(<Bottle {...props} bottle={tube(['r', 'r'])} hidden={[true, false]} />);
+    expect(labelOf()).toBe('bottle 1, 2 of 4 filled, top to bottom: ruby, hidden');
+  });
+
+  it('names the role of a hinted tube', () => {
+    const { rerender } = render(<Bottle {...props} hintRole="from" />);
+    expect(labelOf()).toMatch(/, hint: pour from here$/);
+    rerender(<Bottle {...props} hintRole="to" />);
+    expect(labelOf()).toMatch(/, hint: pour into here$/);
   });
 
   it('reports the funnel lock, the ice block and target eligibility', () => {
@@ -62,7 +80,7 @@ describe('accessible label', () => {
       />,
     );
     expect(labelOf()).toBe(
-      'bottle 1, 2 of 4 filled, top emerald, only accepts ruby, 1 frozen, thaws when sapphire is complete, valid target',
+      'bottle 1, 2 of 4 filled, top to bottom: emerald, ruby, only accepts ruby, 1 frozen, thaws when sapphire is complete, valid target',
     );
   });
 
