@@ -17,6 +17,10 @@ use crate::types::Move;
 /// Offline node budget for the exact-optimal A* (`OPTIMAL_NODE_BUDGET`).
 pub const OPTIMAL_NODE_BUDGET: usize = 200_000;
 
+/// Node budget for the optimum of a campaign level. The bake and the recheck share it, so that
+/// both agree on which optimum is exact.
+pub const CAMPAIGN_OPTIMUM_BUDGET: usize = 150_000;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Metrics {
     pub optimal: u32,
@@ -142,6 +146,24 @@ fn distinct_colors(state: &State) -> usize {
     mask.count_ones() as usize
 }
 
+/// The 2-star ceiling for a board whose 3-star cutoff is `optimal`. The tier sweep counts only
+/// when it finds the same optimum. Each other result falls back to `optimal + 2`.
+pub fn two_star_max(
+    state: &State,
+    hidden: &Hidden,
+    optimal: u32,
+    node_budget: usize,
+    overlays: Overlays,
+) -> u32 {
+    if node_budget == 0 {
+        return optimal + 2;
+    }
+    match near_optimal_cutoffs(state, hidden, node_budget, overlays) {
+        Some(tiers) if tiers.optimal == optimal => tiers.two_star_max,
+        _ => optimal + 2,
+    }
+}
+
 /// Measure a candidate's difficulty metrics — port of `measureMetrics` (same fallbacks,
 /// same tier-trust rule).
 pub fn measure_metrics(
@@ -154,19 +176,10 @@ pub fn measure_metrics(
     let colors = distinct_colors(state);
     let exact = optimal_capped_moves(state, hidden, opts.optimal_node_budget, overlays);
     let optimal = exact.unwrap_or_else(|| capped_solve_moves(state, solution, hidden) as u32);
-    let tiers = if opts.tier_node_budget > 0 {
-        near_optimal_cutoffs(state, hidden, opts.tier_node_budget, overlays)
-    } else {
-        None
-    };
-    let two_star_max = match &tiers {
-        Some(t) if t.optimal == optimal => t.two_star_max,
-        _ => optimal + 2,
-    };
     Metrics {
         optimal,
         optimal_exact: exact.is_some(),
-        two_star_max,
+        two_star_max: two_star_max(state, hidden, optimal, opts.tier_node_budget, overlays),
         forced_move_ratio: forced_move_ratio(state, solution, overlays),
         dead_end_density: dead_end_density(
             state,
