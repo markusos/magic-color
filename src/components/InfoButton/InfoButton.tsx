@@ -6,6 +6,7 @@ import { useSettings } from '../../store/settings';
 import { InspectorPanel } from '../Debug/InspectorPanel';
 import { MECHANIC_INFO } from '../mechanicInfo';
 import { useModalDialog } from '../useModalDialog';
+import { useOpeningMechanics } from '../useOpeningMechanics';
 import corner from '../CornerButton.module.css';
 import styles from './InfoButton.module.css';
 
@@ -25,9 +26,12 @@ const POP_VARIANTS = {
  */
 export function InfoButton() {
   const [open, setOpen] = useState(false);
-  // The mechanics active on the current board — listed under the base rules so re-opening help
-  // always explains what's actually in play (U1), not just the base game.
-  const mechanics = useGameStore((s) => s.mechanics);
+  // The mechanics on the board — listed under the base rules so re-opening help always explains
+  // what's actually in play (U1), not just the base game. During a load, the store still holds the
+  // previous board, which says nothing about the next one.
+  const opening = useOpeningMechanics();
+  const loading = useGameStore((s) => s.loading);
+  const mechanics = loading ? [] : opening;
   const inspectorEnabled = useSettings((s) => s.inspector);
   const inspectorOpen = useSettings((s) => s.inspectorOpen);
   const toggleInspectorOpen = useSettings((s) => s.toggleInspectorOpen);

@@ -1,10 +1,11 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { InfoButton } from './InfoButton';
 import { useSettings } from '../../store/settings';
 import { useGameStore } from '../../store/gameStore';
 import { board } from '../../test/board';
+import { playBoard, resetStore } from '../../test/store';
 
 describe('InfoButton dialog behaviour', () => {
   // Both popovers sit over a full-screen backdrop, so they need the keyboard equivalent of tapping
@@ -34,6 +35,40 @@ describe('InfoButton focus', () => {
     expect(document.activeElement).toBe(document.body);
     await userEvent.keyboard('{Escape}');
     expect(document.activeElement).toBe(info);
+  });
+});
+
+describe('the mechanics in the help', () => {
+  beforeEach(() => {
+    useSettings.setState({ inspector: false });
+    resetStore();
+  });
+
+  /** Open the help, and read the names of the mechanics in it. */
+  async function helpNames() {
+    render(<InfoButton />);
+    await userEvent.click(screen.getByRole('button', { name: 'How to play' }));
+    const items = within(screen.getByRole('dialog')).queryAllByRole('listitem');
+    return items.map((item) => item.querySelector('strong')?.textContent);
+  }
+
+  it('are the ones on the board, and not all that the level lists', async () => {
+    useGameStore.getState().loadLevel(121);
+    expect(useGameStore.getState().mechanics).toContain('hidden');
+    expect(await helpNames()).toEqual(['Color Locks']);
+  });
+
+  it('stay when a pour shows the last hidden cell', async () => {
+    playBoard(board([['r', 'g'], ['g'], ['r']]), { hidden: [[true, false], [false], [false]] });
+    act(() => [0, 1].forEach((tube) => useGameStore.getState().tapBottle(tube)));
+    expect(useGameStore.getState().hidden.flat()).not.toContain(true);
+    expect(await helpNames()).toEqual(['Hidden Colors']);
+  });
+
+  it('do not describe the previous board while a new one loads', async () => {
+    useGameStore.getState().loadLevel(61);
+    useGameStore.setState({ loading: true });
+    expect(await helpNames()).toEqual([]);
   });
 });
 
