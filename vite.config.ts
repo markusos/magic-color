@@ -42,6 +42,9 @@ export default defineConfig({
         // so if it isn't precached every launch fetches it over the network — and on a stalled
         // mobile connection that fetch hangs the app on the background gradient indefinitely.
         globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2,wasm}'],
+        // Only the admin inspector reads the difficulty provenance. Do not make each player download
+        // it. The inspector fetches it on demand, and shows no metrics when it is offline.
+        globIgnores: ['**/levels.provenance-*.js'],
       },
     }),
   ],
