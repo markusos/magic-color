@@ -66,7 +66,7 @@ src/
     levels.data.ts        # AUTO-GENERATED baked boards (npm run build:levels)
     levels.meta.ts        # AUTO-GENERATED bake metadata + generator-version stamp
     daily.ts, stars.ts, palette.ts, recolor.ts, mechanics.ts, …   # runtime helpers
-  store/                  # Zustand store + persisted campaign/daily progress (localStorage)
+  store/                  # Zustand store + persisted progress and unfinished attempts (localStorage)
   components/             # Bottle, GameBoard, Toolbar, Overlay, Home, StatsScreen, Settings, …
 scripts/                  # bake pipeline glue + version stamps + the quality-gate orchestrator
 scripts/gate.ts           # the quality gate as a reusable module (run by exe/test AND CI)
@@ -96,8 +96,8 @@ with a size-normalized composite (exact optimal, forced-move ratio, dead-end den
 mechanic load), and assigns boards to the curve with shape variety. The result is committed to
 `levels.data.ts`. Levels past the baked range — and the post-campaign **Play Random** endless
 mode and the date-seeded **Daily Challenge** — are generated **live** through the wasm core
-(best-of-N within a short budget, behind a spinner). Persistence stores only progress; boards are
-baked or regenerated on demand. Settings copies that progress as a text code and merges such a code
+(best-of-N within a short budget, behind a spinner). Persistence stores the progress and the
+unfinished attempts (`store/savedAttempt.ts`); every other board is baked or regenerated on demand. Settings copies that progress as a text code and merges such a code
 into the progress of another device (`store/backup.ts`). Nothing leaves the device by itself.
 
 ### Guaranteed-solvable generation
