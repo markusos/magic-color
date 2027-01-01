@@ -16,7 +16,7 @@
 use std::collections::HashSet;
 
 use magic_color_core::engine::is_complete;
-use magic_color_core::solver::canonical;
+use magic_color_core::solver::key_without_overlays;
 use magic_color_core::types::NO_COLOR;
 
 #[path = "shared/level_file.rs"]
@@ -101,7 +101,7 @@ fn main() {
     // Distinct-board sanity across the whole committed set (mirrors the bake's per-pool dedupe).
     let mut seen: HashSet<Vec<u128>> = HashSet::new();
     for l in &levels {
-        if !seen.insert(canonical(&decode(l).state)) {
+        if !seen.insert(key_without_overlays(&decode(l).state)) {
             fail(l.level, "duplicate board in the committed set");
         }
     }

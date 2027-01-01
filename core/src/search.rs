@@ -157,29 +157,6 @@ pub(crate) fn capped_successors(
     out
 }
 
-/// The capped-successor move set at a state, in canonical order — the G2 trace's payload:
-/// exactly the moves the player-rule searches consider.
-pub fn capped_move_set(state: &State, hidden: &Hidden, overlays: Overlays) -> Vec<(u8, u8)> {
-    capped_successors(state, hidden, overlays)
-        .iter()
-        .map(|s| s.mv)
-        .collect()
-}
-
-/// Apply one capped player move (as the searches would), or `None` if it isn't in the
-/// capped-successor set. Trace-tool convenience; O(successors) is fine off the hot path.
-pub fn apply_capped_move(
-    state: &State,
-    hidden: &Hidden,
-    overlays: Overlays,
-    mv: (u8, u8),
-) -> Option<(State, Hidden)> {
-    capped_successors(state, hidden, overlays)
-        .into_iter()
-        .find(|s| s.mv == mv)
-        .map(|s| (s.state, s.hidden))
-}
-
 /// Fully solved, revealed, and thawed — the search goal.
 pub(crate) fn is_solved(state: &State, hidden: &Hidden, overlays: Overlays) -> bool {
     is_won(state)

@@ -14,8 +14,9 @@ use crate::types::Move;
 
 pub const DEFAULT_MAX_NODES: usize = 200_000;
 
-/// Order-independent canonical key for a full-information state without overlays.
-pub fn canonical(state: &State) -> Key {
+/// Order-independent key of the cells alone. It ignores the overlays, so it can tell that two
+/// boards were dealt the same, but not that they play the same.
+pub fn key_without_overlays(state: &State) -> Key {
     state_key(state, None, Overlays::default())
 }
 
@@ -155,10 +156,6 @@ pub fn search(state: &State, funnels: Option<&Funnels>, max_nodes: usize) -> Sol
 
 pub fn solve(state: &State, funnels: Option<&Funnels>, max_nodes: usize) -> Option<Vec<Move>> {
     search(state, funnels, max_nodes).solution
-}
-
-pub fn is_solvable(state: &State, funnels: Option<&Funnels>, max_nodes: usize) -> bool {
-    solve(state, funnels, max_nodes).is_some()
 }
 
 pub fn is_unsolvable(state: &State, funnels: Option<&Funnels>, max_nodes: usize) -> bool {

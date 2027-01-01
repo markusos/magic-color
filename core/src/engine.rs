@@ -109,11 +109,6 @@ pub fn legal_moves(state: &State) -> Vec<(u8, u8)> {
     moves
 }
 
-/// Not won and no legal move remains.
-pub fn is_deadlocked(state: &State) -> bool {
-    !is_won(state) && legal_moves(state).is_empty()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,10 +147,11 @@ mod tests {
     }
 
     #[test]
-    fn win_and_deadlock() {
+    fn win_and_no_legal_move() {
         assert!(is_won(&state(vec![&[2, 2, 2, 2], &[]], 4)));
-        // Full mixed tubes, no free space: deadlocked.
+        // Full mixed tubes, no free space.
         let s = state(vec![&[0, 1, 0, 1], &[1, 0, 1, 0]], 4);
-        assert!(is_deadlocked(&s));
+        assert!(!is_won(&s));
+        assert!(legal_moves(&s).is_empty());
     }
 }

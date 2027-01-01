@@ -22,7 +22,7 @@ use crate::progression::{Mechanic, MechanicDensity};
 use crate::rng::Mulberry32;
 use crate::search::{hint_move, Hint, Overlays};
 use crate::session::{force_pour, plan_tap, view, Status, TapOutcome};
-use crate::state::{Hidden, State, Tube};
+use crate::state::{Hidden, State};
 use crate::stuck::{is_stuck_in_loop, VisitedBoards};
 use crate::types::NO_COLOR;
 
@@ -53,15 +53,7 @@ fn decode(
     ice_pairs: &[u8],
 ) -> (State, Hidden, Funnels, Ice) {
     let n = bottles as usize;
-    let cap = capacity as usize;
-    let tubes = (0..n)
-        .map(|b| {
-            let col = &cells[b * cap..(b + 1) * cap];
-            let fill = col.iter().take_while(|&&c| c != NO_COLOR).count();
-            Tube::from_cells(&col[..fill])
-        })
-        .collect();
-    let state = State { tubes, capacity };
+    let state = State::from_cells(cells, n, capacity);
     let hidden: Hidden = if hidden.is_empty() {
         vec![0; n]
     } else {
@@ -312,7 +304,7 @@ impl Board {
             } => TapResult {
                 kind: 3,
                 select_index: 0,
-                next_cells: encode_cells(&next),
+                next_cells: next.to_cells(),
                 next_hidden,
                 mv: vec![mv.from, mv.to, mv.count, mv.color],
                 thawed,
@@ -329,7 +321,7 @@ impl Board {
             Some((next, revealed, mv)) => TapResult {
                 kind: 3,
                 select_index: 0,
-                next_cells: encode_cells(&next),
+                next_cells: next.to_cells(),
                 next_hidden: revealed,
                 mv: vec![mv.from, mv.to, mv.count, mv.color],
                 thawed: false,
@@ -337,18 +329,6 @@ impl Board {
             },
         }
     }
-}
-
-/// Board → flat cell bytes (the shared boundary layout).
-fn encode_cells(state: &State) -> Vec<u8> {
-    let cap = state.capacity as usize;
-    let mut cells = vec![NO_COLOR; state.tubes.len() * cap];
-    for (b, t) in state.tubes.iter().enumerate() {
-        for (i, &c) in t.cells().iter().enumerate() {
-            cells[b * cap + i] = c;
-        }
-    }
-    cells
 }
 
 // ------------------------------------------------------------------------------------------
@@ -453,7 +433,7 @@ pub fn generate_live(
 
     let m = &pick.metrics;
     Some(LiveLevel {
-        cells: encode_cells(state),
+        cells: state.to_cells(),
         bottles: state.tubes.len() as u8,
         capacity: state.capacity,
         solution,

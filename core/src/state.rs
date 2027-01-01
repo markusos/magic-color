@@ -8,7 +8,7 @@
 //! 4-bit nibbles (ids 0–11) and a tube fits `[u8; 10]` inline with no heap.
 
 use crate::overlays::Overlays;
-use crate::types::{Board, NO_COLOR};
+use crate::types::NO_COLOR;
 
 /// Max tube height (progression caps capacity at 10).
 pub const MAX_CAP: usize = 10;
@@ -164,32 +164,28 @@ pub fn empty_hidden(state: &State) -> Hidden {
 }
 
 impl State {
-    /// From the byte-boundary [`Board`] (flat cells, `NO_COLOR` above the fill line).
-    pub fn from_board(board: &Board) -> State {
-        let cap = board.capacity as usize;
-        let tubes = (0..board.bottles)
+    /// From the flat boundary layout: `bottles × capacity` cells, tube after tube, bottom-first,
+    /// with `NO_COLOR` above each fill line.
+    pub fn from_cells(cells: &[u8], bottles: usize, capacity: u8) -> State {
+        let cap = capacity as usize;
+        let tubes = (0..bottles)
             .map(|b| {
-                let base = b as usize * cap;
-                let col = &board.cells[base..base + cap];
+                let col = &cells[b * cap..(b + 1) * cap];
                 let fill = col.iter().take_while(|&&c| c != NO_COLOR).count();
                 Tube::from_cells(&col[..fill])
             })
             .collect();
-        State {
-            tubes,
-            capacity: board.capacity,
-        }
+        State { tubes, capacity }
     }
 
-    pub fn to_board(&self) -> Board {
-        let mut board = Board::new(self.tubes.len() as u8, self.capacity);
+    /// The flat layout that [`State::from_cells`] reads.
+    pub fn to_cells(&self) -> Vec<u8> {
+        let cap = self.capacity as usize;
+        let mut cells = vec![NO_COLOR; self.tubes.len() * cap];
         for (b, t) in self.tubes.iter().enumerate() {
-            for (i, &c) in t.cells().iter().enumerate() {
-                let idx = board.cell_index(b as u8, i as u8);
-                board.cells[idx] = c;
-            }
+            cells[b * cap..b * cap + t.len()].copy_from_slice(t.cells());
         }
-        board
+        cells
     }
 }
 
@@ -273,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn board_round_trip() {
+    fn flat_cells_are_tube_after_tube_and_bottom_first() {
         let s = State {
             tubes: vec![
                 Tube::from_cells(&[0, 1, 1]),
@@ -282,6 +278,9 @@ mod tests {
             ],
             capacity: 4,
         };
-        assert_eq!(State::from_board(&s.to_board()), s);
+        const N: u8 = NO_COLOR;
+        let cells = s.to_cells();
+        assert_eq!(cells, [0, 1, 1, N, N, N, N, N, 2, N, N, N]);
+        assert_eq!(State::from_cells(&cells, 3, 4), s);
     }
 }

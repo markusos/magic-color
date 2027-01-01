@@ -30,7 +30,7 @@ use magic_color_core::progression::{
     Mechanic, CAMPAIGN_LENGTH, CHAPTER_LEN, MECHANIC_SETS, SHAPES,
 };
 use magic_color_core::search::{optimal_capped_line, Overlays};
-use magic_color_core::solver::canonical;
+use magic_color_core::solver::key_without_overlays;
 use magic_color_core::state::State;
 use magic_color_core::types::{color_index, color_name, NO_COLOR};
 use magic_color_core::CORE_VERSION;
@@ -430,7 +430,7 @@ fn main() {
                 )
             })
             .collect();
-        let key = canonical(&State {
+        let key = key_without_overlays(&State {
             tubes,
             capacity: b.capacity,
         });
