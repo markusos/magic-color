@@ -72,7 +72,10 @@ Rust (`core/src/`, unless the path says otherwise):
 - `ice.rs`: the `capped_colors` cascade, if the mechanic can block a completion.
 - `node_store.rs`: the store lists the tube classes for one trigger per tube. A tube with two triggers
   makes `class_index` panic, so list the class of each trigger subset first.
-- `difficulty.rs`: the weight of the new metric in the score.
+- `solver.rs`: `is_useful_move` and each caller of `Overlays::funnels_only`. This solver knows only the
+  funnels, so it silently ignores another mechanic that blocks pours.
+- `difficulty.rs`: it counts the moves of `solver.rs` (`useful_moves`), so it ignores that mechanic too.
+  Also add the weight of the new metric in the score.
 - `wasm.rs`: the flat arguments of `Board`, the fields of `LiveLevel`, and the mask in `generate_live`.
 - `bin/bake.rs`: `BakedLevelOut` and `MetricsOut`. `bin/shared/level_file.rs`: `Level`, which ignores an
   unknown field. `bin/verify.rs`: the presence checks.
