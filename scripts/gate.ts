@@ -17,7 +17,9 @@
  * a real browser.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { installedChromium } from './chromium';
+import { COMMITTED_LEVELS_DIR } from './committedLevels';
 
 export type StepStatus = 'pass' | 'fail' | 'skip';
 
@@ -45,10 +47,10 @@ export interface StepDef {
 }
 
 export interface GateContext {
-  /** Directory that may hold baked-level artifacts for the `verify` self-check. */
+  /** A bake folder that `verify` also checks. The default, `bake-out`, does not have to exist. */
   bakeDir: string;
-  /** Where Playwright's browsers live; the `e2e` step is skipped when none is found here. */
-  browsersPath: string;
+  /** The installed Chromium, if any. Without one, the `e2e` step skips locally and fails in CI. */
+  chromium: string | undefined;
   /** Step ids the caller asked to skip (`--skip=a,b`). */
   skipIds: Set<string>;
   /** Run lanes one at a time with grouped output instead of concurrently with prefixed output. */
@@ -62,34 +64,17 @@ export interface GateContext {
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const npmRun = (script: string): Command => ({ cmd: npm, args: ['run', script] });
 
-/** The compiled `verify` binary the baked-level self-check invokes. */
-const VERIFY_BIN = './target/release/verify';
-
-/** Locate the newest pre-installed Chromium under `browsersPath` (empty string if none). */
-function findChromium(browsersPath: string): string {
-  if (!existsSync(browsersPath)) return '';
-  // Sort by the numeric revision, NOT lexicographically: string order puts "chromium-999" after
-  // "chromium-1005", which would pick an older build once revisions cross a digit-count boundary.
-  const revs = readdirSync(browsersPath)
-    .filter((name) => /^chromium-\d+$/.test(name))
-    .sort((a, b) => Number(a.slice('chromium-'.length)) - Number(b.slice('chromium-'.length)));
-  for (const rev of revs.reverse()) {
-    // Playwright's "Chrome for Testing" builds extract to `chrome-linux64/` on linux-x64 (the CI
-    // runners); older revisions and linux-arm64 use `chrome-linux/`. Check both, newest layout
-    // first — missing this is exactly what made the e2e step silently skip in CI.
-    for (const sub of ['chrome-linux64', 'chrome-linux']) {
-      const bin = `${browsersPath}/${rev}/${sub}/chrome`;
-      if (existsSync(bin)) return bin;
-    }
-  }
-  return '';
-}
+/** Check one folder of level artifacts. The debug build is enough: `verify` replays, it does not search. */
+const verify = (dir: string): Command => ({
+  cmd: 'cargo',
+  args: ['run', '--quiet', '--bin', 'verify', '--', dir],
+});
 
 /**
  * The ordered gate steps, tagged with their lane. Kept as data so CI can introspect/select them.
- * Lanes: `app` (TS: lint→typecheck→vitest), `core` (Rust: fmt→clippy→cargo test→verify), `e2e`
- * (browser). `verify` sits in `core` so its `cargo build` can't run concurrently with `cargo test`
- * and contend on the `target/` lock.
+ * Lanes: `app` (TS: format→lint→typecheck→scripts typecheck→vitest), `core` (Rust: fmt→clippy→cargo
+ * test→verify), `e2e` (browser). `verify` sits in `core` so its `cargo run` can't run concurrently with
+ * `cargo test` and contend on the `target/` lock.
  */
 export function gateSteps(): StepDef[] {
   return [
@@ -137,17 +122,11 @@ export function gateSteps(): StepDef[] {
     {
       id: 'verify',
       lane: 'core',
-      label: 'verify — baked levels: golden winning lines + static invariants',
-      skip: (ctx) =>
-        existsSync(`${ctx.bakeDir}/levels.json`)
-          ? null
-          : `no artifacts at ${ctx.bakeDir} — produce them with: npm run build:levels`,
+      label: 'verify — committed levels: winning lines + static invariants',
       commands: (ctx) => {
-        const cmds: Command[] = [];
-        if (!existsSync(VERIFY_BIN)) {
-          cmds.push({ cmd: 'cargo', args: ['build', '--release', '--bin', 'verify'] });
-        }
-        cmds.push({ cmd: VERIFY_BIN, args: [ctx.bakeDir] });
+        const cmds = [npmRun('levels:export'), verify(COMMITTED_LEVELS_DIR)];
+        // A fresh bake can differ from the committed levels, so check it too when it is there.
+        if (existsSync(`${ctx.bakeDir}/levels.json`)) cmds.push(verify(ctx.bakeDir));
         return cmds;
       },
     },
@@ -158,18 +137,20 @@ export function gateSteps(): StepDef[] {
       label: 'playwright — e2e critical-path smokes (real browser)',
       // Locally a missing browser SKIPS (green) so `npm run check` works without installing one.
       // In CI we REQUIRE it: returning null means the step runs, so a missing browser fails loudly
-      // (Playwright errors out) instead of skipping to green. e2e silently skipping in CI — the
-      // probe missing the chrome-linux64 layout — is exactly the regression this guards against.
+      // (Playwright errors out) instead of skipping to green.
       skip: (ctx) =>
-        findChromium(ctx.browsersPath) || ctx.isCI
+        ctx.chromium || ctx.isCI
           ? null
-          : `no Chromium under ${ctx.browsersPath} — install with: npx playwright install chromium`,
+          : 'no Chromium installed — install with: npx playwright install chromium',
       commands: () => [npmRun('test:e2e')],
     },
   ];
 }
 
-/** Build a context from argv + env. Positional arg = bake dir; `--skip=a,b` drops steps by id. */
+/**
+ * Build a context from argv + env. Positional arg = bake dir; `--skip=a,b` drops steps by id. Throws if
+ * the named bake dir holds no bake.
+ */
 export function resolveContext(argv: string[]): GateContext {
   const skipIds = new Set<string>();
   let bakeDir = 'bake-out';
@@ -179,13 +160,17 @@ export function resolveContext(argv: string[]): GateContext {
     else if (arg.startsWith('--skip=')) {
       for (const id of arg.slice('--skip='.length).split(',')) if (id) skipIds.add(id);
     } else if (!arg.startsWith('-')) {
+      // Stop now. A wrong name would drop the check that the caller asked for, and the gate would pass.
+      if (!existsSync(`${arg}/levels.json`)) {
+        throw new Error(`No bake in '${arg}': ${arg}/levels.json does not exist.`);
+      }
       bakeDir = arg;
     }
   }
   const home = process.env.HOME ?? '';
   return {
     bakeDir,
-    browsersPath: process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers',
+    chromium: installedChromium(),
     skipIds,
     serial,
     isCI: process.env.GITHUB_ACTIONS === 'true',

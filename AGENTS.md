@@ -12,7 +12,7 @@ matching `npm run` alias that invokes the exact same module, so use whichever yo
 | Do this | Command | Notes |
 | --- | --- | --- |
 | Run the quality gate | `exe/test` (or `npm run check`) | The full gate — **run before every commit.** |
-| Start the dev server | `exe/run` (or `npm run dev`) | Vite + hot reload at http://localhost:5173. Frontend-only — no Rust toolchain needed. Args pass through (`exe/run --port 3000`). |
+| Start the dev server | `exe/run` (or `npm run dev`) | Vite + hot reload at http://localhost:5173. Frontend-only — no Rust toolchain needed. Args pass through (`exe/run --port 3000`). It listens on localhost only. Pass `--host` to test on a phone. |
 | Dev server **+** wasm watcher | `exe/dev` (or `npm run dev:all`) | Vite AND auto-rebuild of the wasm on every `core/src` edit, under one command (Ctrl-C stops both). Use when editing rules + app together; needs cargo + wasm-pack. Args pass to Vite. |
 | Wasm watcher only | `npm run dev:core` | Just the watcher (no server): re-runs `core:wasm` on each `.rs` save. Pair with a separate `npm run dev` if you prefer split terminals. |
 | Re-bake the levels | `exe/levels` (or `npm run build:levels`) | Deterministic native bake → `levels.data.ts`. Slow (minutes) + all-cores. |
@@ -27,12 +27,12 @@ Narrower loops: `npm test` / `npm run test:watch` / `npm run test:coverage` (vit
 One gate runs both sides of the codebase, in three **concurrent lanes** (so wall-clock ≈ the slowest lane):
 
 - **app** — prettier (format check) → eslint → typescript (app) → typescript (`scripts/` dev tooling) → vitest (with a coverage floor; see `vite.config.ts`)
-- **core** — rustfmt → clippy → cargo test (crate unit tests + frozen golden-vector replays) → verify
-- **e2e** — Playwright smokes against a production build (auto-skips if no Chromium is installed)
+- **core** — rustfmt → clippy → cargo test (crate unit tests + frozen golden-vector replays) → verify (the committed levels)
+- **e2e** — Playwright smokes against a production build (skips if no Chromium is installed; uses port 4173 or `E2E_PORT`)
 
-The *same* gate runs in CI (`.github/workflows/ci.yml` on PRs, `deploy.yml` before publishing), so a green
-local run means green CI. Useful flags: `exe/test --serial` (one step at a time, cleaner logs),
-`exe/test --skip=e2e` (drop steps by id), `exe/test bake-out` (also run the baked-level self-check).
+The *same* gate runs in CI (`.github/workflows/ci.yml` on each push to a branch other than `main`, `deploy.yml`
+before publishing), and a skipped step fails there, so a green local run with no skips means green CI. Useful flags: `exe/test --serial` (one step at a time, cleaner logs),
+`exe/test --skip=e2e` (drop steps by id), `exe/test <dir>` (also verify the bake in that folder; `bake-out` is the default).
 See `.claude/skills/check/SKILL.md` for the full breakdown.
 
 ## Rules of the road (the non-obvious bits)
@@ -50,7 +50,8 @@ See `.claude/skills/check/SKILL.md` for the full breakdown.
   `src/theme/colors.ts`, and Rust `core/src/types.rs`; `src/game/palette.test.ts` enforces the match. Keep them equal.
 - **TypeScript is strict** (`noUncheckedIndexedAccess`, `noUnusedLocals`, …) and **ESLint is type-aware** —
   fix the root cause rather than reaching for `!` or `eslint-disable`.
-- **Tests live beside their source** as `*.test.ts(x)` and use vitest globals (no imports). Pure `src/game/*`
+- **Tests live beside their source** as `*.test.ts(x)` and use vitest globals (no imports, except in
+  `scripts/`, which is typechecked without them). Pure `src/game/*`
   logic has no DOM; component/store tests use jsdom + Testing Library and prefer accessible-name selectors
   (the app exposes aria-labels — no test ids). E2E specs live in `e2e/` and are run only by Playwright.
 - `scripts/` ARE linted and typechecked — `npm run lint` covers them (type-aware, via

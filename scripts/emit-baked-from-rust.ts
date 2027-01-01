@@ -1,8 +1,8 @@
 /**
  * Turn a Rust bake's output directory (`bake --out DIR`: levels.json + provenance.json) into
  * the committed modules — the F2-decided emission path, live as of the F4 cutover: Rust emits
- * JSON only, this script writes `src/game/levels.data.ts`, `src/game/levels.meta.ts`, and
- * `scripts/levels.provenance.json` (then `emit-provenance.ts` / `archive-report.ts` run as
+ * JSON only, this script writes `src/game/levels.data.ts`, `src/game/levels.meta.ts`,
+ * `scripts/levels.golden.json`, and `scripts/levels.provenance.json` (then `emit-provenance.ts` / `archive-report.ts` run as
  * before). Wired into `npm run build:levels`. (The JS bake it replaced was deleted in F5.)
  *
  * Version stamp: the committed data carries the crate-source hash (`currentGeneratorVersion()`
@@ -17,6 +17,14 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  formatGoldenLines,
+  GOLDEN_PATH,
+  type GoldenLine,
+  mergeGoldenLines,
+  readGoldenLines,
+  requireLines,
+} from './committedLevels';
 import { currentGeneratorVersion } from './levelVersion';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,13 +40,14 @@ const provenance = JSON.parse(readFileSync(join(dir, 'provenance.json'), 'utf8')
   perShape: number;
   levels: unknown[];
 };
+const golden = JSON.parse(readFileSync(join(dir, 'golden-lines.json'), 'utf8')) as GoldenLine[];
 const version = currentGeneratorVersion();
 
 // Cutover sanity: compare the new board data against what's currently committed.
 const dataPath = join(ROOT, 'src/game/levels.data.ts');
 const body = JSON.stringify(baked);
-if (existsSync(dataPath)) {
-  const committed = readFileSync(dataPath, 'utf8');
+const committed = existsSync(dataPath) ? readFileSync(dataPath, 'utf8') : '';
+if (committed) {
   const match = committed.includes(`export const BAKED_LEVELS = ${body} `);
   console.log(
     match
@@ -46,6 +55,12 @@ if (existsSync(dataPath)) {
       : 'boards DIFFER from the committed levels.data.ts (expected only after an intentional rule change)',
   );
 }
+
+// The winning lines that the gate replays (see `committedLevels.ts`). Check them before the first write,
+// so a bake with an unproven board leaves the committed files as they are.
+const unchanged = new Set(baked.filter((l) => committed.includes(JSON.stringify(l))).map((l) => l.level));
+const lines = mergeGoldenLines(golden, readGoldenLines(), (level) => unchanged.has(level));
+requireLines(baked, lines);
 
 writeFileSync(
   join(ROOT, 'src/game/levels.meta.ts'),
@@ -67,5 +82,6 @@ writeFileSync(
     2,
   ) + '\n',
 );
+writeFileSync(GOLDEN_PATH, formatGoldenLines(lines));
 
 console.log(`emitted ${baked.length} levels (version ${version}) from ${dir}`);
