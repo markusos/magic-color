@@ -170,3 +170,9 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   On iOS, the install card offers the code first, because a Home Screen app may not see the progress of Safari. An
   installed app with no progress shows a "Restore progress" link on Home (`#/settings/restore`). After the first
   win of a page load, the app asks the browser to keep its storage (`persistStorage.ts`).
+- **Mechanic cards in each mode** (2027-01-01) — `MechanicCard` replaces the chapter card. It shows when the
+  opening board has an overlay that the player does not know (`mechanicsOnBoard`, not the `mechanics` list of the
+  level, which can name more). Several unknown mechanics share one card. Known means: the card was closed, or the
+  player has stars in the chapter that introduces the mechanic (`knownMechanics`). The record has its own key,
+  `magic-color:onboarding:v1` (`store/onboarding.ts`). It also takes over `settings.seenChapters` at each start.
+  The settings keep that list for an older app version, and it gets no new values.

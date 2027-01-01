@@ -81,6 +81,9 @@ hidden cells, funnels, *and* ice on screen simultaneously. Chapters have display
   Persist a "seen" flag per chapter (same localStorage pattern as `progress.ts`). Additionally, make
   the `InfoButton` help content **chapter-aware** so re-opening it lists the mechanics currently in
   play, not just the base rules.
+- **Outcome (shipped):** `MechanicCard` explains a mechanic on the first board that really has it, in the
+  campaign, the daily and random play. Several new mechanics share one card. The record is in
+  `store/onboarding.ts`, not in a flag per chapter.
 - **Why first:** it's the largest experience gap, it's pure presentation, and it unblocks nothing
   else — safe to ship independently.
 
