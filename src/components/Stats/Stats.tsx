@@ -1,5 +1,5 @@
 import { useGameStore } from '../../store/gameStore';
-import { starsFor } from '../../game/stars';
+import { rateAttempt } from '../../game/stars';
 import { Stars } from '../Stars/Stars';
 import styles from './Stats.module.css';
 
@@ -18,7 +18,7 @@ export function Stats() {
 
   return (
     <div className={styles.stats}>
-      <Stars value={hintUsed ? 1 : starsFor(moves + undos, optimal, twoStarMax)} size={20} />
+      <Stars value={rateAttempt({ moves, undos, hintUsed, optimal, twoStarMax }).stars} size={20} />
     </div>
   );
 }

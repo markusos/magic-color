@@ -36,7 +36,7 @@ import { type IceGrid } from '../game/ice';
 import { type OverlaySet } from '../game/mechanics';
 import { recolorBoard } from '../game/recolor';
 import { shuffleBottles } from '../game/shuffle';
-import { starsFor, type Stars } from '../game/stars';
+import { rateAttempt, type Stars } from '../game/stars';
 import { cueForTap, deriveStatus, type GameStatus, planTap } from './session';
 import type { Difficulty, GameState, Mechanic, Move } from '../game/types';
 import { createCampaign } from './campaign';
@@ -339,12 +339,8 @@ export const useGameStore = create<GameStore>((set, get) => {
   // The persisted campaign — the sole owner of progress + localStorage.
   const campaign = createCampaign(({ startedOver }) => onExternalProgress(startedOver));
 
-  /** This attempt's score and rating: undos count toward the score, and a hint caps it to 1 star. */
-  const attemptResult = (): { score: number; stars: Stars } => {
-    const { moves, undos, optimal, twoStarMax, hintUsed } = get();
-    const score = moves.length + undos;
-    return { score, stars: hintUsed ? 1 : starsFor(score, optimal, twoStarMax) };
-  };
+  /** This attempt's score and rating. */
+  const attemptResult = () => rateAttempt({ ...get(), moves: get().moves.length });
 
   /** The campaign's progress as the store's reactive fields. Spread it wherever that progress moved. */
   const progressMirror = () => ({
