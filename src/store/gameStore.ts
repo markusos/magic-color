@@ -156,6 +156,12 @@ export interface GameStore {
    * though generation blocks the main thread.
    */
   loading: boolean;
+  /**
+   * True after a live board could not be generated. The store has then put the previous board back, as
+   * it was. Drives a notice, because the player asked for a different board. Cleared by the next board
+   * or restart, and by {@link dismissLoadFailed}.
+   */
+  loadFailed: boolean;
   /** The player's global campaign position (1-based). */
   level: number;
   /** Difficulty phase label for the current level (derived from the level number). */
@@ -204,12 +210,18 @@ export interface GameStore {
 
   /** Load a specific level into play (regenerates its board) and persist it as reached. */
   loadLevel: (level: number) => void;
-  /** Advance: next campaign level, the random mode after the last campaign level, or a fresh random board in endless mode. */
+  /**
+   * Advance: next campaign level, the random mode after the last campaign level, or a fresh random board
+   * in endless mode. Does nothing unless the board is won, so a second tap on the win panel (which still
+   * shows while it animates out) cannot skip a level.
+   */
   nextLevel: () => void;
   /** Start the post-campaign "Play Random" mode (resets the current streak). */
   playRandom: () => void;
   /** Admin/testing: enter "Play Random" at a SPECIFIC seed, to reproduce a reported random board. */
   loadRandom: (seed: number) => void;
+  /** Dismiss the "could not create the board" notice (see {@link loadFailed}). */
+  dismissLoadFailed: () => void;
   /** Start today's daily challenge (the date-seeded showcase board). */
   playDaily: () => void;
   /**
@@ -292,6 +304,7 @@ type ClearedAttempt = Pick<
   | 'hintUnavailableReason'
   | 'autoSolving'
   | 'autoSolveNotice'
+  | 'loadFailed'
 >;
 
 const clearedAttempt = (): ClearedAttempt => ({
@@ -310,6 +323,7 @@ const clearedAttempt = (): ClearedAttempt => ({
   hintUnavailableReason: null,
   autoSolving: false,
   autoSolveNotice: null,
+  loadFailed: false,
 });
 
 export const useGameStore = create<GameStore>((set, get) => {
@@ -390,6 +404,12 @@ export const useGameStore = create<GameStore>((set, get) => {
     stopAutoSolve: autoSolver.stop,
   });
 
+  // Identifies the newest board load. A deferred load holds the value it started with, and a different
+  // value means that a newer load (deferred or immediate) replaced it.
+  let loadToken = 0;
+  // The store as it was before the running load, to return to when the generation fails.
+  let beforeLoad: GameStore | null = null;
+
   /**
    * Install a freshly generated board: end any auto-solve run, display it under a fresh random
    * palette (`freshBoardState` keeps `initial`/`initial*` in the generator's canonical colors so each
@@ -398,6 +418,8 @@ export const useGameStore = create<GameStore>((set, get) => {
    */
   const installBoard = (generated: LoadedLevel, modeFields: Partial<GameStore>) => {
     autoSolver.stop(); // a board change ends any auto-solve run
+    loadToken++; // a deferred load that still waits is now out of date
+    beforeLoad = null;
     const { board, overlays } = recolorBoard(generated.state, {
       hidden: generated.hidden,
       funnels: generated.funnels,
@@ -418,12 +440,33 @@ export const useGameStore = create<GameStore>((set, get) => {
    *
    * The BOARD fields themselves deliberately stay put: nothing renders them while `loading` is up,
    * and `installBoard` replaces them wholesale via {@link freshBoardState}. Callers pass the
-   * mode/header fields the spinner should already show (level, phase, mechanics).
+   * mode/header fields the spinner should already show (level, phase, mechanics), and `apply`, the
+   * blocking generation. It runs once the spinner has painted (see `deferAfterPaint`), unless a newer
+   * load has started since.
    */
-  const beginLoad = (pending: Partial<GameStore>) => {
+  const beginLoad = (pending: Partial<GameStore>, apply: () => void) => {
     autoSolver.stop(); // the outgoing board is gone — don't let a run apply another move to it
     hintCtl.cancel(); // ...or a hint describe it
+    // While a load runs, the store holds no usable board. Keep the snapshot from before the first one.
+    if (!get().loading) beforeLoad = get();
     set({ loading: true, status: 'playing', ...clearedAttempt(), ...pending });
+    deferLoad(apply);
+  };
+
+  const deferLoad = (apply: () => void) => {
+    const token = ++loadToken;
+    deferAfterPaint(() => {
+      if (token !== loadToken) return;
+      try {
+        apply();
+      } catch (err) {
+        console.error('[load] board generation failed', err);
+        // Put the previous board back with its attempt. The player can play on, or ask again from the
+        // same win panel. Nothing was recorded, so nothing is counted twice.
+        set({ ...beforeLoad, loading: false, loadFailed: true });
+        beforeLoad = null;
+      }
+    });
   };
 
   /** Synchronously generate/load `level` and commit it as the active board (clears `loading`). */
@@ -473,13 +516,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       applyLevel(level);
       return;
     }
-    beginLoad({
-      mode: 'campaign',
-      level,
-      phase: phaseForLevel(level),
-      mechanics: mechanicsForLevel(level),
-    });
-    deferAfterPaint(() => applyLevel(level));
+    beginLoad(
+      { mode: 'campaign', level, phase: phaseForLevel(level), mechanics: mechanicsForLevel(level) },
+      () => applyLevel(level),
+    );
   };
 
   /**
@@ -489,13 +529,15 @@ export const useGameStore = create<GameStore>((set, get) => {
    * `playRandom` rolls a fresh seed; the admin hatch uses this directly to reproduce a reported board.
    */
   const loadRandom = (seed: number) => {
-    beginLoad({
-      mode: 'endless',
-      endlessStreak: 0,
-      phase: 'hard',
-      mechanics: mechanicsForLevel(MAX_UNLOCK_LEVEL),
-    });
-    deferAfterPaint(() => applyRandom(seed >>> 0));
+    beginLoad(
+      {
+        mode: 'endless',
+        endlessStreak: 0,
+        phase: 'hard',
+        mechanics: mechanicsForLevel(MAX_UNLOCK_LEVEL),
+      },
+      () => applyRandom(seed >>> 0),
+    );
   };
 
   /** Enter "Play Random" with a fresh seed. */
@@ -534,13 +576,10 @@ export const useGameStore = create<GameStore>((set, get) => {
   const playDaily = () => {
     const key = todayKey();
     refreshDaily(); // the board is for `key`; make sure the record beside it is too
-    beginLoad({
-      mode: 'daily',
-      dailyKey: key,
-      phase: 'hard',
-      mechanics: mechanicsForLevel(MAX_UNLOCK_LEVEL),
-    });
-    deferAfterPaint(() => applyDaily(key));
+    beginLoad(
+      { mode: 'daily', dailyKey: key, phase: 'hard', mechanics: mechanicsForLevel(MAX_UNLOCK_LEVEL) },
+      () => applyDaily(key),
+    );
   };
 
   /**
@@ -596,8 +635,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           applyLevel(level); // deterministic + synchronous — no spinner needed
           return;
         }
-        beginLoad({});
-        deferAfterPaint(() => applyLevel(level));
+        beginLoad({}, () => applyLevel(level));
       },
     },
 
@@ -610,12 +648,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       // Keep the streak going (beginLoad leaves `endlessStreak` alone); just re-roll a new board.
       next: () => {
         const seed = randomSeed();
-        beginLoad({});
-        deferAfterPaint(() => applyRandom(seed));
+        beginLoad({}, () => applyRandom(seed));
       },
       reload: () => {
-        beginLoad({});
-        deferAfterPaint(() => applyRandom(randomSeed()));
+        beginLoad({}, () => applyRandom(randomSeed()));
       },
     },
 
@@ -632,8 +668,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       next: () => {},
       reload: () => {
         const key = get().dailyKey ?? todayKey();
-        beginLoad({});
-        deferAfterPaint(() => applyDaily(key));
+        beginLoad({}, () => applyDaily(key));
       },
     },
   };
@@ -652,7 +687,7 @@ export const useGameStore = create<GameStore>((set, get) => {
   const firstInitialFunnels: FunnelGrid = first?.funnels ?? [];
   const firstInitialIce: IceGrid = first?.ice ?? [];
   wasmStuck.reset(firstBoard); // seed the core-side visited registry with the resume board
-  if (!startBaked) deferAfterPaint(() => applyLevel(startLevel));
+  if (!startBaked) deferLoad(() => applyLevel(startLevel));
 
   return {
     current: firstBoard,
@@ -685,10 +720,14 @@ export const useGameStore = create<GameStore>((set, get) => {
     dailyStreak: campaign.dailyStreak(todayKey()),
 
     loadLevel,
-    nextLevel: () => MODES[get().mode].next(),
+    nextLevel: () => {
+      if (get().status !== 'won') return;
+      MODES[get().mode].next();
+    },
     playRandom,
     loadRandom,
     playDaily,
+    dismissLoadFailed: () => set({ loadFailed: false }),
     refreshDaily,
     reloadBoard,
     startOver: () => {
