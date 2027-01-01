@@ -130,9 +130,9 @@ npm run check -- --skip=e2e   # drop steps by id
 | Step | What it checks |
 | --- | --- |
 | prettier | `npm run format:check` — ts/tsx formatting |
-| eslint | app + scripts lint (type-aware flat config) |
+| eslint | app + scripts + e2e lint (type-aware flat config) |
 | typescript (app) | strict `tsc --noEmit` typecheck of `src/`, `report/` and the Vite configs |
-| typescript (scripts) | the same for `scripts/` (`npm run typecheck:scripts`) |
+| typescript (scripts) | the same for `scripts/`, `e2e/` and `playwright.config.ts` (`npm run typecheck:scripts`) |
 | vitest | app, store, tooling, live generation + wasm adapter (drives the committed `.wasm`), with V8 coverage |
 | rustfmt | `cargo fmt --check` — the core crate must be formatted |
 | clippy | `cargo clippy --all-targets -- -D warnings` |

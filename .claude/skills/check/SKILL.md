@@ -24,7 +24,7 @@ end. Add `--serial` for one-at-a-time, grouped output when a log is easier to re
 (`npm run check -- --serial`).
 
 ```
-app  — prettier → eslint → typescript (app) → typescript (scripts) → vitest (+coverage)
+app  — prettier → eslint → typescript (app) → typescript (scripts + e2e) → vitest (+coverage)
 core — rustfmt → clippy → cargo test → verify (the committed levels)
 e2e  — playwright critical-path smokes
 ```
@@ -51,7 +51,7 @@ will pass.
 | Lint everything | `npm run lint` |
 | Lint + auto-fix | `npx eslint . --fix` |
 | Lint one file | `npx eslint src/game/levelLoader.ts` |
-| Typecheck (app / scripts) | `npm run typecheck` / `npm run typecheck:scripts` |
+| Typecheck (app / scripts + e2e) | `npm run typecheck` / `npm run typecheck:scripts` |
 | All tests once | `npm test` |
 | Tests + coverage report | `npm run test:coverage` |
 | Watch tests while editing | `npm run test:watch` |

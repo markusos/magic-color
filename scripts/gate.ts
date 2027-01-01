@@ -85,7 +85,7 @@ export function gateSteps(): StepDef[] {
       label: 'prettier — formatting check (ts/tsx)',
       commands: () => [npmRun('format:check')],
     },
-    { id: 'lint', lane: 'app', label: 'eslint — lint app + scripts', commands: () => [npmRun('lint')] },
+    { id: 'lint', lane: 'app', label: 'eslint — lint app + scripts + e2e', commands: () => [npmRun('lint')] },
     {
       id: 'typecheck',
       lane: 'app',
@@ -95,7 +95,7 @@ export function gateSteps(): StepDef[] {
     {
       id: 'typecheck-scripts',
       lane: 'app',
-      label: 'typescript — strict typecheck (scripts/ dev tooling + the gate itself)',
+      label: 'typescript — strict typecheck (scripts/ dev tooling + the gate itself + e2e/)',
       commands: () => [npmRun('typecheck:scripts')],
     },
     {
