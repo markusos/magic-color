@@ -1,10 +1,11 @@
 //! Every search against a brute-force reference, on many small random boards.
 //!
 //! The reference explores the WHOLE graph of player moves from a board. It asks the shipping tap
-//! rules for each move, it prunes nothing, and it treats two tubes as equal only if their cells,
-//! their concealment, their funnel and their ice are all equal. A reverse walk from the won boards
-//! then gives the exact number of pours to a win for each board, or the proof that no win exists.
-//! The pruned searches must agree with that number on each sampled board.
+//! rules for each move and compares them with a second version of the rules ([`Rules`]). It prunes
+//! nothing, and it treats two tubes as equal only if their cells, their concealment, their funnel and
+//! their ice are all equal. A reverse walk from the won boards then gives the exact number of pours
+//! to a win for each board, or the proof that no win exists. The pruned searches must agree with that
+//! number on each sampled board.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
@@ -129,6 +130,98 @@ fn ref_key(state: &State, hidden: &Hidden, funnels: &Funnels, ice: &Ice) -> RefK
     key
 }
 
+/// The pour rules for one board, written again from the rules of the game. The shipping tap rules and
+/// the searches share code, so only a second version can find an error in that code.
+struct Rules<'a> {
+    b: &'a Board,
+    state: &'a State,
+    hidden: &'a Hidden,
+    /// Tubes that are full of one color, with no "?" and no frozen cell.
+    finished: Vec<bool>,
+}
+
+impl<'a> Rules<'a> {
+    fn new(b: &'a Board, state: &'a State, hidden: &'a Hidden) -> Self {
+        let n = state.tubes.len();
+        let finished = vec![false; n];
+        let mut rules = Rules {
+            b,
+            state,
+            hidden,
+            finished,
+        };
+        // One finished tube can thaw another, so look again until nothing changes.
+        while let Some(t) = (0..n).find(|&t| !rules.finished[t] && rules.is_finished(t)) {
+            rules.finished[t] = true;
+        }
+        rules
+    }
+
+    fn is_finished(&self, t: usize) -> bool {
+        let cells = self.state.tubes[t].cells();
+        cells.len() == self.state.capacity as usize
+            && cells.iter().all(|c| *c == cells[0])
+            && (0..cells.len()).all(|i| !self.is_blocked(t, i))
+    }
+
+    fn is_blocked(&self, t: usize, cell: usize) -> bool {
+        let ice = self.b.ice[t];
+        let thawed =
+            (0..self.finished.len()).any(|f| self.finished[f] && self.top(f) == Some(ice.trigger));
+        let frozen = ice.trigger != NO_COLOR && cell < ice.height as usize && !thawed;
+        frozen || self.hidden[t] >> cell & 1 == 1
+    }
+
+    fn top(&self, t: usize) -> Option<u8> {
+        self.state.tubes[t].cells().last().copied()
+    }
+
+    /// The segments that the player can take from a tube.
+    fn pourable(&self, t: usize) -> usize {
+        if self.finished[t] {
+            return 0;
+        }
+        let cells = self.state.tubes[t].cells();
+        (0..cells.len())
+            .rev()
+            .take_while(|&i| !self.is_blocked(t, i) && Some(cells[i]) == self.top(t))
+            .count()
+    }
+
+    /// The board after a pour, or `None` if the rules forbid it.
+    fn pour(&self, from: usize, to: usize) -> Option<(State, Hidden)> {
+        let room = self.state.capacity as usize - self.state.tubes[to].cells().len();
+        let count = self.pourable(from).min(room);
+        let color = self.top(from)?;
+        let fits = self.top(to).is_none_or(|c| c == color);
+        let funnel = self.b.funnels[to];
+        if from == to || count == 0 || !fits || (funnel != NO_COLOR && funnel != color) {
+            return None;
+        }
+        let mut columns: Vec<Vec<u8>> = self
+            .state
+            .tubes
+            .iter()
+            .map(|t| t.cells().to_vec())
+            .collect();
+        for _ in 0..count {
+            columns[from].pop();
+            columns[to].push(color);
+        }
+        let mut hidden = self.hidden.clone();
+        if let Some(top) = columns[from].len().checked_sub(1) {
+            hidden[from] &= !(1 << top);
+        }
+        let tubes = columns.iter().map(|c| Tube::from_cells(c)).collect();
+        let capacity = self.state.capacity;
+        Some((State { tubes, capacity }, hidden))
+    }
+
+    fn is_won(&self) -> bool {
+        (0..self.finished.len()).all(|t| self.finished[t] || self.state.tubes[t].cells().is_empty())
+    }
+}
+
 /// The complete graph of player moves, with the exact distance to a win for each board.
 struct Graph {
     nodes: Vec<(State, Hidden)>,
@@ -153,16 +246,31 @@ fn explore(b: &Board) -> Option<Graph> {
         }
         let (state, hidden) = nodes[at].clone();
         let n = state.tubes.len();
-        let sources = view(&state, &hidden, &b.funnels, &b.ice, None, || false).selectable;
-        for from in (0..n).filter(|&t| sources[t]) {
-            for to in (0..n).filter(|&t| t != from) {
+        let rules = Rules::new(b, &state, &hidden);
+        let won = status(b, &state, &hidden, || false) == Status::Won;
+        assert_eq!(won, rules.is_won(), "win on {state:?}");
+        for from in 0..n {
+            let seen = view(&state, &hidden, &b.funnels, &b.ice, Some(from), || false);
+            let source = rules.pourable(from) > 0;
+            assert_eq!(seen.selectable[from], source, "source {from} on {state:?}");
+            for to in 0..n {
+                let expected = rules.pour(from, to);
+                let pour = || format!("pour {from} to {to} on {state:?}");
+                assert_eq!(seen.pour_targets[to], expected.is_some(), "{}", pour());
                 let tap = plan_tap(&state, &hidden, &b.funnels, &b.ice, Some(from), to);
                 let TapOutcome::Pour {
                     next, next_hidden, ..
                 } = tap
                 else {
+                    assert_eq!(expected, None, "{}", pour());
                     continue;
                 };
+                assert_eq!(
+                    expected.as_ref(),
+                    Some(&(next.clone(), next_hidden.clone())),
+                    "{}",
+                    pour()
+                );
                 let id = *index.entry(key(&next, &next_hidden)).or_insert_with(|| {
                     nodes.push((next, next_hidden));
                     parents.push(Vec::new());
