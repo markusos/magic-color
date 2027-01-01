@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { iceLoad, noIce, recolorIce, type IceGrid } from './ice';
+import { noIce, recolorIce, type IceGrid } from './ice';
 import { board, color } from '../test/board';
 import type { Color } from './types';
 
@@ -22,17 +22,5 @@ describe('recolorIce', () => {
     const g: IceGrid = [[C('ruby'), null], [C('teal')]];
     const map = { ruby: C('jade'), teal: C('rose') } as Record<string, Color>;
     expect(recolorIce(g, map)).toEqual([[C('jade'), null], [C('rose')]]);
-  });
-});
-
-describe('iceLoad', () => {
-  it('is the frozen-cell fraction', () => {
-    expect(iceLoad([[null, null], [null]])).toBe(0);
-    expect(
-      iceLoad([
-        [C('ruby'), C('ruby')],
-        [null, null],
-      ]),
-    ).toBeCloseTo(0.5);
   });
 });

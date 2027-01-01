@@ -4,7 +4,7 @@
  * reveal-on-surface, finish-blocking) and the solvable-by-construction derivation both live in
  * the Rust core (`core/src/hidden.rs`) and reach the app through the wasm boundary
  * (`coreWasm.ts`): boards arrive with their `HiddenGrid` ready-made, taps return the updated
- * grid, and the per-cell blocked flags are part of every `BoardViewSnapshot`. What remains here
+ * grid, and every `BoardViewSnapshot` takes the grid into account. What remains here
  * is the overlay's type plus the one pure helper the presentation layer needs: an all-visible
  * grid for chapter-0 boards and resets.
  *

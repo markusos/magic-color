@@ -272,8 +272,6 @@ export function generateRandomLevel(seed: number): LoadedLevel {
     bottles: shape.bottles,
     capacity: shape.capacity,
     seed: seed >>> 0,
-    minPar: 0,
-    parMode: 'proxy',
     mechanics,
     density: balancedDensity(),
   };
@@ -323,8 +321,6 @@ export function generateDailyLevel(key: string): LoadedLevel {
     bottles: shape.bottles,
     capacity: shape.capacity,
     seed,
-    minPar: 0,
-    parMode: 'proxy',
     mechanics: mechanicsForLevel(CAMPAIGN_LENGTH), // full set — a daily showcases every mechanic
     density: balancedDensity(),
   };

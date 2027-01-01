@@ -384,12 +384,8 @@ export function wasmPickBest(
 /** The board snapshot the UI renders from — decoded `core::session::View`. */
 export interface BoardViewSnapshot {
   status: 'playing' | 'won' | 'deadlocked' | 'stuck';
-  /** Per-cell "blocks the run / capping" flags (concealed + still-frozen), current shape. */
-  blocked: boolean[][];
   /** Per-cell still-frozen flags (the ice tint rendering). */
   frozen: boolean[][];
-  /** Legal pour source per tube. */
-  selectable: boolean[];
   /** Finished-tube visual per tube. */
   capped: boolean[];
   /** Legal pour destination per tube from `selected` (all-false without a selection). */
@@ -418,9 +414,7 @@ export function wasmBoardView(
     const v = board.view(selected ?? -1, checkStuck ? STUCK_NODE_BUDGET : 0);
     const snapshot: BoardViewSnapshot = {
       status: STATUS_NAMES[v.status]!,
-      blocked: masksToGrid(state.bottles, v.blocked),
       frozen: masksToGrid(state.bottles, v.frozen),
-      selectable: Array.from(v.selectable, (x) => x !== 0),
       capped: Array.from(v.capped, (x) => x !== 0),
       pourTargets: Array.from(v.pour_targets, (x) => x !== 0),
     };

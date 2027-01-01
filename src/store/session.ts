@@ -34,8 +34,8 @@ export function deriveStatus(state: GameState, overlays: OverlaySet): GameStatus
 }
 
 /**
- * The render snapshot: per-cell blocked/frozen flags, per-tube selectable/capped/pour-target
- * flags, and the cheap status (loop check skipped — a render must never pay for a search).
+ * The render snapshot: per-cell frozen flags, per-tube capped/pour-target flags,
+ * and the cheap status (loop check skipped — a render must never pay for a search).
  */
 export function viewOf(state: GameState, overlays: OverlaySet, selected: number | null): ViewSnapshot {
   return wasmBoardView(

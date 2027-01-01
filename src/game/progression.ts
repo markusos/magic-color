@@ -14,17 +14,10 @@
  * hashes this file. The runtime LOADING path (`getLevel`, the live generator, baked deserialization)
  * lives in `levelLoader.ts` so that tuning it does NOT force a re-bake.
  */
-import { DEFAULT_CAPACITY } from './palette';
 import type { FunnelGrid } from './funnels';
 import type { HiddenGrid } from './hidden';
 import type { IceGrid } from './ice';
-import {
-  difficultyForPercentile,
-  type Difficulty,
-  type GeneratedLevel,
-  type Mechanic,
-  type ParMode,
-} from './types';
+import { difficultyForPercentile, type Difficulty, type GeneratedLevel, type Mechanic } from './types';
 
 /** A board footprint the bake draws candidates from. `family` groups shapes for variety rotation. */
 export interface Shape {
@@ -179,13 +172,6 @@ export function seedForLevel(level: number, salt = 0): number {
   return xmur3(`magic-color:L${level}:${salt}`);
 }
 
-/** Par floor for a level: reject trivial boards, ramping mildly across the chapter. */
-function parFloorFor(colors: number, posInChapter: number): number {
-  const base = Math.round(colors * 1.3);
-  const ramp = Math.round((posInChapter / CHAPTER_LEN) * colors * 0.8);
-  return base + ramp;
-}
-
 /**
  * Offline-bake difficulty curve (consumed by `scripts/build-levels.ts`, not the runtime).
  *
@@ -223,7 +209,7 @@ export function phaseForLevel(level: number): Difficulty {
   return difficultyForPercentile(targetPercentile(level));
 }
 
-/** The recipe for generating a level LIVE: a footprint plus chapter/phase, seed, and par knobs. */
+/** The recipe for generating a level LIVE: a footprint plus chapter/phase and seed. */
 export interface LevelPlan {
   level: number;
   chapter: number;
@@ -232,8 +218,6 @@ export interface LevelPlan {
   bottles: number;
   capacity: number;
   seed: number;
-  minPar: number;
-  parMode: ParMode;
   mechanics: readonly Mechanic[];
   /** Per-mechanic application density (see `campaignDensity`/`balancedDensity`). */
   density: MechanicDensity;
@@ -268,7 +252,7 @@ export interface PlayableLevel extends GeneratedLevel {
  * since live levels only occur at/after the plateau where play sits at Hard.
  */
 export function planForLevel(level: number): LevelPlan {
-  const { chapter, pos } = chapterPos(level);
+  const { chapter } = chapterPos(level);
   const shape = LIVE_SHAPES[Math.max(0, Math.floor(level) - 1) % LIVE_SHAPES.length]!;
 
   return {
@@ -279,9 +263,6 @@ export function planForLevel(level: number): LevelPlan {
     bottles: shape.bottles,
     capacity: shape.capacity,
     seed: seedForLevel(level),
-    minPar: parFloorFor(shape.colors, pos),
-    // Exact par only for small, standard-height boards; exact BFS explodes on bigger or taller ones.
-    parMode: shape.bottles <= 6 && shape.capacity <= DEFAULT_CAPACITY ? 'optimal' : 'proxy',
     mechanics: MECHANIC_SETS[chapter]!,
     density: campaignDensity(chapter),
   };
