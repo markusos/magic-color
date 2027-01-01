@@ -9,7 +9,9 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-1) var(--space-1) calc(var(--space-5) + env(safe-area-inset-bottom));
+  /* A column of 560 px at most, so the numbers stay near their labels on a wide screen. */
+  padding: var(--space-1) max(var(--space-1), (100% - 560px) / 2)
+    calc(var(--space-5) + env(safe-area-inset-bottom));
   -webkit-overflow-scrolling: touch;
 }
 
@@ -23,7 +25,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: var(--space-3);
+  padding: var(--space-3) 10px;
   border-radius: var(--radius-md);
   border: 0.5px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.06);

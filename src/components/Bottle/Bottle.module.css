@@ -10,6 +10,11 @@
   justify-content: center;
 }
 
+/* The hover color of the other buttons would show as a box behind the round tube. */
+.bottle:hover:not(:disabled) {
+  background: transparent;
+}
+
 /* Holds the tube's tilt as a clean motion value (mirrored by the liquid). Fills the button. */
 .tube {
   width: 100%;

@@ -60,6 +60,33 @@ test('corner and dismiss buttons have a 44 px hit area', async ({ page }) => {
   await expect.poll(() => missesAround(page.getByRole('button', { name: 'Close' }))).toEqual([]);
 });
 
+test('the smallest phone keeps the icons whole, the tip short and the sliders usable', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await resumeAt(page, 181);
+  await page.goto('/');
+  const tip = page.getByRole('complementary', { name: 'Color Patterns tip' });
+  // The text had only a narrow column beside the button, and the tip grew to 131 px.
+  const title = await tip.getByText('Hard to tell colors apart?').boundingBox();
+  const text = await tip.getByText('Add a distinct pattern to each color.').boundingBox();
+  const enable = await tip.getByRole('button', { name: 'Enable' }).boundingBox();
+  expect(enable?.y).toBeGreaterThan((text?.y ?? 0) + (text?.height ?? 0));
+  for (const box of [title, text]) expect(box?.height).toBeLessThan(40);
+
+  await page.goto('/#/play');
+  for (const name of ['Undo', 'Hint', 'Restart']) {
+    const icon = page.getByRole('button', { name, exact: true }).locator('svg');
+    expect(await icon.evaluate((el) => el.getBoundingClientRect().width)).toBe(18);
+  }
+
+  await page.goto('/#/settings');
+  const slider = page.getByRole('slider', { name: 'Sound Effects' });
+  const label = page.getByText('Sound Effects', { exact: true });
+  expect((await label.boundingBox())?.height).toBeLessThan(30);
+  expect((await slider.boundingBox())?.width).toBeGreaterThanOrEqual(120);
+  await page.addStyleTag({ content: 'html { font-size: 32px; }' });
+  expect((await slider.boundingBox())?.width).toBeGreaterThanOrEqual(120);
+});
+
 test('a short landscape screen reaches all of Home and of the help text', async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 375 });
   await resumeAt(page, 181);

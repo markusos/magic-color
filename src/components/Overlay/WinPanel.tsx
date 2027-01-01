@@ -109,7 +109,8 @@ export function WinPanel({
           <h2 className={styles.endTitle} id={titleId}>
             {ending.title}
           </h2>
-          <p className={styles.sub}>{ending.line}</p>
+          {/* A number stays with its word ("20 levels"), and no line starts with the dot. */}
+          <p className={styles.sub}>{ending.line.replace(/(\d) | (?=·)/g, '$1\u00a0')}</p>
         </>
       )}
       {ending?.finale ? (
@@ -143,9 +144,6 @@ export function WinPanel({
               </>
             )}
           </button>
-          <p className={styles.shareStatus} role="status">
-            {failureText}
-          </p>
           {dailyLate ? (
             <button className={styles.secondary} onClick={() => navigate('daily')}>
               <CalendarDays size={18} strokeWidth={2} aria-hidden />
@@ -157,6 +155,9 @@ export function WinPanel({
               Home
             </button>
           )}
+          <p className={styles.shareStatus} role="status">
+            {failureText}
+          </p>
         </div>
       ) : (
         <button className={`${modal.primary} ${styles.onlyButton}`} onClick={nextLevel}>

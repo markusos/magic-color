@@ -55,6 +55,7 @@
   margin: 0;
   font-size: 0.88rem;
   line-height: 1.45;
+  text-wrap: balance;
   color: var(--text-dim);
 }
 
