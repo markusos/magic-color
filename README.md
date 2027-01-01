@@ -65,7 +65,7 @@ src/
     levelLoader.ts        # getLevel(): committed baked board, else live generation via the core
     levels.data.ts        # AUTO-GENERATED baked boards (npm run build:levels)
     levels.meta.ts        # AUTO-GENERATED bake metadata + generator-version stamp
-    daily.ts, stars.ts, palette.ts, recolor.ts, overlays.ts, …   # runtime helpers
+    daily.ts, stars.ts, palette.ts, recolor.ts, mechanics.ts, …   # runtime helpers
   store/                  # Zustand store + persisted campaign/daily progress (localStorage)
   components/             # Bottle, GameBoard, Toolbar, Overlay, Home, StatsScreen, Settings, …
 scripts/                  # bake pipeline glue + version stamps + the quality-gate orchestrator

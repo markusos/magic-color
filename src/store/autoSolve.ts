@@ -160,7 +160,7 @@ export function createAutoSolve({ get, set, applyPour }: AutoSolveDeps): AutoSol
         apply(move.from, move.to);
       };
       cancelSolve = solveMove(
-        { state: current, hidden, overlays: { funnels, ice }, maxNodes: AUTO_SOLVE_NODE_BUDGET },
+        { state: current, overlays: { hidden, funnels, ice }, maxNodes: AUTO_SOLVE_NODE_BUDGET },
         AUTO_SOLVE_MOVE_TIMEOUT_MS,
         done,
       );

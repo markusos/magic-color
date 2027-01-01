@@ -29,8 +29,7 @@ export type ViewSnapshot = BoardViewSnapshot;
  * (renders use {@link viewOf}, which skips the check).
  */
 export function deriveStatus(state: GameState, overlays: OverlaySet): GameStatus {
-  return wasmBoardView(state, overlays.hidden, { funnels: overlays.funnels, ice: overlays.ice }, null, true)
-    .status;
+  return wasmBoardView(state, overlays, null, true).status;
 }
 
 /**
@@ -38,18 +37,12 @@ export function deriveStatus(state: GameState, overlays: OverlaySet): GameStatus
  * and the cheap status (loop check skipped — a render must never pay for a search).
  */
 export function viewOf(state: GameState, overlays: OverlaySet, selected: number | null): ViewSnapshot {
-  return wasmBoardView(
-    state,
-    overlays.hidden,
-    { funnels: overlays.funnels, ice: overlays.ice },
-    selected,
-    false,
-  );
+  return wasmBoardView(state, overlays, selected, false);
 }
 
 /** Decide what tapping bottle `i` does. Pure pass-through to the core — see {@link TapPlan}. */
 export function planTap(state: GameState, overlays: OverlaySet, selected: number | null, i: number): TapPlan {
-  return wasmPlanTap(state, overlays.hidden, { funnels: overlays.funnels, ice: overlays.ice }, selected, i);
+  return wasmPlanTap(state, overlays, selected, i);
 }
 
 /**

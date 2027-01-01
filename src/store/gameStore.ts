@@ -15,9 +15,8 @@
  * broader "no longer winnable but fresh states remain" condition: a mistake shouldn't end the game
  * while there's still somewhere new to explore — only once they're looping with nowhere to go.
  */
-import { create } from 'zustand';
+import { create, type StateCreator } from 'zustand';
 import { initCoreWasm, wasmForcePour, wasmStuck, type HintMove } from '../game/coreWasm';
-import { DEFAULT_CAPACITY } from '../game/palette';
 import {
   BAKED_LEVEL_COUNT,
   generateDailyLevel,
@@ -33,9 +32,6 @@ import { mechanicsForLevel, phaseForLevel } from '../game/progression';
 import { type HiddenGrid } from '../game/hidden';
 import { type FunnelGrid } from '../game/funnels';
 import { type IceGrid } from '../game/ice';
-import { type OverlaySet } from '../game/mechanics';
-import { recolorBoard } from '../game/recolor';
-import { shuffleBottles } from '../game/shuffle';
 import { rateAttempt, type Stars } from '../game/stars';
 import { cueForTap, deriveStatus, type GameStatus, planTap } from './session';
 import type { Difficulty, GameState, Mechanic, Move } from '../game/types';
@@ -45,7 +41,15 @@ import { useSettings } from './settings';
 import type { CampaignStats } from './progressStats';
 import { deferAfterPaint } from './deferAfterPaint';
 import { feedback } from '../audio/feedback';
-import { afterPour, type Pour } from './attempt';
+import {
+  afterPour,
+  type BoardFields,
+  boardFields,
+  clearedAttempt,
+  levelFields,
+  pendingLevelFields,
+  type Pour,
+} from './attempt';
 import { createAutoSolve } from './autoSolve';
 import { createHint, type HintUnavailableReason } from './hint';
 import { clearOwnedStorage } from '../storage';
@@ -284,59 +288,7 @@ export interface GameStore {
 // they init explicitly via `initCoreWasmSync` (see src/test/setup.ts).
 if (typeof Worker !== 'undefined') void initCoreWasm();
 
-/**
- * The per-attempt fields, cleared.
- *
- * FOUR paths start or abandon an attempt — installing a fresh board, restarting, beginning a load,
- * and constructing the store — and each one used to re-type this list by hand. Keeping four copies in
- * step is exactly the kind of bookkeeping that quietly fails: the copy in `restart` was missing the
- * reject-shake token, so a rejection left over from the previous attempt made a tube twitch on the
- * brand-new board. One list, spread everywhere.
- *
- * A function, not a constant: the empty arrays must not be shared between two live states. Typed as
- * an exact `Pick` rather than `Partial`, so it can also build the store's initial state — and so
- * adding a per-attempt field to {@link GameStore} is a compile error until it is reset here too.
- */
-type ClearedAttempt = Pick<
-  GameStore,
-  | 'history'
-  | 'hiddenHistory'
-  | 'moves'
-  | 'undos'
-  | 'newBest'
-  | 'selected'
-  | 'rejectedTube'
-  | 'rejectedNonce'
-  | 'hint'
-  | 'hintUsed'
-  | 'hintLoading'
-  | 'hintUnavailable'
-  | 'hintUnavailableReason'
-  | 'autoSolving'
-  | 'autoSolveNotice'
-  | 'loadFailed'
->;
-
-const clearedAttempt = (): ClearedAttempt => ({
-  history: [],
-  hiddenHistory: [],
-  moves: [],
-  undos: 0,
-  newBest: false,
-  selected: null,
-  rejectedTube: null,
-  rejectedNonce: 0,
-  hint: null,
-  hintUsed: false,
-  hintLoading: false,
-  hintUnavailable: false,
-  hintUnavailableReason: null,
-  autoSolving: false,
-  autoSolveNotice: null,
-  loadFailed: false,
-});
-
-export const useGameStore = create<GameStore>((set, get) => {
+const initGame: StateCreator<GameStore> = (set, get) => {
   // The persisted campaign — the sole owner of progress + localStorage.
   const campaign = createCampaign(({ startedOver }) => onExternalProgress(startedOver));
 
@@ -372,39 +324,10 @@ export const useGameStore = create<GameStore>((set, get) => {
   /** Play a pour that the core has decided. */
   const applyPour = (pour: Pour) => commit(afterPour(get(), pour));
 
-  /**
-   * The reset fields shared by every "install a freshly generated board" path (`applyLevel`,
-   * `applyRandom`): clear the in-progress attempt (see {@link clearedAttempt}, and re-seed the
-   * core-side visited registry), install the recolored `board`/`funnels` alongside the canonical
-   * `initial`/`initial*` (kept generator-canonical so Restart re-rolls the hues), carry the board's
-   * level metadata, clear `loading`, and bump the remount nonce. The mode-specific fields (campaign
-   * records vs. the endless reset) are spread on top by each caller.
-   */
-  const freshBoardState = (
-    generated: LoadedLevel,
-    board: GameState,
-    display: OverlaySet,
-  ): Partial<GameStore> => {
-    wasmStuck.reset(board); // re-seed the core-side visited registry with the new board
-    return {
-      ...clearedAttempt(),
-      initial: generated.state,
-      hidden: display.hidden,
-      initialHidden: generated.hidden,
-      funnels: display.funnels,
-      initialFunnels: generated.funnels,
-      ice: display.ice,
-      initialIce: generated.ice,
-      opening: generated.firstMove ? { board, move: generated.firstMove } : null,
-      initialFirstMove: generated.firstMove ?? null,
-      boardNonce: get().boardNonce + 1,
-      loading: false,
-      phase: generated.phase,
-      mechanics: generated.mechanics,
-      optimal: generated.optimal,
-      twoStarMax: generated.twoStarMax,
-      liveProvenance: generated.liveProvenance ?? null,
-    };
+  /** Put a new board in play, from a load or a restart: a fresh visited registry, and remounted tubes. */
+  const startAttempt = (fields: BoardFields & Partial<GameStore>) => {
+    wasmStuck.reset(fields.current);
+    commit({ ...fields, boardNonce: get().boardNonce + 1 });
   };
 
   // Off-thread solver orchestration lives in its own controllers (H1): auto-solve owns its run
@@ -428,20 +351,14 @@ export const useGameStore = create<GameStore>((set, get) => {
   let beforeLoad: GameStore | null = null;
 
   /**
-   * Install a freshly generated board: end any auto-solve run, display it under a fresh random
-   * palette (`freshBoardState` keeps `initial`/`initial*` in the generator's canonical colors so each
-   * Restart re-rolls the hues — see `restart`), and commit it with the reset session state plus the
+   * Install a freshly generated board: end any auto-solve run, and start an attempt on it with the
    * caller's `mode`-specific fields. The single skeleton behind `applyLevel`/`applyRandom`/`applyDaily`.
    */
   const installBoard = (generated: LoadedLevel, modeFields: Partial<GameStore>) => {
     autoSolver.stop(); // a board change ends any auto-solve run
     loadToken++; // a deferred load that still waits is now out of date
-    const { board, overlays } = recolorBoard(generated.state, {
-      hidden: generated.hidden,
-      funnels: generated.funnels,
-      ice: generated.ice,
-    });
-    commit({ current: board, ...freshBoardState(generated, board, overlays), ...modeFields });
+    const level = levelFields(generated);
+    startAttempt({ ...level, ...boardFields(level), loading: false, ...modeFields });
     beforeLoad = null; // only now: a commit that throws still needs it
   };
 
@@ -456,7 +373,7 @@ export const useGameStore = create<GameStore>((set, get) => {
    * describing — and acting on — a board that has already been replaced.
    *
    * The BOARD fields themselves deliberately stay put: nothing renders them while `loading` is up,
-   * and `installBoard` replaces them wholesale via {@link freshBoardState}. Callers pass the
+   * and `installBoard` replaces them wholesale via {@link startAttempt}. Callers pass the
    * mode/header fields the spinner should already show (level, phase, mechanics), and `apply`, the
    * blocking generation. It runs once the spinner has painted (see `deferAfterPaint`), unless a newer
    * load has started since.
@@ -714,38 +631,18 @@ export const useGameStore = create<GameStore>((set, get) => {
   // shows the spinner and generates on the next macrotask (mirrors `loadLevel`).
   const startLevel = campaign.furthest;
   const startBaked = hasBakedLevel(startLevel);
-  const first = startBaked ? getLevel(startLevel) : null;
-  const firstRecolored = first
-    ? recolorBoard(first.state, { hidden: first.hidden, funnels: first.funnels, ice: first.ice })
-    : null;
-  const firstBoard = firstRecolored?.board ?? { bottles: [], capacity: DEFAULT_CAPACITY };
-  const firstDisplay: OverlaySet = firstRecolored?.overlays ?? { hidden: [], funnels: [], ice: [] };
-  const firstInitialFunnels: FunnelGrid = first?.funnels ?? [];
-  const firstInitialIce: IceGrid = first?.ice ?? [];
-  wasmStuck.reset(firstBoard); // seed the core-side visited registry with the resume board
+  const start = startBaked ? levelFields(getLevel(startLevel)) : pendingLevelFields(startLevel);
+  const board = boardFields(start);
+  wasmStuck.reset(board.current); // seed the core-side visited registry with the resume board
   if (!startBaked) deferLoad(() => applyLevel(startLevel));
 
   return {
-    current: firstBoard,
-    initial: first?.state ?? firstBoard,
-    hidden: firstDisplay.hidden,
-    initialHidden: first?.hidden ?? [],
-    funnels: firstDisplay.funnels,
-    initialFunnels: firstInitialFunnels,
-    ice: firstDisplay.ice,
-    initialIce: firstInitialIce,
-    opening: first?.firstMove ? { board: firstBoard, move: first.firstMove } : null,
-    initialFirstMove: first?.firstMove ?? null,
-    ...clearedAttempt(),
+    ...start,
+    ...board,
     boardNonce: 0,
-    status: first ? deriveStatus(firstBoard, firstDisplay) : 'playing',
+    status: startBaked ? deriveStatus(board.current, board) : 'playing',
     loading: !startBaked,
     level: startLevel,
-    phase: first?.phase ?? phaseForLevel(startLevel),
-    mechanics: first?.mechanics ?? mechanicsForLevel(startLevel),
-    optimal: first?.optimal ?? 0,
-    twoStarMax: first?.twoStarMax ?? 2,
-    liveProvenance: first?.liveProvenance ?? null,
     ...campaign.recordFor(startLevel),
     ...progressMirror(),
     mode: 'campaign',
@@ -872,29 +769,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     restart: () => {
       autoSolver.stop();
-      // Re-roll BOTH the palette and the tube order on every restart: the same puzzle, but with
-      // new colors and a new left-to-right arrangement, so a solved level can't be replayed from
-      // muscle memory. `initial`/`initialHidden` stay canonical, so each restart re-rolls afresh.
-      const shuffled = shuffleBottles(get().initial, {
-        hidden: get().initialHidden,
-        funnels: get().initialFunnels,
-        ice: get().initialIce,
-      });
-      const { board, overlays } = recolorBoard(shuffled.state, shuffled.overlays);
-      const first = get().initialFirstMove;
-      wasmStuck.reset(board); // restart = a fresh attempt: re-seed the visited registry
-      commit({
-        current: board,
-        ...clearedAttempt(),
-        hidden: overlays.hidden,
-        funnels: overlays.funnels,
-        ice: overlays.ice,
-        opening: first && {
-          board,
-          move: { from: shuffled.perm.indexOf(first.from), to: shuffled.perm.indexOf(first.to) },
-        },
-        boardNonce: get().boardNonce + 1,
-      });
+      startAttempt(boardFields(get(), { shuffle: true }));
     },
 
     requestHint: hintCtl.request,
@@ -908,4 +783,9 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     cancelAutoSolve: autoSolver.stop,
   };
-});
+};
+
+/** A store that starts from the saved progress. The app uses only {@link useGameStore}. */
+export const createGameStore = () => create<GameStore>()(initGame);
+
+export const useGameStore = createGameStore();

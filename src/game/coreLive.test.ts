@@ -55,8 +55,8 @@ describe('live generation (Rust core)', () => {
       const b = generateRandomLevel(seed);
       expect(comparable(b)).toEqual(comparable(a));
 
-      const end = replaySolution(a.state, a.solution, a.hidden, { funnels: a.funnels, ice: a.ice });
-      expect(isWonState(end.state, end.hidden, { funnels: a.funnels, ice: a.ice })).toBe(true);
+      const end = replaySolution(a.state, a.solution, a);
+      expect(isWonState(end.state, { ...a, hidden: end.hidden })).toBe(true);
       expect(a.twoStarMax).toBeGreaterThan(a.optimal);
       expect(a.liveProvenance?.metrics.colors).toBe(a.colors);
     }

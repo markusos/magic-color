@@ -7,8 +7,8 @@
  * pour rule of its own, so these helpers can never drift from the runtime.
  */
 import { wasmBoardView, wasmHintMove, wasmPlanTap } from '../game/coreWasm';
-import { emptyGrid, type HiddenGrid } from '../game/hidden';
-import type { Overlays } from '../game/overlays';
+import type { HiddenGrid } from '../game/hidden';
+import { emptyOverlays, type OverlaySet } from '../game/mechanics';
 import type { GameState, Move } from '../game/types';
 
 /**
@@ -37,8 +37,8 @@ export function stateKey(state: GameState, hidden?: HiddenGrid): string {
 }
 
 /** Whether the board (with its overlays) is in the won status per the core's own view. */
-export function isWonState(state: GameState, hidden?: HiddenGrid, overlays?: Overlays): boolean {
-  return wasmBoardView(state, hidden ?? emptyGrid(state), overlays, null, false).status === 'won';
+export function isWonState(state: GameState, overlays: OverlaySet = emptyOverlays(state)): boolean {
+  return wasmBoardView(state, overlays, null, false).status === 'won';
 }
 
 /**
@@ -48,17 +48,15 @@ export function isWonState(state: GameState, hidden?: HiddenGrid, overlays?: Ove
  */
 export function legalPours(
   state: GameState,
-  hidden?: HiddenGrid,
-  overlays?: Overlays,
-): { move: Move; next: GameState; nextHidden: HiddenGrid }[] {
-  const grid = hidden ?? emptyGrid(state);
-  const pours: { move: Move; next: GameState; nextHidden: HiddenGrid }[] = [];
+  overlays: OverlaySet = emptyOverlays(state),
+): { move: Move; next: GameState }[] {
+  const pours: { move: Move; next: GameState }[] = [];
   for (let from = 0; from < state.bottles.length; from++) {
     for (let to = 0; to < state.bottles.length; to++) {
       if (from === to) continue;
-      const plan = wasmPlanTap(state, grid, overlays, from, to);
+      const plan = wasmPlanTap(state, overlays, from, to);
       if (plan.kind === 'pour') {
-        pours.push({ move: plan.move, next: plan.next, nextHidden: plan.revealedHidden });
+        pours.push({ move: plan.move, next: plan.next });
       }
     }
   }
@@ -94,26 +92,25 @@ export function reachableClosure(start: GameState): GameState[] {
 export function replaySolution(
   state: GameState,
   solution: readonly Move[],
-  hidden?: HiddenGrid,
-  overlays?: Overlays,
+  overlays: OverlaySet,
 ): { state: GameState; hidden: HiddenGrid; taps: number } {
   let cur = state;
-  let grid = hidden ?? emptyGrid(state);
+  let hidden = overlays.hidden;
   let taps = 0;
   for (const m of solution) {
     let remaining = m.count;
     while (remaining > 0) {
-      const plan = wasmPlanTap(cur, grid, overlays, m.from, m.to);
+      const plan = wasmPlanTap(cur, { ...overlays, hidden }, m.from, m.to);
       if (plan.kind !== 'pour') {
         throw new Error(`solution move ${m.from}→${m.to} is not a legal pour (got ${plan.kind})`);
       }
       cur = plan.next;
-      grid = plan.revealedHidden;
+      hidden = plan.revealedHidden;
       remaining -= plan.move.count;
       taps++;
     }
   }
-  return { state: cur, hidden: grid, taps };
+  return { state: cur, hidden, taps };
 }
 
 /** Node budget per hint while solving a board in a test (small boards resolve well under this). */
@@ -130,20 +127,19 @@ const SOLVE_MAX_TAPS = 400;
  */
 export function solveViaHints(
   state: GameState,
-  hidden?: HiddenGrid,
-  overlays?: Overlays,
+  overlays: OverlaySet = emptyOverlays(state),
 ): { from: number; to: number }[] | null {
   let cur = state;
-  let grid = hidden ?? emptyGrid(state);
+  let hidden = overlays.hidden;
   const line: { from: number; to: number }[] = [];
-  while (!isWonState(cur, grid, overlays)) {
+  while (!isWonState(cur, { ...overlays, hidden })) {
     if (line.length >= SOLVE_MAX_TAPS) return null;
-    const hint = wasmHintMove(cur, grid, overlays, SOLVE_HINT_BUDGET);
+    const hint = wasmHintMove(cur, { ...overlays, hidden }, SOLVE_HINT_BUDGET);
     if (!hint) return null;
-    const plan = wasmPlanTap(cur, grid, overlays, hint.from, hint.to);
+    const plan = wasmPlanTap(cur, { ...overlays, hidden }, hint.from, hint.to);
     if (plan.kind !== 'pour') return null;
     cur = plan.next;
-    grid = plan.revealedHidden;
+    hidden = plan.revealedHidden;
     line.push({ from: hint.from, to: hint.to });
   }
   return line;

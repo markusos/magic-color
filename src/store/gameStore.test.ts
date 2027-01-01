@@ -639,7 +639,7 @@ describe('undo / restart', () => {
     // puzzle and stays winnable (recolor is a color bijection and shuffle a tube permutation —
     // structure preservation is pinned by recolor.test/shuffle.test; the store's `optimal`
     // metadata is untouched by restart, asserted above via loadLevel).
-    expect(solveViaHints(store().current, store().hidden)).not.toBeNull();
+    expect(solveViaHints(store().current, store())).not.toBeNull();
   });
 
   // Restart bumps `boardNonce`, which remounts every tube — and a tube mounts shaking if it's still

@@ -42,7 +42,7 @@ import initWasm, {
 import type { FunnelGrid } from './funnels';
 import type { HiddenGrid } from './hidden';
 import type { IceGrid } from './ice';
-import type { Overlays } from './overlays';
+import { emptyOverlays, type OverlaySet } from './mechanics';
 import { PALETTE } from './palette';
 import type { Metrics } from './provenance';
 import { toColor, type Color, type GameState, type Move } from './types';
@@ -65,8 +65,8 @@ export type HintResult =
 /** A solve request: the board to search and the node budget to spend on it. */
 export interface HintRequest {
   state: GameState;
-  hidden: HiddenGrid;
-  overlays: Overlays;
+  /** Plain data only: a request goes to the worker as a copy. */
+  overlays: OverlaySet;
   maxNodes: number;
 }
 
@@ -156,19 +156,19 @@ function encodeHidden(hidden: HiddenGrid): Uint16Array {
 }
 
 /** Funnel grid → per-tube color bytes. */
-function encodeFunnels(funnels: Overlays['funnels'], bottles: number): Uint8Array {
+function encodeFunnels(funnels: FunnelGrid, bottles: number): Uint8Array {
   const out = new Uint8Array(bottles).fill(NO_COLOR);
-  funnels?.forEach((tint, b) => {
+  funnels.forEach((tint, b) => {
     if (tint != null) out[b] = colorIndex(tint);
   });
   return out;
 }
 
 /** Per-cell ice grid → per-tube (trigger, height) pairs (contiguous-bottom invariant). */
-function encodeIce(ice: Overlays['ice'], bottles: number): Uint8Array {
+function encodeIce(ice: IceGrid, bottles: number): Uint8Array {
   const out = new Uint8Array(bottles * 2).fill(0);
   for (let b = 0; b < bottles; b++) out[b * 2] = NO_COLOR;
-  ice?.forEach((col, b) => {
+  ice.forEach((col, b) => {
     let height = 0;
     for (let i = 0; i < col.length; i++) if (col[i] != null) height = i + 1;
     if (height > 0) {
@@ -184,20 +184,15 @@ function encodeIce(ice: Overlays['ice'], bottles: number): Uint8Array {
  * free it — the single place the 6-part board+overlay encode happens (the four per-action
  * gameplay calls all funnel through here). Callers must not retain the handle past `fn`.
  */
-function withBoard<T>(
-  state: GameState,
-  hidden: HiddenGrid,
-  overlays: Overlays | undefined,
-  fn: (board: Board) => T,
-): T {
+function withBoard<T>(state: GameState, overlays: OverlaySet, fn: (board: Board) => T): T {
   const n = state.bottles.length;
   const board = new Board(
     encodeCells(state),
     n,
     state.capacity,
-    encodeHidden(hidden),
-    encodeFunnels(overlays?.funnels, n),
-    encodeIce(overlays?.ice, n),
+    encodeHidden(overlays.hidden),
+    encodeFunnels(overlays.funnels, n),
+    encodeIce(overlays.ice, n),
   );
   try {
     return fn(board);
@@ -236,16 +231,11 @@ const HINT_OUT_OF_BUDGET = -2;
  * ready, or the boundary cannot encode the board (for example an admin-injected test board with
  * non-palette color ids).
  */
-export function wasmHint(
-  state: GameState,
-  hidden: HiddenGrid,
-  overlays: Overlays | undefined,
-  maxNodes: number,
-): HintResult | null {
+export function wasmHint(state: GameState, overlays: OverlaySet, maxNodes: number): HintResult | null {
   if (!ready) return null;
   let encoded: number;
   try {
-    encoded = withBoard(state, hidden, overlays, (board) => board.hint(maxNodes));
+    encoded = withBoard(state, overlays, (board) => board.hint(maxNodes));
   } catch {
     return null; // unencodable board — "no hint" beats a crash
   }
@@ -254,13 +244,8 @@ export function wasmHint(
 }
 
 /** {@link wasmHint} for a caller that needs only the pour: each other answer is `null`. */
-export function wasmHintMove(
-  state: GameState,
-  hidden: HiddenGrid,
-  overlays: Overlays | undefined,
-  maxNodes: number,
-): HintMove | null {
-  const result = wasmHint(state, hidden, overlays, maxNodes);
+export function wasmHintMove(state: GameState, overlays: OverlaySet, maxNodes: number): HintMove | null {
+  const result = wasmHint(state, overlays, maxNodes);
   return result?.kind === 'move' ? result.move : null;
 }
 
@@ -404,13 +389,12 @@ const STUCK_NODE_BUDGET = 20_000;
  */
 export function wasmBoardView(
   state: GameState,
-  hidden: HiddenGrid,
-  overlays: Overlays | undefined,
+  overlays: OverlaySet,
   selected: number | null,
   checkStuck: boolean,
 ): BoardViewSnapshot {
   if (!ready) throw new Error('[core-wasm] not initialized');
-  return withBoard(state, hidden, overlays, (board) => {
+  return withBoard(state, overlays, (board) => {
     const v = board.view(selected ?? -1, checkStuck ? STUCK_NODE_BUDGET : 0);
     const snapshot: BoardViewSnapshot = {
       status: STATUS_NAMES[v.status]!,
@@ -459,14 +443,13 @@ const decodeTapPour = (
 /** Decide what tapping `i` does (F6) — the core-side `planTap`. */
 export function wasmPlanTap(
   state: GameState,
-  hidden: HiddenGrid,
-  overlays: Overlays | undefined,
+  overlays: OverlaySet,
   selected: number | null,
   i: number,
 ): WasmTapPlan {
   if (!ready) throw new Error('[core-wasm] not initialized');
   const n = state.bottles.length;
-  return withBoard(state, hidden, overlays, (board) => {
+  return withBoard(state, overlays, (board) => {
     const r = board.tap(selected ?? -1, i);
     const out: WasmTapPlan =
       r.kind === 0
@@ -495,7 +478,7 @@ export function wasmForcePour(
 ): { next: GameState; move: Move; revealedHidden: HiddenGrid } | null {
   if (!ready) throw new Error('[core-wasm] not initialized');
   const n = state.bottles.length;
-  return withBoard(state, hidden, undefined, (board) => {
+  return withBoard(state, { ...emptyOverlays(state), hidden }, (board) => {
     const r = board.force_pour(from, to);
     const out = r.kind === 3 ? decodeTapPour(r, state.capacity, n) : null;
     r.free();
@@ -529,7 +512,7 @@ export const wasmStuck = {
     }
   },
   /** `null` = core not ready or board unencodable (no verdict — treat as "not stuck"). */
-  check(state: GameState, funnels: Overlays['funnels'], maxNodes: number): boolean | null {
+  check(state: GameState, funnels: FunnelGrid, maxNodes: number): boolean | null {
     if (!ready) return null;
     try {
       const n = state.bottles.length;

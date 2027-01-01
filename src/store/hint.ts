@@ -140,7 +140,7 @@ export function createHint({ get, set, recordHint, stopAutoSolve }: HintDeps): H
     };
 
     const cancelThis = solveMove(
-      { state: current, hidden, overlays: { funnels, ice }, maxNodes: HINT_NODE_BUDGET },
+      { state: current, overlays: { hidden, funnels, ice }, maxNodes: HINT_NODE_BUDGET },
       HINT_TIMEOUT_MS,
       finish,
     );
