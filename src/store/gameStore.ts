@@ -259,8 +259,8 @@ export interface GameStore {
   restart: () => void;
   /**
    * Surface one next pour toward a win and pulse those two tubes. Computed on demand, or taken from
-   * {@link opening} (no solver kept running). Does nothing when the board isn't in play or a request already runs. A
-   * board change cancels a pending request: no pulse, no star cap, no tally.
+   * {@link opening} (no solver kept running). Does nothing when the board isn't in play or a request
+   * already runs. A board change cancels a pending request: no pulse, no star cap, no tally.
    */
   requestHint: () => void;
   /** Dismiss the transient "no hint" popover early (the UI also auto-fades it after 2s). */

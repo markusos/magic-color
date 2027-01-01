@@ -47,7 +47,8 @@ export interface HintDeps {
 export interface HintController {
   /**
    * Surface one next pour toward a win and pulse those two tubes. The opening board of a baked level has
-   * a committed answer. Each other board is solved on demand (no solver kept running). Does nothing when the board isn't in play or a request already runs.
+   * a committed answer. Each other board is solved on demand (no solver kept running). Does nothing when
+   * the board isn't in play or a request already runs.
    */
   request: () => void;
   /**
@@ -102,7 +103,7 @@ export function createHint({ get, set, recordHint, stopAutoSolve }: HintDeps): H
     // Clear any lingering "no hint" popover from a previous press.
     set({ hintUnavailable: false, hintUnavailableReason: null });
 
-    // The opening boards are the hardest ones to solve, and some are beyond the node budget.
+    // 34 of the 240 opening boards need more nodes than the budget allows.
     if (opening?.board === current) {
       showMove(opening.move);
       return;
