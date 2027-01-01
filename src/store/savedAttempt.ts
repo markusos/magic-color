@@ -6,7 +6,7 @@
  * rebuilds each board and refuses a pour that the rules do not allow. A slot that fails a check is
  * deleted, and the caller then loads a fresh board. Nothing here throws, commits or records.
  */
-import type { HintMove } from '../game/coreWasm';
+import { coreWasmReady, type HintMove } from '../game/coreWasm';
 import { BAKED_LEVEL_COUNT, getLevel } from '../game/levelLoader';
 import { GENERATOR_VERSION } from '../game/levels.meta';
 import type { OverlaySet } from '../game/mechanics';
@@ -309,6 +309,8 @@ function readSlot(slot: Slot, epoch: number): SavedAttempt | null {
 
 /** The newest attempt of the run `epoch` that `isWanted` accepts and that can go on, or null. */
 export function newestAttempt(epoch: number, isWanted: (saved: SavedAttempt) => boolean): Resumable | null {
+  // Without the core, no attempt can be checked. The start then fails, and the retry needs the slots.
+  if (!coreWasmReady()) return null;
   const found = SLOTS.flatMap((slot) => {
     const saved = readSlot(slot, epoch);
     return saved && isWanted(saved) ? [{ slot, saved }] : [];
