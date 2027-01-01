@@ -67,8 +67,11 @@ Rust (`core/src/`, unless the path says otherwise):
 - `mechanics.rs`: `build_overlays` and `presence_ok`.
 - `overlays.rs`: `tube_class`. A miss merges different positions, and the game can then report "No way
   forward" on a board that can be won.
-- `search.rs`: `capped_successors` and `is_solved`. A miss gives a wrong optimum and wrong star cutoffs.
-- `session.rs`: `no_player_move`, `view` and `plan_tap`.
+- The pour rules, which the taps and the searches share: `hidden::pourable_run` (may a tube pour?),
+  `Overlays::may_pour` (may a tube receive?) and `Overlays::is_solved` (the win).
+- `search.rs`: `capped_successors`, for the blocked cells and the prunes. A miss gives a wrong optimum
+  and wrong star cutoffs.
+- `session.rs`: `view` and `plan_tap`.
 - `ice.rs`: the `capped_colors` cascade, if the mechanic can block a completion.
 - `node_store.rs`: the store lists the tube classes for one trigger per tube. A tube with two triggers
   makes `class_index` panic, so list the class of each trigger subset first.
@@ -79,7 +82,8 @@ Rust (`core/src/`, unless the path says otherwise):
 - `wasm.rs`: the flat arguments of `Board`, the fields of `LiveLevel`, and the mask in `generate_live`.
 - `bin/bake.rs`: `BakedLevelOut` and `MetricsOut`. `bin/shared/level_file.rs`: `Level`, which ignores an
   unknown field. `bin/verify.rs`: the presence checks.
-- `tests/brute_force.rs`: `Kinds`, `RefKey` and new cases. Without them the search has no reference.
+- `tests/brute_force.rs`: `Kinds`, `RefKey`, `Rules` and new cases. Without them the search has no
+  reference.
 
 TypeScript (`src/`, unless the path says otherwise):
 
