@@ -657,6 +657,27 @@ describe('undo / restart', () => {
     expect(solveViaHints(store().current, store())).not.toBeNull();
   });
 
+  it('restart forgets the boards that the last attempt visited', () => {
+    const first = referenceSolution[0]!;
+    store().tapBottle(first.from);
+    store().tapBottle(first.to);
+    expect(wasmStuck.visitedCount()).toBe(2);
+    store().restart();
+    expect(wasmStuck.visitedCount()).toBe(1); // only the new start board
+  });
+
+  it('restart moves the tubes', () => {
+    const r = 'ruby';
+    playBoard(board([[r], [r, r], [r, r, r], ['teal', r], []], 4));
+    vi.spyOn(Math, 'random').mockReturnValue(0); // the shuffle then moves the first tube to the end
+    try {
+      store().restart();
+      expect(store().current.bottles.map((b) => b.length)).toEqual([2, 3, 2, 0, 1]);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   // Restart bumps `boardNonce`, which remounts every tube — and a tube mounts shaking if it's still
   // holding a non-zero reject token, so a rejection left over from the previous attempt would make a
   // random tube twitch on the fresh board.

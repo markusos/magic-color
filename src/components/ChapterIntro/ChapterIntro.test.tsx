@@ -74,6 +74,15 @@ describe('ChapterIntro visibility', () => {
     expect(useSettings.getState().seenChapters).toContain(1); // chapter 1 = Hidden Colors
   });
 
+  it('a tap on the card keeps it open, and a tap outside it dismisses it', async () => {
+    render(<ChapterIntro />);
+    const card = screen.getByRole('dialog');
+    await userEvent.click(screen.getByText('New mechanic'));
+    expect(useSettings.getState().seenChapters).toEqual([]);
+    await userEvent.click(card.parentElement!);
+    expect(useSettings.getState().seenChapters).toEqual([1]);
+  });
+
   it('dismissing marks the chapter seen and hides the card', async () => {
     const user = userEvent.setup();
     render(<ChapterIntro />);
