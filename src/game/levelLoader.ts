@@ -6,7 +6,8 @@
  * This module is deliberately separate from `progression.ts`, the pure config that it imports from and
  * that has a twin in the Rust core. Nothing here feeds the offline bake. Keep shared config out of it.
  *
- * Persistence stores only the level number; baked boards load from data, live ones regenerate.
+ * Baked boards load from data, and live ones regenerate. Only an unfinished attempt stores its board (see
+ * `store/savedAttempt.ts`).
  */
 import type { BakedLevel } from './baked';
 import { coreWasmReady, type HintMove, initCoreWasm, wasmPickBest } from './coreWasm';
