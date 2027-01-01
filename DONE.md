@@ -200,10 +200,10 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   the true last board, so no text calls it "the last". Each path that changes the board, and leaving the screen, ends
   the search.
 - **Resume after a reload** (2027-01-01) — an unfinished board comes back with its moves, undos and hint penalty
-  (`store/savedAttempt.ts`). Three keys, `magic-color:attempt:campaign` (the frontier level), `:replay` (one older level)
-  and `:daily`, each hold the opening board as it is on the screen, and the pours. A restore plays the pours through the
+  (`store/savedAttempt.ts`). Four keys, `magic-color:attempt:campaign` (the frontier level), `:replay` (one older
+  level), `:daily` (a daily board that the player started on its own day) and `:archive` (one of a past day), each hold the opening board as it is on the screen, and the pours. A restore plays the pours through the
   core with `planTap`, so it never commits or records, and it refuses an illegal state. A slot that is damaged, won, from
   before Start Over, or not the board of its level is deleted, and a fresh board opens. The store saves after each pour,
   undo, hint and Go Back. An untouched board saves nothing, so a look at a board replaces no attempt. Restart and a win clear the
-  slot. Not saved: random boards, the guided board, a live campaign level past the bake, the daily of a past day, and
-  undone pours. Without the undone pours, a `stuck` board can come back as `playing`, and its panel then shows later.
+  slot. Not saved: random boards, the guided board, a live campaign level past the bake, and undone pours. Without the
+  undone pours, a `stuck` board can come back as `playing`, and its panel then shows later.

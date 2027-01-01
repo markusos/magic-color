@@ -60,6 +60,7 @@ import { createHint, type HintUnavailableReason } from './hint';
 import { createRescue, type RescueResult } from './rescue';
 import {
   clearAttempt,
+  holdsDaily,
   isPlayed,
   newestAttempt,
   type Resumable,
@@ -532,6 +533,7 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
   const resumedFields = ({ saved, fields }: Resumable) => ({
     ...fields,
     ...(saved.dailyKey === null ? campaignFields(saved.level) : dailyFields(saved.dailyKey)),
+    dailyLate: saved.late ?? false,
   });
 
   /** Put a saved attempt back in play. It is now the newest, so that a reload shows this same board. */
@@ -796,18 +798,25 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     if (state.boardNonce !== prev.boardNonce) return;
     const { current, undos, hintUsed } = state;
     if (current === prev.current && undos === prev.undos && hintUsed === prev.hintUsed) return;
-    const saved = toSavedAttempt(state, campaign.epoch, todayKey());
+    const saved = toSavedAttempt(state, campaign.epoch);
     if (!saved || !campaign.refresh()) return; // another tab can hold a newer attempt, or a new run
-    const campaignSlot = saved.level === campaign.furthest ? 'campaign' : 'replay';
-    writeAttempt(saved.mode === 'daily' ? 'daily' : campaignSlot, saved);
+    if (saved.mode === 'campaign') {
+      writeAttempt(saved.level === campaign.furthest ? 'campaign' : 'replay', saved);
+      return;
+    }
+    const today = todayKey();
+    // A tab that is still open on the board of yesterday must not replace the attempt of today.
+    if (!saved.late && saved.dailyKey !== today && holdsDaily('daily', today, campaign.epoch)) return;
+    writeAttempt(saved.late ? 'archive' : 'daily', saved);
   });
 
   // The board at the start: the newest saved attempt, else the frontier level. An attempt above the
-  // frontier is not from this progress, and nobody can win the daily of another day by its button. A
+  // frontier is not from this progress. A daily board counts for its own day, so it can always go on. A
   // fresh board gets new random hues; `initial` stays canonical so Restart re-rolls them. A baked start
   // loads instantly; a tail start shows the spinner and generates on the next macrotask (mirrors `loadLevel`).
-  const resumed = newestAttempt(campaign.epoch, ({ mode, level, dailyKey }) =>
-    mode === 'daily' ? dailyKey === todayKey() : level <= campaign.furthest,
+  const resumed = newestAttempt(
+    campaign.epoch,
+    ({ mode, level }) => mode === 'daily' || level <= campaign.furthest,
   );
   const startLevel = resumed?.saved.level ?? campaign.furthest;
   const startsNow = resumed !== null || hasBakedLevel(startLevel);
