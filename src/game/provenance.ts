@@ -5,6 +5,9 @@
  * committed as a human/diff artifact (`scripts/levels.provenance.json`) and mirrored into a generated,
  * tree-shakeable module (`levels.provenance.ts`, produced by `scripts/emit-provenance.ts`).
  *
+ * The scores and most metrics stay those of the original bake. A recheck updates only `optimal`,
+ * `optimalExact` and `twoStarMax`.
+ *
  * This module is the app's typed door to that data. It's purely a debugging aid surfaced only through the
  * hidden admin inspector, and it's pulled in via a DYNAMIC import so the metrics blob lands in its own
  * lazily-fetched chunk — never in the main bundle, and only downloaded once an admin opens the inspector.

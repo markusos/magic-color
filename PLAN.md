@@ -154,9 +154,9 @@ after every shuffle). Not an overlay; a separate larger project if ever wanted.
 7. **Visuals** (`Bottle.tsx` + CSS): a padlock / sealed-cap treatment tinted with the trigger color
    (`--lock` var, same plumbing as `--funnel`/`--ice`), a satisfying unlock animation on trigger
    completion. **Pair with a non-hue cue** (padlock glyph) per track C — don't rely on tint alone.
-8. **Bake + verify:** `npm run build:levels` (~2 min, native bake). Confirm chapters 0–3 reproduce
-   **byte-identically** (only the version hash + the new all-null `locks` field change), `baked.test.ts`
-   passes, the `exe/test` gate (G1/G3/G4/G5) is green, and run the `benchmark` skill so the live tail stays
+8. **Bake + verify:** the current core no longer reproduces the committed boards of chapters 0–3 (see
+   AGENTS.md), and players have progress on them. So commit only the new chapter: `bake --chapter 4`, plus
+   an emit step that appends it. Then `npm run levels:recheck`, `baked.test.ts` passes, the `exe/test` gate (G1/G3/G4/G5) is green, and run the `benchmark` skill so the live tail stays
    within the spinner budget.
 
 ### Tests
@@ -185,7 +185,6 @@ lock rule so the core and any JS display twin move together.
 ## Re-baking
 
 `npm run build:levels` (≈2 min — the native Rust bake: `scripts/levels.ts` shells `bake --out bake-out`
-then `emit-baked-from-rust.ts` + the provenance/archive steps). Any change to a bake-relevant source
-(now in `core/`) bumps the crate-source hash; `baked.test.ts` fails until you re-bake. Re-baking reproduces
-earlier chapters byte-identically (seed-deterministic) — that byte-identity is the regression check for
-every new-mechanic change. Single-slice fast paths: `bake --chapter N` / `--level N`.
+then `emit-baked-from-rust.ts`). It compares the boards with the committed ones, and replaces them only with
+`--replace-boards`. Any change to the rules or the solver in `core/` needs `npm run levels:recheck` and no
+re-bake: `baked.test.ts` fails until it has run. Single-slice fast paths: `bake --chapter N` / `--level N`.
