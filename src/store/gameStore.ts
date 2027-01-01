@@ -2,8 +2,8 @@
  * Zustand store: the bridge between the pure engine and the React UI. It owns the mutable
  * session state (current board, undo history, selection, status) and the player's campaign
  * position (which level), delegating every rule decision to the engine, every level recipe to
- * `progression`, and all persistence to the `campaign` service — the store itself never touches
- * localStorage.
+ * `progression`, all progress to the `campaign` service, and the unfinished attempts to `savedAttempt` —
+ * the store itself never touches localStorage.
  *
  * Progression is a single linear track: `level` is the player's global position and the board is
  * regenerated from it on demand. The reached level and best scores live in `campaign`, which the
@@ -49,6 +49,7 @@ import {
   type BoardFields,
   boardFields,
   clearedAttempt,
+  type LevelFields,
   levelFields,
   pendingLevelFields,
   type Pour,
@@ -57,6 +58,14 @@ import {
 import { createAutoSolve } from './autoSolve';
 import { createHint, type HintUnavailableReason } from './hint';
 import { createRescue, type RescueResult } from './rescue';
+import {
+  clearAttempt,
+  isPlayed,
+  newestAttempt,
+  type Resumable,
+  toSavedAttempt,
+  writeAttempt,
+} from './savedAttempt';
 import { askToKeepStorage } from '../persistStorage';
 import { clearOwnedStorage } from '../storage';
 
@@ -235,11 +244,11 @@ export interface GameStore {
   /** Current daily-challenge streak (consecutive solved days ending today). */
   dailyStreak: number;
 
-  /** Load a specific level into play (regenerates its board) and persist it as reached. */
+  /** Load a level into play and persist it as reached. A saved attempt of that level goes on. */
   loadLevel: (level: number) => void;
   /**
-   * "Play" and "Continue" on Home: keep the board if it is the frontier level, else load that level. A
-   * player with no progress gets the guided board first, unless a level 1 with pours is in play.
+   * "Play" and "Continue" on Home: keep the board if it is the frontier level, else load that level or its
+   * saved attempt. A player with no progress gets the guided board first, unless level 1 has an attempt.
    */
   continueCampaign: () => void;
   /** Leave the guided board for level 1. It does not show again. */
@@ -256,7 +265,7 @@ export interface GameStore {
   loadRandom: (seed: number) => void;
   /** Dismiss the "could not create the board" notice (see {@link loadFailed}). */
   dismissLoadFailed: () => void;
-  /** Start today's daily challenge (the date-seeded showcase board). */
+  /** Start today's daily challenge (the date-seeded showcase board), or go on with its saved attempt. */
   playDaily: () => void;
   /**
    * Re-read today's stored daily result and streak (UTC). The daily rolls over at 00:00 UTC and an
@@ -326,8 +335,8 @@ export interface GameStore {
 // they init explicitly via `initCoreWasmSync` (see src/test/setup.ts).
 if (typeof Worker !== 'undefined') void initCoreWasm();
 
-const initGame: StateCreator<GameStore> = (set, get) => {
-  // The persisted campaign — the sole owner of progress + localStorage.
+const initGame: StateCreator<GameStore> = (set, get, api) => {
+  // The persisted campaign — the sole owner of the progress.
   const campaign = createCampaign(({ startedOver }) => onExternalProgress(startedOver));
 
   /** This attempt's score and rating. */
@@ -361,21 +370,30 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     if (status === 'won') {
       MODES[get().mode].recordWin();
       if (get().mode !== 'guide') askToKeepStorage(); // now there is a record to keep
+      // The attempt is over. When the browser refused the record, a reload needs the attempt to win again.
+      if (campaign.stored) clearAttempt(get(), campaign.epoch);
     }
   };
 
   /** Play a pour that the core has decided. */
   const applyPour = (pour: Pour) => commit(afterPour(get(), pour));
 
-  /** Put a new board in play, from a load or a restart: a fresh visited registry, and remounted tubes. */
+  /** Tell the core which boards the attempt has seen. Undone pours of a saved attempt are not among them. */
+  const resetVisited = ({ history, current }: Pick<GameStore, 'history' | 'current'>) => {
+    wasmStuck.reset(history[0] ?? current);
+    for (const board of [...history, current]) wasmStuck.visit(board);
+  };
+
+  /** Put a board in play, from a load, a restart or a saved attempt: its visited boards, and remounted tubes. */
   const startAttempt = (fields: BoardFields & Partial<GameStore>) => {
-    wasmStuck.reset(fields.current);
+    resetVisited(fields);
     commit({ ...fields, boardNonce: get().boardNonce + 1 });
   };
 
   /** Deal the level again, as a new attempt. */
   const restart = (fields: Partial<GameStore> = {}) => {
     autoSolver.stop();
+    clearAttempt(get(), campaign.epoch); // the player gave it up
     startAttempt({ ...boardFields(get(), { shuffle: true }), ...fields });
   };
 
@@ -401,16 +419,21 @@ const initGame: StateCreator<GameStore> = (set, get) => {
   // The store as it was before the running load, to return to when the generation fails.
   let beforeLoad: GameStore | null = null;
 
-  /**
-   * Install a freshly generated board: end any auto-solve run, and start an attempt on it with the
-   * caller's `mode`-specific fields. The single skeleton behind `applyLevel`/`applyRandom`/`applyDaily`.
-   */
-  const installBoard = (generated: LoadedLevel, modeFields: Partial<GameStore>) => {
+  /** Replace the board in play, and end what still works on the old one: an auto-solve run or a load. */
+  const install = (fields: LevelFields & BoardFields & Partial<GameStore>) => {
     autoSolver.stop(); // a board change ends any auto-solve run
     loadToken++; // a deferred load that still waits is now out of date
-    const level = levelFields(generated);
-    startAttempt({ ...level, ...boardFields(level), loading: false, ...modeFields });
+    startAttempt({ ...fields, loading: false });
     beforeLoad = null; // only now: a commit that throws still needs it
+  };
+
+  /**
+   * Install a freshly generated board: start an attempt on it with the caller's `mode`-specific fields.
+   * The single skeleton behind `applyLevel`/`applyRandom`/`applyDaily`.
+   */
+  const installBoard = (generated: LoadedLevel, modeFields: Partial<GameStore>) => {
+    const level = levelFields(generated);
+    install({ ...level, ...boardFields(level), ...modeFields });
   };
 
   /**
@@ -455,17 +478,27 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     });
   };
 
+  const campaignFields = (level: number) => ({
+    mode: 'campaign' as const,
+    level,
+    ...campaign.recordFor(level),
+    ...progressMirror(),
+  });
+
+  /** The daily has no per-level best or stars. */
+  const dailyFields = (key: string) => ({
+    mode: 'daily' as const,
+    dailyKey: key,
+    best: null,
+    bestStars: null,
+  });
+
   /** Synchronously generate/load `level` and commit it as the active board (clears `loading`). */
   const applyLevel = (level: number) => {
     const generated = getLevel(level);
     // Replaying an earlier level must not lower the unlock frontier.
     campaign.reach(level);
-    installBoard(generated, {
-      mode: 'campaign',
-      level,
-      ...campaign.recordFor(level),
-      ...progressMirror(),
-    });
+    installBoard(generated, campaignFields(level));
   };
 
   /** Generate and commit a fresh random board (endless mode). */
@@ -477,14 +510,23 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     });
   };
 
-  /** Generate and commit the date-seeded daily board (no per-level records). */
-  const applyDaily = (key: string) => {
-    installBoard(generateDailyLevel(key), {
-      mode: 'daily',
-      dailyKey: key,
-      best: null, // the daily has no per-level best/stars
-      bestStars: null,
-    });
+  /** Generate and commit the date-seeded daily board. */
+  const applyDaily = (key: string) => installBoard(generateDailyLevel(key), dailyFields(key));
+
+  const savedLevel = (level: number) =>
+    newestAttempt(campaign.epoch, (saved) => saved.mode === 'campaign' && saved.level === level);
+
+  const savedDaily = (key: string) => newestAttempt(campaign.epoch, (saved) => saved.dailyKey === key);
+
+  const resumedFields = ({ saved, fields }: Resumable) => ({
+    ...fields,
+    ...(saved.dailyKey === null ? campaignFields(saved.level) : dailyFields(saved.dailyKey)),
+  });
+
+  /** Put a saved attempt back in play. It is now the newest, so that a reload shows this same board. */
+  const restoreAttempt = (resumable: Resumable) => {
+    install(resumedFields(resumable));
+    writeAttempt(resumable.slot, { ...resumable.saved, savedAt: Date.now() });
   };
 
   /** Commit the guided first board. It needs no generation, so it shows at once. */
@@ -493,10 +535,15 @@ const initGame: StateCreator<GameStore> = (set, get) => {
   const needsGuide = () => !useOnboarding.getState().guideDone && isNewPlayer(campaign.stats());
 
   const continueCampaign = () => {
-    const { mode, level, moves, undos } = get();
+    const { mode, level } = get();
     const onFrontier = mode === 'campaign' && level === campaign.furthest;
-    const played = moves.length + undos > 0;
-    if (needsGuide() && !(onFrontier && played)) {
+    if (onFrontier && isPlayed(get())) return;
+    const saved = savedLevel(campaign.furthest);
+    if (saved) {
+      restoreAttempt(saved);
+      return;
+    }
+    if (needsGuide()) {
       if (mode !== 'guide') startGuide();
       return;
     }
@@ -507,11 +554,16 @@ const initGame: StateCreator<GameStore> = (set, get) => {
   const randomSeed = () => (Math.random() * 2 ** 32) >>> 0;
 
   /**
-   * Load a level. Baked levels apply instantly; live (un-baked) levels take up to ~1s to generate, so
-   * we flip on `loading` (with the new level's header info) and defer the blocking generation until
-   * after the spinner has painted (see `deferAfterPaint`).
+   * Load a level, or go on with its saved attempt. Baked levels apply instantly; live (un-baked) levels
+   * take up to ~1s to generate, so we flip on `loading` (with the new level's header info) and defer the
+   * blocking generation until after the spinner has painted (see `deferAfterPaint`).
    */
   const loadLevel = (level: number) => {
+    const saved = savedLevel(level);
+    if (saved) {
+      restoreAttempt(saved);
+      return;
+    }
     if (hasBakedLevel(level)) {
       applyLevel(level);
       return;
@@ -569,13 +621,18 @@ const initGame: StateCreator<GameStore> = (set, get) => {
   };
 
   /**
-   * Enter today's daily challenge: flip on the spinner (the daily is always live) and generate the
-   * date-seeded board on the next macrotask. `phase` is a provisional spinner-header label; `applyDaily`
+   * Enter today's daily challenge. Without a saved attempt of it, flip on the spinner (the daily is always
+   * live) and generate the date-seeded board on the next macrotask. `phase` is a provisional spinner-header label; `applyDaily`
    * sets the board's real phase. Always for today (UTC) so the board matches every other device.
    */
   const playDaily = () => {
     const key = todayKey();
     refreshDaily(); // the board is for `key`; make sure the record beside it is too
+    const saved = savedDaily(key);
+    if (saved) {
+      restoreAttempt(saved);
+      return;
+    }
     beginLoad(
       { mode: 'daily', dailyKey: key, phase: 'hard', mechanics: mechanicsForLevel(MAX_UNLOCK_LEVEL) },
       () => applyDaily(key),
@@ -713,28 +770,43 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     showProgress();
   };
 
-  // Initial level: resume where the player left off. The displayed board gets fresh random hues;
-  // `initial` stays canonical so Restart re-rolls them. A baked start loads instantly; a tail start
-  // shows the spinner and generates on the next macrotask (mirrors `loadLevel`).
-  const startLevel = campaign.furthest;
-  const startBaked = hasBakedLevel(startLevel);
-  const start = startBaked ? levelFields(getLevel(startLevel)) : pendingLevelFields(startLevel);
-  const board = boardFields(start);
-  wasmStuck.reset(board.current); // seed the core-side visited registry with the resume board
-  if (!startBaked) deferLoad(() => applyLevel(startLevel));
+  // Save each pour, undo and hint. A board that was only put in play saves nothing, so a look at a board
+  // never replaces an attempt with pours. Neither does a selection, which changes none of these fields.
+  api.subscribe((state, prev) => {
+    if (state.boardNonce !== prev.boardNonce) return;
+    const { current, undos, hintUsed } = state;
+    if (current === prev.current && undos === prev.undos && hintUsed === prev.hintUsed) return;
+    const saved = toSavedAttempt(state, campaign.epoch, todayKey());
+    if (!saved || !campaign.refresh()) return; // another tab can hold a newer attempt, or a new run
+    const campaignSlot = saved.level === campaign.furthest ? 'campaign' : 'replay';
+    writeAttempt(saved.mode === 'daily' ? 'daily' : campaignSlot, saved);
+  });
+
+  // The board at the start: the newest saved attempt, else the frontier level. An attempt above the
+  // frontier is not from this progress, and nobody can win the daily of another day by its button. A
+  // fresh board gets new random hues; `initial` stays canonical so Restart re-rolls them. A baked start
+  // loads instantly; a tail start shows the spinner and generates on the next macrotask (mirrors `loadLevel`).
+  const resumed = newestAttempt(campaign.epoch, ({ mode, level, dailyKey }) =>
+    mode === 'daily' ? dailyKey === todayKey() : level <= campaign.furthest,
+  );
+  const startLevel = resumed?.saved.level ?? campaign.furthest;
+  const startsNow = resumed !== null || hasBakedLevel(startLevel);
+  const freshStart = () => {
+    const level = startsNow ? levelFields(getLevel(startLevel)) : pendingLevelFields(startLevel);
+    return { ...level, ...boardFields(level) };
+  };
+  const start = resumed ? resumedFields(resumed) : freshStart();
+  resetVisited(start); // seed the core-side visited registry with the boards of the attempt
+  if (!startsNow) deferLoad(() => applyLevel(startLevel));
 
   return {
-    ...start,
-    ...board,
-    boardNonce: 0,
-    status: startBaked ? deriveStatus(board.current, board) : 'playing',
-    loading: !startBaked,
-    level: startLevel,
-    ...campaign.recordFor(startLevel),
-    ...progressMirror(),
-    mode: 'campaign',
-    endlessStreak: 0,
     dailyKey: null,
+    ...campaignFields(startLevel),
+    ...start,
+    boardNonce: 0,
+    status: startsNow ? deriveStatus(start.current, start) : 'playing',
+    loading: !startsNow,
+    endlessStreak: 0,
     dailyResult: campaign.dailyResult(todayKey()),
     dailyStreak: campaign.dailyStreak(todayKey()),
 

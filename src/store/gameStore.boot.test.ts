@@ -44,5 +44,6 @@ it('gives each store its own state', () => {
   const first = createGameStore();
   first.getState().requestHint();
   expect(first.getState()).toMatchObject({ hintUsed: true });
+  localStorage.clear(); // else the second store resumes the attempt of the first
   expect(createGameStore().getState()).toMatchObject({ hintUsed: false });
 });
