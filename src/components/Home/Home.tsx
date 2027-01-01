@@ -3,7 +3,9 @@ import { CalendarDays, Check, Flame, Settings as SettingsIcon, Share } from 'luc
 import { useGameStore } from '../../store/gameStore';
 import { navigate } from '../../useHashRoute';
 import { GAME_URL } from '../../game/daily';
+import { isStandaloneDisplay } from '../../install/installState';
 import { shareOrCopy } from '../../share';
+import { hasProgress } from '../../store/progressStats';
 import { InstallBanner } from '../InstallBanner/InstallBanner';
 import { PatternNudge } from '../PatternNudge/PatternNudge';
 import corner from '../CornerButton.module.css';
@@ -26,6 +28,8 @@ export function Home() {
   const campaignComplete = useGameStore((s) => s.campaignComplete);
   const refreshDaily = useGameStore((s) => s.refreshDaily);
   const fresh = furthest <= 1;
+  // A Home Screen app that starts empty may belong to a player with progress in the browser.
+  const offerRestore = useGameStore((s) => !hasProgress(s.campaignStats())) && isStandaloneDisplay();
   const [copied, setCopied] = useState(false);
 
   // The daily rolls over at 00:00 UTC, and an installed PWA can sit on this screen right through it —
@@ -143,6 +147,11 @@ export function Home() {
             {!fresh && (
               <button className={styles.secondary} onClick={() => navigate('stats')}>
                 Stats
+              </button>
+            )}
+            {offerRestore && (
+              <button className={styles.quiet} onClick={() => navigate('settings/restore')}>
+                Restore progress
               </button>
             )}
           </div>

@@ -17,6 +17,7 @@ describe('navigate → hash', () => {
     ['home', '#/'],
     ['play', '#/play'],
     ['settings', '#/settings'],
+    ['settings/restore', '#/settings/restore'],
     ['levels', '#/levels'],
     ['stats', '#/stats'],
   ])('navigate(%s) sets the hash to %s', (screen, expected) => {
@@ -35,6 +36,7 @@ describe('useScreen (hash → screen)', () => {
     ['#/play', 'play'],
     ['#play', 'play'], // tolerant of a missing leading slash
     ['#/settings', 'settings'],
+    ['#/settings/restore', 'settings/restore'],
     ['#/levels', 'levels'],
     ['#/stats', 'stats'],
     ['#/', 'home'],

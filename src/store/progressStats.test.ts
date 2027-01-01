@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggregateProgress } from './progressStats';
+import { aggregateProgress, hasProgress } from './progressStats';
 import { CAMPAIGN_LENGTH, CHAPTER_LEN, DEFINED_CHAPTERS } from '../game/progression';
 import { chapterName } from '../game/chapters';
 import type { Stars } from '../game/stars';
@@ -76,5 +76,17 @@ describe('aggregateProgress', () => {
     expect(aggregateProgress(base({ current: CAMPAIGN_LENGTH + 50 })).current).toBe(CAMPAIGN_LENGTH);
     expect(aggregateProgress(base({ randomHardBestStreak: 7 })).randomHardBestStreak).toBe(7);
     expect(aggregateProgress(base({ hintsUsed: 12 })).hintsUsed).toBe(12);
+  });
+});
+
+describe('hasProgress', () => {
+  it.each<[string, Partial<Progress>, boolean]>([
+    ['a new player', {}, false],
+    ['a player who only took a hint', { hintsUsed: 1 }, false],
+    ['a player past level 1', { current: 2 }, true],
+    ['a player with only a daily result', { daily: { '2026-07-01': { stars: 1, moves: 30 } } }, true],
+    ['a player with only a random win', { randomHardBestStreak: 1 }, true],
+  ])('%s: %s', (_name, over, expected) => {
+    expect(hasProgress(aggregateProgress(base(over)))).toBe(expected);
   });
 });

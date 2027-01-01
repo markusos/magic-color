@@ -12,7 +12,7 @@
  * is stored and combines it with this tab's copy, and the service reports a change that another tab made
  * (see {@link ExternalChange}).
  */
-import type { Backup } from './backup';
+import { type Backup, encodeBackup } from './backup';
 import {
   loadProgress,
   mergeProgress,
@@ -56,6 +56,8 @@ export interface Campaign {
   recordFor: (level: number) => LevelRecord;
   /** Read-only aggregate of all saved progress, for the stats screen. */
   stats: () => CampaignStats;
+  /** All saved progress as a backup code. */
+  backupCode: () => string;
   /** Mark a level as reached (raises the frontier, never lowers it) and persist. */
   reach: (level: number) => void;
   /**
@@ -189,6 +191,7 @@ export function createCampaign(onExternalChange?: (change: ExternalChange) => vo
     },
     recordFor,
     stats: () => aggregateProgress(progress),
+    backupCode: () => encodeBackup(progress),
     reach(level) {
       update((latest) => ({ ...latest, current: Math.max(latest.current, level) }));
     },

@@ -8,6 +8,7 @@ import { useInstall } from '../../install/useInstall';
 import { BAKED_LEVEL_COUNT } from '../../game/levelLoader';
 import { GENERATOR_VERSION } from '../../game/levels.meta';
 import { InstallInstructions } from '../InstallBanner/InstallInstructions';
+import { BackupSettings } from '../Backup/BackupSettings';
 import { AdminPanel } from './AdminPanel';
 import { ToggleRow } from './ToggleRow';
 import corner from '../CornerButton.module.css';
@@ -60,7 +61,7 @@ const ADMIN_TAP_WINDOW = 600;
 
 /**
  * Settings screen: the player's feedback and accessibility preferences, plus app-level actions
- * ("Start Over").
+ * (the progress backup and "Start Over"). `restoreOpen` shows the restore field at once.
  *
  * It also owns the reveal gesture for the hidden admin panel — which is intentionally
  * undiscoverable: it appears only after tapping the "Settings" title {@link ADMIN_TAP_COUNT} times
@@ -68,7 +69,7 @@ const ADMIN_TAP_WINDOW = 600;
  * affordance, so ordinary players never stumble into it. The panel's own contents live in
  * {@link AdminPanel} — this screen only decides whether to show it.
  */
-export function Settings() {
+export function Settings({ restoreOpen = false }: { restoreOpen?: boolean }) {
   const furthest = useGameStore((s) => s.furthest);
   const startOver = useGameStore((s) => s.startOver);
   const soundVolume = useSettings((s) => s.soundVolume);
@@ -148,6 +149,8 @@ export function Settings() {
           <ToggleRow label="Color Patterns" checked={patterns} onToggle={togglePatterns} />
           <p className={styles.hint}>Adds a distinct texture to each color, for easier telling apart.</p>
         </section>
+
+        <BackupSettings restoreOpen={restoreOpen} />
 
         <section className={styles.group}>
           <button className={styles.danger} onClick={onStartOver} disabled={fresh}>

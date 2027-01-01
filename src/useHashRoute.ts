@@ -6,12 +6,14 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type Screen = 'home' | 'play' | 'settings' | 'levels' | 'stats';
+/** `settings/restore` is the Settings screen with the restore field open. */
+export type Screen = 'home' | 'play' | 'settings' | 'settings/restore' | 'levels' | 'stats';
 
 function parse(hash: string): Screen {
   const path = hash.replace(/^#\/?/, '');
   if (path === 'play') return 'play';
   if (path === 'settings') return 'settings';
+  if (path === 'settings/restore') return 'settings/restore';
   if (path === 'levels') return 'levels';
   if (path === 'stats') return 'stats';
   return 'home';

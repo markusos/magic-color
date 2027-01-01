@@ -250,6 +250,8 @@ export interface GameStore {
   reloadBoard: () => void;
   /** Wipe saved progress and return to level 1. */
   startOver: () => void;
+  /** The code that holds all saved progress (see `store/backup.ts`). */
+  backupCode: () => string;
   /**
    * Add a backup to the saved progress (see `Campaign.restore`). The board and the attempt stay. On
    * `dropped`, another tab had started over, and this tab then does the same. A second call works.
@@ -692,6 +694,7 @@ const initGame: StateCreator<GameStore> = (set, get) => {
       clearOwnedStorage(PROGRESS_KEY);
       enterNewRun();
     },
+    backupCode: () => campaign.backupCode(),
     restoreProgress: (backup) => {
       const outcome = campaign.restore(backup);
       if (outcome !== 'dropped') showProgress();

@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Home } from './Home';
 import { useGameStore } from '../../store/gameStore';
 import { shareOrCopy } from '../../share';
+import { resetStore } from '../../test/store';
 
 // The share helper hits navigator APIs; stub it so specs assert Home's reaction, not the platform.
 vi.mock('../../share', () => ({ shareOrCopy: vi.fn().mockResolvedValue('copied') }));
@@ -98,6 +99,41 @@ describe('daily challenge', () => {
     setState({ dailyStreak: 4, dailyResult: null });
     render(<Home />);
     expect(screen.getByLabelText('4 day streak')).toBeInTheDocument();
+  });
+});
+
+describe('the restore link', () => {
+  let display: MockInstance<typeof window.matchMedia>;
+  const standalone = () =>
+    display.mockImplementation((query) => {
+      return { matches: query === '(display-mode: standalone)', media: query } as MediaQueryList;
+    });
+  const link = () => screen.queryByRole('button', { name: 'Restore progress' });
+
+  beforeEach(() => {
+    display = vi.spyOn(window, 'matchMedia');
+    useGameStore.setState(useGameStore.getInitialState());
+    resetStore();
+  });
+  // Only this spy: a restore of all mocks would also undo the one for the share helper.
+  afterEach(() => display.mockRestore());
+
+  it('opens the restore field from an installed app with no progress', async () => {
+    standalone();
+    render(<Home />);
+    await userEvent.click(screen.getByRole('button', { name: 'Restore progress' }));
+    expect(window.location.hash).toBe('#/settings/restore');
+  });
+
+  it('does not show in a browser tab, or once there is progress', () => {
+    const { unmount } = render(<Home />);
+    expect(link()).not.toBeInTheDocument();
+    unmount();
+
+    standalone();
+    useGameStore.getState().unlockUpTo(2);
+    render(<Home />);
+    expect(link()).not.toBeInTheDocument();
   });
 });
 
