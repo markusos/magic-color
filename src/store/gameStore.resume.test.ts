@@ -813,8 +813,10 @@ describe('Start Over and a second tab', () => {
     await flushLoad();
     pourAny(store, 1);
     store.getState().startOver();
-    expect(store.getState()).toMatchObject({ level: 1, moves: [] });
-    expect(bootStore().getState()).toMatchObject({ mode: 'campaign', level: 1, moves: [] });
+    const fresh = { mode: 'guide', level: 1, furthest: 1, moves: [] };
+    expect(store.getState()).toMatchObject(fresh);
+    expect(bootStore().getState()).toMatchObject(fresh);
+    expect(Object.keys(localStorage).filter((key) => key.includes('attempt'))).toEqual([]);
   });
 
   it('an attempt from before Start Over does not come back', () => {
@@ -822,7 +824,9 @@ describe('Start Over and a second tab', () => {
     pourAny(first, 1);
     const old = rawSlot('campaign');
     first.getState().startOver();
-    expect(bootStore({ 'attempt:campaign': old }).getState().moves).toEqual([]);
+    const store = bootStore({ 'attempt:campaign': old });
+    store.getState().loadLevel(1);
+    expect(store.getState().moves).toEqual([]);
     expect(rawSlot('campaign')).toBeNull();
   });
 

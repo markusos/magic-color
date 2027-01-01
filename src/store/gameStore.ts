@@ -291,7 +291,7 @@ export interface GameStore {
   refreshDaily: () => void;
   /** Admin/testing: re-generate the current board (re-rolls in endless; deterministic reload otherwise). */
   reloadBoard: () => void;
-  /** Wipe saved progress and return to level 1. */
+  /** Wipe saved progress and begin again as a new player, with the guided board. */
   startOver: () => void;
   /** The code that holds all saved progress (see `store/backup.ts`). */
   backupCode: () => string;
@@ -595,9 +595,20 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
   };
 
   /** Commit the guided first board. It needs no generation, so it shows at once. */
-  const startGuide = () => installBoard(GUIDE_LEVEL, { mode: 'guide', best: null, bestStars: null });
+  const startGuide = () => installBoard(GUIDE_LEVEL, { ...campaignFields(1), mode: 'guide' });
 
   const needsGuide = () => !useOnboarding.getState().guideDone && isNewPlayer(campaign.stats());
+
+  /**
+   * Put the board in play that the campaign goes on with: the frontier level, or the guided board for a
+   * player with no progress. A saved attempt of the frontier level comes before the guide.
+   */
+  const enterFrontier = () => {
+    const saved = savedLevel(campaign.furthest);
+    if (saved) restoreAttempt(saved);
+    else if (needsGuide()) startGuide();
+    else loadLevel(campaign.furthest);
+  };
 
   const continueCampaign = () => {
     const { mode, level } = get();
@@ -606,16 +617,10 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
       takeOverNewer();
       return;
     }
-    const saved = savedLevel(campaign.furthest);
-    if (saved) {
-      restoreAttempt(saved);
-      return;
-    }
-    if (needsGuide()) {
-      if (mode !== 'guide') startGuide();
-      return;
-    }
-    if (!onFrontier) loadLevel(campaign.furthest);
+    // The guide with its pours, or the untouched frontier level, gives way only to a saved attempt.
+    const inPlace = needsGuide() ? mode === 'guide' : onFrontier;
+    if (inPlace && !savedLevel(campaign.furthest)) return;
+    enterFrontier();
   };
 
   /** A fresh 32-bit seed for a random board. */
@@ -808,12 +813,15 @@ const initGame: StateCreator<GameStore> = (set, get, api) => {
     },
   };
 
-  /** Show the wiped progress: default settings and no seen cards (in memory), no daily result, and level 1. */
+  /**
+   * Show the wiped progress: default settings and no seen cards (in memory), no daily result, and the guided
+   * board. Another tab can have played on since its Start Over. This tab then shows that progress.
+   */
   const enterNewRun = () => {
     useSettings.getState().resetAll();
     useOnboarding.getState().reset();
     refreshDaily();
-    loadLevel(1);
+    enterFrontier();
   };
 
   /**

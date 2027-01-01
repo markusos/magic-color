@@ -101,6 +101,7 @@ describe('goBack', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }); // it measures its limit
     localStorage.clear();
     store().startOver();
+    store().loadLevel(1);
     playToDeadEnd();
   });
   afterEach(() => vi.useRealTimers());

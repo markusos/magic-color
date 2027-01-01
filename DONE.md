@@ -190,7 +190,7 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   colors, three pours) for a player with nothing saved (`isNewPlayer`). `#/play` still opens level 1. `GuideStrip` says
   what to tap, and the marks come from the core hint for the board in play (`store/guide.ts`), so they stay right after
   an undo or a different pour. The new `'guide'` `GameMode` keeps no record, no hint count and no streak. A win or "Skip"
-  sets `guideDone` in `store/onboarding.ts`, and Start Over clears it. Progress that arrives while the guide is open (a
+  sets `guideDone` in `store/onboarding.ts`. Start Over clears it and shows the guide at once, in each open tab. Progress that arrives while the guide is open (a
   restored backup, another tab) replaces it with the frontier level. `continueCampaign()` in the store now owns the rule
   behind "Play" and "Continue".
 - **Go Back at a dead end** (2027-01-01) — the dead-end panel offers a second way out: `goBack()` searches the
