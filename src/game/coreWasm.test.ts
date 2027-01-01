@@ -16,11 +16,11 @@ import {
   wasmStuck,
 } from './coreWasm';
 import { emptyOverlays } from './mechanics';
+import type { GameState } from './types';
 import { board, color } from '../test/board';
 import { isWonState, legalPours, reachableClosure, solveViaHints, stateKey } from '../test/core';
 
 const HINT_BUDGET = 200_000;
-const STUCK_BUDGET = 20_000;
 
 // A small solvable board: one pour (1 → 0) finishes it.
 const solvable = () => board([['r', 'r', 'r'], ['r'], []], 4);
@@ -35,6 +35,8 @@ const loop = () =>
     ],
     4,
   );
+
+const status = (state: GameState) => wasmBoardView(state, emptyOverlays(state), null, true).status;
 
 describe('coreWasm adapter (committed artifact smoke)', () => {
   it('loads the committed wasm and reports a crate version', () => {
@@ -63,13 +65,13 @@ describe('coreWasm adapter (committed artifact smoke)', () => {
     wasmStuck.reset(start);
     expect(wasmStuck.visitedCount()).toBe(1);
     // Only the start is visited — reachable fresh boards remain, so not "going in circles".
-    expect(wasmStuck.check(start, [], STUCK_BUDGET)).toBe(false);
+    expect(status(start)).toBe('playing');
 
     // Visit the whole reachable closure: every continuation has been seen and none wins.
     const closure = reachableClosure(start);
     expect(closure.length).toBeGreaterThan(1);
     for (const s of closure) wasmStuck.visit(s);
-    expect(wasmStuck.check(start, [], STUCK_BUDGET)).toBe(true);
+    expect(status(start)).toBe('stuck');
   });
 
   it('reset clears the registry between boards', () => {

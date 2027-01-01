@@ -5,8 +5,8 @@
  * as per-tube bitmasks; ice as per-tube `(trigger, height)` pairs) and exposes:
  *
  *   - `wasmHint` / `wasmHintMove` — the hint seam, used by the wasm hint worker;
- *   - `wasmStuck` — the stuck-loop check with the visited set held CORE-SIDE (the F3 design
- *     point resolved per F6: canonical keys never cross the boundary — the core owns them);
+ *   - `wasmStuck` — the visited boards of this attempt, held core-side (canonical keys never
+ *     cross the boundary). `wasmBoardView` reads them for its `stuck` status;
  *   - `initCoreWasm` — idempotent async init, safe to fire-and-forget.
  *
  * Wasm calls are SYNCHRONOUS once initialized — this module is used on the main thread (stuck
@@ -16,8 +16,8 @@
  *
  * Entry points split into two groups, and the split is intentional rather than an oversight:
  *
- *   - FAIL SOFT — `wasmStuck.*`, `wasmHint` and `wasmHintMove` return the "unavailable" value (no
- *     verdict / no hint). These are ADVISORY: a missing stuck nudge or hint degrades the experience but
+ *   - FAIL SOFT — `wasmStuck.*` does nothing, and `wasmHint` and `wasmHintMove` return the
+ *     "unavailable" value (no hint). These are ADVISORY: a missing stuck nudge or hint degrades the experience but
  *     leaves a playable board, and under-firing is the safe direction for both.
  *   - THROW — `wasmBoardView`, `wasmPlanTap` and `wasmForcePour`. These are the RULES. Since F6
  *     retired the JS twin there is no second implementation to fall back to, so there is no
@@ -33,7 +33,6 @@ import initWasm, {
   core_version,
   generate_live,
   rng_sample,
-  stuck_check,
   stuck_reset,
   stuck_visit,
   stuck_visited_count,
@@ -487,9 +486,9 @@ export function wasmForcePour(
 }
 
 /**
- * Core-side stuck-loop detection. Mirrors the store's visited-set lifecycle: `reset` when a
- * board is installed, `visit` after every applied move, `check` when deriving status. All
- * no-ops / non-committal until the wasm is ready — callers keep the JS check as fallback.
+ * The visited boards of this attempt, held core-side: `reset` when a board is installed, `visit`
+ * after each applied move. {@link wasmBoardView} reads them for its `stuck` status. Both do nothing
+ * until the wasm is ready.
  */
 export const wasmStuck = {
   // All fail-soft on unencodable boards (admin-injected fixtures with non-palette ids): a
@@ -509,16 +508,6 @@ export const wasmStuck = {
       stuck_visit(encodeCells(state), state.bottles.length, state.capacity);
     } catch {
       /* untrackable board */
-    }
-  },
-  /** `null` = core not ready or board unencodable (no verdict — treat as "not stuck"). */
-  check(state: GameState, funnels: FunnelGrid, maxNodes: number): boolean | null {
-    if (!ready) return null;
-    try {
-      const n = state.bottles.length;
-      return stuck_check(encodeCells(state), n, state.capacity, encodeFunnels(funnels, n), maxNodes);
-    } catch {
-      return null;
     }
   },
   /** Registry size, for diagnostics/tests. */
