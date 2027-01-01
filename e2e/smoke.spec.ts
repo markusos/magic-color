@@ -39,3 +39,10 @@ test('starts a level and renders a playable board', async ({ page }) => {
   await page.getByRole('button', { name: 'Home' }).click();
   await expect(page.getByRole('heading', { name: 'Magic Color' })).toBeVisible();
 });
+
+test('precaches what a player needs offline, and not the admin-only data', async ({ request }) => {
+  const worker = await (await request.get('/sw.js')).text();
+  expect(worker).toContain('.wasm');
+  expect(worker).toMatch(/assets\/levels\.data-/);
+  expect(worker).not.toContain('levels.provenance');
+});
