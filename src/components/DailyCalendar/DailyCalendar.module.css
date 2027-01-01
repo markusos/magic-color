@@ -45,6 +45,7 @@
 }
 
 .arrow {
+  flex: none;
   width: 44px;
   height: 44px;
   padding: 0;
@@ -84,12 +85,14 @@
   padding: 0;
 }
 
-/* The cells touch, so that each one is a full 44 px target. The visible tile (`::before`) is smaller. */
+/* The cells touch, so that each one is a full 44 px target. The visible tile (`::before`) is smaller. With
+   large text a week grows to its tallest cell. */
 .day {
   position: relative;
   isolation: isolate;
   width: 100%;
-  height: clamp(44px, 14vw, 54px);
+  height: 100%;
+  min-height: clamp(44px, 14vw, 54px);
   padding: 0;
   display: flex;
   flex-direction: column;
