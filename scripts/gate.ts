@@ -17,7 +17,8 @@
  * a real browser.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { installedChromium } from './chromium';
 
 export type StepStatus = 'pass' | 'fail' | 'skip';
 
@@ -47,8 +48,8 @@ export interface StepDef {
 export interface GateContext {
   /** Directory that may hold baked-level artifacts for the `verify` self-check. */
   bakeDir: string;
-  /** Where Playwright's browsers live; the `e2e` step is skipped when none is found here. */
-  browsersPath: string;
+  /** The installed Chromium, if any. Without one, the `e2e` step skips locally and fails in CI. */
+  chromium: string | undefined;
   /** Step ids the caller asked to skip (`--skip=a,b`). */
   skipIds: Set<string>;
   /** Run lanes one at a time with grouped output instead of concurrently with prefixed output. */
@@ -64,26 +65,6 @@ const npmRun = (script: string): Command => ({ cmd: npm, args: ['run', script] }
 
 /** The compiled `verify` binary the baked-level self-check invokes. */
 const VERIFY_BIN = './target/release/verify';
-
-/** Locate the newest pre-installed Chromium under `browsersPath` (empty string if none). */
-function findChromium(browsersPath: string): string {
-  if (!existsSync(browsersPath)) return '';
-  // Sort by the numeric revision, NOT lexicographically: string order puts "chromium-999" after
-  // "chromium-1005", which would pick an older build once revisions cross a digit-count boundary.
-  const revs = readdirSync(browsersPath)
-    .filter((name) => /^chromium-\d+$/.test(name))
-    .sort((a, b) => Number(a.slice('chromium-'.length)) - Number(b.slice('chromium-'.length)));
-  for (const rev of revs.reverse()) {
-    // Playwright's "Chrome for Testing" builds extract to `chrome-linux64/` on linux-x64 (the CI
-    // runners); older revisions and linux-arm64 use `chrome-linux/`. Check both, newest layout
-    // first — missing this is exactly what made the e2e step silently skip in CI.
-    for (const sub of ['chrome-linux64', 'chrome-linux']) {
-      const bin = `${browsersPath}/${rev}/${sub}/chrome`;
-      if (existsSync(bin)) return bin;
-    }
-  }
-  return '';
-}
 
 /**
  * The ordered gate steps, tagged with their lane. Kept as data so CI can introspect/select them.
@@ -158,12 +139,11 @@ export function gateSteps(): StepDef[] {
       label: 'playwright — e2e critical-path smokes (real browser)',
       // Locally a missing browser SKIPS (green) so `npm run check` works without installing one.
       // In CI we REQUIRE it: returning null means the step runs, so a missing browser fails loudly
-      // (Playwright errors out) instead of skipping to green. e2e silently skipping in CI — the
-      // probe missing the chrome-linux64 layout — is exactly the regression this guards against.
+      // (Playwright errors out) instead of skipping to green.
       skip: (ctx) =>
-        findChromium(ctx.browsersPath) || ctx.isCI
+        ctx.chromium || ctx.isCI
           ? null
-          : `no Chromium under ${ctx.browsersPath} — install with: npx playwright install chromium`,
+          : 'no Chromium installed — install with: npx playwright install chromium',
       commands: () => [npmRun('test:e2e')],
     },
   ];
@@ -185,7 +165,7 @@ export function resolveContext(argv: string[]): GateContext {
   const home = process.env.HOME ?? '';
   return {
     bakeDir,
-    browsersPath: process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers',
+    chromium: installedChromium(),
     skipIds,
     serial,
     isCI: process.env.GITHUB_ACTIONS === 'true',
