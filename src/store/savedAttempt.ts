@@ -76,6 +76,7 @@ export function toSavedAttempt(state: GameStore, epoch: number, today: string): 
   // A won board is over. An auto-solve run is not the player's own work.
   if (state.loading || state.autoSolving || state.status === 'won' || !isPlayed(state)) return null;
   if (mode !== 'campaign' && mode !== 'daily') return null;
+  if (state.moves.length > MAX_POURS) return null;
   if (mode === 'campaign' && level > BAKED_LEVEL_COUNT) return null;
   // Nothing resumes the board of a past day, so it must not replace the attempt of today.
   if (mode === 'daily' && dailyKey !== today) return null;
@@ -103,6 +104,12 @@ export function toSavedAttempt(state: GameStore, epoch: number, today: string): 
 /** The limits of the core (`core/src/state.rs`). A board beyond them must not reach it. */
 const MAX_TUBES = 16;
 const MAX_CAPACITY = 10;
+
+/**
+ * The replay of each pour costs time at the start of the app, and damaged data must not block it. No board
+ * needs a tenth of this. A longer attempt goes on, and its slot keeps the state at the limit.
+ */
+export const MAX_POURS = 2_000;
 
 const PHASES: readonly unknown[] = ['easy', 'normal', 'hard'] satisfies Difficulty[];
 
@@ -170,6 +177,7 @@ function isSavedAttempt(value: unknown): value is SavedAttempt {
     isWhole(value.savedAt, 0) &&
     (openingMove === null || (isRecord(openingMove) && isPair(openingMove.from, openingMove.to))) &&
     Array.isArray(pours) &&
+    pours.length <= MAX_POURS &&
     pours.every((pour: unknown) => Array.isArray(pour) && pour.length === 2 && isPair(pour[0], pour[1])) &&
     isWhole(value.undos, 0) &&
     typeof value.hintUsed === 'boolean' &&
