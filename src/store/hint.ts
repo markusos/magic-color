@@ -46,8 +46,8 @@ export interface HintDeps {
 
 export interface HintController {
   /**
-   * Surface one next pour toward a win and pulse those two tubes. It is solved on
-   * demand (no solver kept running). Does nothing when the board isn't in play or a request already runs.
+   * Surface one next pour toward a win and pulse those two tubes. The opening board of a baked level has
+   * a committed answer. Each other board is solved on demand (no solver kept running). Does nothing when the board isn't in play or a request already runs.
    */
   request: () => void;
   /**
@@ -96,11 +96,17 @@ export function createHint({ get, set, recordHint, stopAutoSolve }: HintDeps): H
 
   const request = () => {
     stopAutoSolve(); // don't let a hint and an auto-solve run fight over the shared worker
-    const { current, hidden, funnels, ice, status } = get();
+    const { current, hidden, funnels, ice, status, opening } = get();
     // Ignore re-taps while a hint is already in flight, and only hint a live board.
     if (status !== 'playing' || cancelSolve) return;
     // Clear any lingering "no hint" popover from a previous press.
     set({ hintUnavailable: false, hintUnavailableReason: null });
+
+    // The opening boards are the hardest ones to solve, and some are beyond the node budget.
+    if (opening?.board === current) {
+      showMove(opening.move);
+      return;
+    }
 
     // Show the spinner only if the solve is slow. The timer can fire because the heavy work runs
     // off-thread in the worker. A fast hint resolves first and cancels it, so the button never

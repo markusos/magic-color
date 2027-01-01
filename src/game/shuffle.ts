@@ -23,6 +23,13 @@ function randomPermutation(n: number, random: () => number): number[] {
   return perm;
 }
 
+/** The shuffled board. `perm[i]` is the old position of the bottle that is now at `i`. */
+export interface ShuffledBoard {
+  state: GameState;
+  overlays: OverlaySet;
+  perm: readonly number[];
+}
+
 /**
  * A copy of the board with its bottles — and the parallel overlay set — in a fresh random order.
  * `random` is injectable so tests can pin the permutation; gameplay uses `Math.random`, so the order is
@@ -32,10 +39,11 @@ export function shuffleBottles(
   state: GameState,
   overlays: OverlaySet,
   random: () => number = Math.random,
-): { state: GameState; overlays: OverlaySet } {
+): ShuffledBoard {
   const perm = randomPermutation(state.bottles.length, random);
   return {
     state: { ...state, bottles: perm.map((i) => state.bottles[i]!) },
     overlays: permuteOverlays(overlays, perm),
+    perm,
   };
 }

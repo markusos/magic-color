@@ -11,7 +11,7 @@
  * Persistence stores only the level number; baked boards load from data, live ones regenerate.
  */
 import type { BakedLevel } from './baked';
-import { coreWasmReady, initCoreWasm, wasmPickBest } from './coreWasm';
+import { coreWasmReady, type HintMove, initCoreWasm, wasmPickBest } from './coreWasm';
 import { deserializeOverlays } from './mechanics';
 import { dailySeed } from './daily';
 import {
@@ -36,7 +36,11 @@ import { difficultyForPercentile, type GameState, toColors } from './types';
  * (their committed provenance is looked up separately, on demand). The store mirrors this onto a reactive
  * field for the inspector. Defined here (not in the bake-hashed `progression.ts`) so this stays re-bake-free.
  */
-export type LoadedLevel = PlayableLevel & { liveProvenance?: LiveProvenance };
+export type LoadedLevel = PlayableLevel & {
+  liveProvenance?: LiveProvenance;
+  /** Baked boards only: the first pour of the committed winning line, for an instant opening hint. */
+  firstMove?: HintMove;
+};
 
 /**
  * The pre-baked boards, loaded LAZILY via dynamic import so the ~200 kB data blob lands in its own
@@ -343,7 +347,7 @@ const BAKED_BY_LEVEL = new Map<number, BakedLevel>(BAKED_LEVELS.map((l) => [l.le
 export const BAKED_LEVEL_COUNT = BAKED_LEVELS.length;
 
 /** Convert committed static data into the same `PlayableLevel` shape the generator produces. */
-function bakedToPlayable(baked: BakedLevel): PlayableLevel {
+function bakedToPlayable(baked: BakedLevel): LoadedLevel {
   const state: GameState = {
     bottles: baked.bottles.map(toColors),
     capacity: baked.capacity,
@@ -370,6 +374,7 @@ function bakedToPlayable(baked: BakedLevel): PlayableLevel {
     ice: overlays.ice,
     optimal: baked.optimal,
     twoStarMax: baked.twoStarMax,
+    firstMove: { from: baked.firstMove[0], to: baked.firstMove[1] },
   };
 }
 

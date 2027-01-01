@@ -91,6 +91,14 @@ export interface GameStore {
   ice: IceGrid;
   /** The level's starting ice (generator-canonical ids), for Restart's re-roll. */
   initialIce: IceGrid;
+  /**
+   * The opening board of a baked level and the first pour of its committed winning line, or null for a
+   * live board. A hint uses the pour while `current` is this same object, so also after undoing each
+   * pour. Restart moves the tubes, and then the pour moves with them.
+   */
+  opening: { board: GameState; move: HintMove } | null;
+  /** The same pour in the tube order of {@link initial}, for Restart's shuffle. */
+  initialFirstMove: HintMove | null;
   /** Concealment snapshots before each pour, mirroring `history` for undo. */
   hiddenHistory: HiddenGrid[];
   /** Currently selected source bottle, or null. */
@@ -250,8 +258,8 @@ export interface GameStore {
   undo: () => void;
   restart: () => void;
   /**
-   * Surface one optimal next pour for the current board and pulse those two tubes. Computed on demand
-   * (no solver kept running). Does nothing when the board isn't in play or a request already runs. A
+   * Surface one next pour toward a win and pulse those two tubes. Computed on demand, or taken from
+   * {@link opening} (no solver kept running). Does nothing when the board isn't in play or a request already runs. A
    * board change cancels a pending request: no pulse, no star cap, no tally.
    */
   requestHint: () => void;
@@ -389,6 +397,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       initialFunnels: generated.funnels,
       ice: display.ice,
       initialIce: generated.ice,
+      opening: generated.firstMove ? { board, move: generated.firstMove } : null,
+      initialFirstMove: generated.firstMove ?? null,
       boardNonce: get().boardNonce + 1,
       loading: false,
       phase: generated.phase,
@@ -726,6 +736,8 @@ export const useGameStore = create<GameStore>((set, get) => {
     initialFunnels: firstInitialFunnels,
     ice: firstDisplay.ice,
     initialIce: firstInitialIce,
+    opening: first?.firstMove ? { board: firstBoard, move: first.firstMove } : null,
+    initialFirstMove: first?.firstMove ?? null,
     ...clearedAttempt(),
     boardNonce: 0,
     status: first ? deriveStatus(firstBoard, firstDisplay) : 'playing',
@@ -885,12 +897,17 @@ export const useGameStore = create<GameStore>((set, get) => {
         ice: get().initialIce,
       });
       const { board, overlays } = recolorBoard(shuffled.state, shuffled.overlays);
+      const first = get().initialFirstMove;
       wasmStuck.reset(board); // restart = a fresh attempt: re-seed the visited registry
       commit(board, {
         ...clearedAttempt(),
         hidden: overlays.hidden,
         funnels: overlays.funnels,
         ice: overlays.ice,
+        opening: first && {
+          board,
+          move: { from: shuffled.perm.indexOf(first.from), to: shuffled.perm.indexOf(first.to) },
+        },
         boardNonce: get().boardNonce + 1,
       });
     },
