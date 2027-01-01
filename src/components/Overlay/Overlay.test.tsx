@@ -5,6 +5,7 @@ import App from '../../App';
 import { Overlay } from './Overlay';
 import { useGameStore } from '../../store/gameStore';
 import { color } from '../../test/board';
+import { passDoubleTap, stopTapClock } from '../../test/taps';
 
 /**
  * The end-of-attempt modal. `score = moves.length + undos`, so these specs drive the rating by
@@ -239,18 +240,15 @@ describe('win — daily mode', () => {
 });
 
 describe('leaving the win panel for another screen', () => {
-  const waitForTaps = () => act(() => new Promise((resolve) => setTimeout(resolve, 450)));
-  // jsdom has no ResizeObserver, and the board behind the panel measures itself with one.
-  beforeEach(() =>
+  beforeEach(() => {
+    stopTapClock();
+    // jsdom has no ResizeObserver, and the board behind the panel measures itself with one.
     vi.stubGlobal(
       'ResizeObserver',
       vi.fn(() => ({ observe: vi.fn(), disconnect: vi.fn() })),
-    ),
-  );
-  afterEach(async () => {
-    vi.unstubAllGlobals();
-    await waitForTaps(); // the next spec taps too
+    );
   });
+  afterEach(() => vi.unstubAllGlobals());
 
   // The panel goes away at once, so the second tap of a double tap lands on a button of the next screen.
   it.each([
@@ -263,7 +261,7 @@ describe('leaving the win panel for another screen', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: leave }));
     await userEvent.click(screen.getByRole('button', { name: next }));
     expect(window.location.hash).toBe(at);
-    await waitForTaps();
+    passDoubleTap();
     await userEvent.click(screen.getByRole('button', { name: next }));
     expect(window.location.hash).toBe(after);
   });

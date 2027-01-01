@@ -8,6 +8,7 @@ import { decodeBackup, encodeBackup } from '../../store/backup';
 import type { Mechanic } from '../../game/types';
 import { board } from '../../test/board';
 import { flushLoad, playBoard, resetStore } from '../../test/store';
+import { passDoubleTap, stopTapClock } from '../../test/taps';
 
 const store = () => useGameStore.getState();
 const seen = () => useOnboarding.getState().seenMechanics;
@@ -28,15 +29,15 @@ const listed = () =>
 /** The card animates out, so wait for its removal. */
 const expectCardGone = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-/** Wait until the card accepts a tap. It ignores the second tap of a double tap. */
-const waitForTaps = () => act(() => new Promise((resolve) => setTimeout(resolve, 450)));
-
 async function tapGotIt() {
-  await waitForTaps();
+  passDoubleTap(); // the card ignores the second tap of a double tap
   await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
 }
 
-beforeEach(resetStore);
+beforeEach(() => {
+  stopTapClock();
+  resetStore();
+});
 
 describe('the card for one mechanic', () => {
   it.each<[number, Mechanic[], string, RegExp]>([
@@ -94,7 +95,7 @@ describe('the card for one mechanic', () => {
     open(61);
     const backdrop = screen.getByRole('dialog').parentElement;
     if (!backdrop) throw new Error('expected a backdrop around the card');
-    await waitForTaps();
+    passDoubleTap();
     await userEvent.click(screen.getByText('New mechanic'));
     expect(seen()).toEqual([]);
     await userEvent.click(backdrop);

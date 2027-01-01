@@ -5,6 +5,7 @@ import { GameScreen } from '../GameScreen/GameScreen';
 import { useGameStore } from '../../store/gameStore';
 import { board } from '../../test/board';
 import { playBoard, resetStore } from '../../test/store';
+import { passDoubleTap, stopTapClock } from '../../test/taps';
 
 const store = () => useGameStore.getState();
 const tube = (n: number) => screen.getByRole('button', { name: new RegExp(`^bottle ${n},`) });
@@ -17,6 +18,7 @@ const marked = () =>
     .map(Number);
 
 beforeEach(() => {
+  stopTapClock();
   // jsdom has no layout to observe.
   vi.stubGlobal(
     'ResizeObserver',
@@ -96,7 +98,7 @@ it('Skip goes to level 1, focuses its board, and ignores the second tap of a dou
   await userEvent.click(tube(1));
   expect(tube(1)).toHaveAttribute('aria-pressed', 'false');
   expect(screen.getByRole('group', { name: 'Board' })).toHaveFocus();
-  await new Promise((resolve) => setTimeout(resolve, 450));
+  passDoubleTap();
   await userEvent.click(tube(1));
   expect(tube(1)).toHaveAttribute('aria-pressed', 'true');
 });
