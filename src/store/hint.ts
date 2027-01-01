@@ -17,7 +17,7 @@ import type { GameStore } from './gameStore';
  * 63 to 75 MB for this many nodes, and a phone ends a page that uses too much. A computer needed up to
  * 4.4 s for them, so {@link HINT_TIMEOUT_MS} bounds the wait on a slower device.
  */
-const HINT_NODE_BUDGET = 200_000;
+export const HINT_NODE_BUDGET = 200_000;
 
 /**
  * How long a player waits for a hint at most. Around ten seconds is the usual limit for holding

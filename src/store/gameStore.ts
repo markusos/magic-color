@@ -52,9 +52,11 @@ import {
   levelFields,
   pendingLevelFields,
   type Pour,
+  rewindTo,
 } from './attempt';
 import { createAutoSolve } from './autoSolve';
 import { createHint, type HintUnavailableReason } from './hint';
+import { createRescue, type RescueResult } from './rescue';
 import { askToKeepStorage } from '../persistStorage';
 import { clearOwnedStorage } from '../storage';
 
@@ -131,9 +133,9 @@ export interface GameStore {
    */
   hint: HintMove | null;
   /**
-   * Whether a hint was taken this attempt — a hinted solve is capped to 1 star (no 3★ for a board you
-   * were shown the line on). Sticks across undos (so undoing the hinted move can't launder the
-   * penalty) and only resets on a fresh board / restart.
+   * Whether the player took help in this attempt: a hint, or "Go Back" at a dead end. Both show what the
+   * solver knows, so the solve is capped to 1 star. Sticks across undos (so undoing the hinted move can't
+   * launder the penalty) and only resets on a fresh board / restart.
    */
   hintUsed: boolean;
   /**
@@ -150,6 +152,10 @@ export interface GameStore {
   hintUnavailable: boolean;
   /** Why the last hint request gave no move, or null while {@link hintUnavailable} is false. */
   hintUnavailableReason: HintUnavailableReason | null;
+  /** True while {@link goBack} searches for a board that can still be won. */
+  rescuing: boolean;
+  /** What the last {@link goBack} gave, for its message. Cleared by the next board change. */
+  rescueResult: RescueResult | null;
   /**
    * True while an auto-solve run is in progress (admin/E4) — drives a "solving…" spinner on the game
    * screen. The per-move solve runs off-thread in the hint worker (so it never freezes the page), and
@@ -293,6 +299,16 @@ export interface GameStore {
   /** Dismiss the transient "no hint" popover early (the UI also auto-fades it after 2s). */
   dismissHintUnavailable: () => void;
   /**
+   * At a dead end, search this attempt for the last board that can still be won, and put it back in play
+   * (see `./rescue`). Going back costs the same as the undos, and caps the attempt to 1 star. If the first
+   * pour was the mistake, this is a free restart. Without a proof in time, nothing changes.
+   */
+  goBack: () => void;
+  /** End a running {@link goBack} search, for example when the player leaves the screen. */
+  cancelGoBack: () => void;
+  /** Dismiss the message of the last {@link goBack}. */
+  dismissRescueResult: () => void;
+  /**
    * Admin/testing (E4): play the board to completion, applying the optimal next move at a fixed
    * interval so the solution is visible move by move. Each move is solved off-thread in the hint
    * worker (with a per-move timeout) so a slow board never freezes the page. The win is recorded
@@ -328,17 +344,19 @@ const initGame: StateCreator<GameStore> = (set, get) => {
   /**
    * Commit a new board: set the synchronously-known status, and on a win let the active mode record
    * whatever it keeps (see {@link MODES}). EVERY board change comes through here (a pour, an undo, a
-   * restart, a fresh board), so this is where a pending hint for the old board is cancelled.
+   * restart, a fresh board), so this is where a pending hint or "Go Back" search for the old board is
+   * cancelled.
    */
   const commit = (change: Pick<GameStore, 'current'> & Partial<GameStore>) => {
     hintCtl.cancel();
+    rescueCtl.cancel();
     const { current, hidden, funnels, ice } = { ...get(), ...change };
     // Record every committed board into the core's visited registry (inserts are idempotent,
     // so undo targets are fine), then derive status — F6: one core call; the stuck check
     // consults the same registry internally.
     wasmStuck.visit(current);
     const status = deriveStatus(current, { hidden, funnels, ice });
-    set({ status, ...change });
+    set({ status, rescueResult: null, ...change });
 
     if (status === 'won') {
       MODES[get().mode].recordWin();
@@ -355,11 +373,18 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     commit({ ...fields, boardNonce: get().boardNonce + 1 });
   };
 
+  /** Deal the level again, as a new attempt. */
+  const restart = (fields: Partial<GameStore> = {}) => {
+    autoSolver.stop();
+    startAttempt({ ...boardFields(get(), { shuffle: true }), ...fields });
+  };
+
   // Off-thread solver orchestration lives in its own controllers (H1): auto-solve owns its run
-  // generation + timers; hint owns its in-flight guard + spinner. Auto-solve is created first because
+  // generation + timers; hint owns its in-flight guard + spinner; rescue owns the "Go Back" search, which
+  // runs only at a dead end, where the other two cannot start. Auto-solve is created first because
   // the hint controller cancels it (a hint and an auto-solve must not fight over the shared worker),
   // and the `autoSolve` action below cancels the hint in turn. Every path that takes over the board ends
-  // both: `commit` and `beginLoad` cancel the hint, and the takeover paths stop the auto-solve run
+  // them: `commit` and `beginLoad` cancel the hint and the rescue, and the takeover paths stop the auto-solve run
   // (`commit` itself must not, because the run commits its own pours).
   const autoSolver = createAutoSolve({ get, set, applyPour });
   const hintCtl = createHint({
@@ -368,6 +393,7 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     recordHint: () => campaign.recordHint(),
     stopAutoSolve: autoSolver.stop,
   });
+  const rescueCtl = createRescue({ get, set, commit, restart });
 
   // Identifies the newest board load. A deferred load holds the value it started with, and a different
   // value means that a newer load (deferred or immediate) replaced it.
@@ -406,6 +432,7 @@ const initGame: StateCreator<GameStore> = (set, get) => {
   const beginLoad = (pending: Partial<GameStore>, apply: () => void) => {
     autoSolver.stop(); // the outgoing board is gone — don't let a run apply another move to it
     hintCtl.cancel(); // ...or a hint describe it
+    rescueCtl.cancel(); // ...or a rescue replace it
     // While a load runs, the store holds no usable board. Keep the snapshot from before the first one.
     if (!get().loading) beforeLoad = get();
     set({ loading: true, status: 'playing', ...clearedAttempt(), ...pending });
@@ -820,34 +847,25 @@ const initGame: StateCreator<GameStore> = (set, get) => {
 
     undo: () => {
       autoSolver.stop();
-      const { history, hiddenHistory, moves } = get();
+      const { history } = get();
       if (history.length === 0) return;
-      const previous = history[history.length - 1]!;
       // Undo rewinds the board but NOT the rating: `undos` keeps climbing (it counts toward the
       // star score), and `visited` stays monotonic so re-treading the same branch still reads as
-      // circling. `visited` already holds `previous`, so the rewound board is never falsely `stuck`.
-      commit({
-        current: previous,
-        history: history.slice(0, -1),
-        hiddenHistory: hiddenHistory.slice(0, -1),
-        hidden: hiddenHistory[hiddenHistory.length - 1]!,
-        moves: moves.slice(0, -1),
-        undos: get().undos + 1,
-        selected: null,
-        hint: null,
-      });
+      // circling. `visited` already holds the board before, so it is never falsely `stuck`.
+      commit(rewindTo(get(), history.length - 1));
     },
 
-    restart: () => {
-      autoSolver.stop();
-      startAttempt(boardFields(get(), { shuffle: true }));
-    },
+    restart: () => restart(),
 
     requestHint: () => {
       if (get().mode !== 'guide') hintCtl.request();
     },
 
     dismissHintUnavailable: hintCtl.dismissUnavailable,
+
+    goBack: rescueCtl.request,
+    cancelGoBack: rescueCtl.cancel,
+    dismissRescueResult: () => set({ rescueResult: null }),
 
     autoSolve: () => {
       hintCtl.cancel();
