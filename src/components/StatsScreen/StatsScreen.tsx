@@ -1,8 +1,7 @@
 import { useMemo } from 'react';
-import { CalendarDays, ChevronLeft, Star, Trophy, Flag, Flame, Lightbulb } from 'lucide-react';
+import { CalendarDays, Star, Trophy, Flag, Flame, Lightbulb } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
-import { navigate } from '../../useHashRoute';
-import corner from '../CornerButton.module.css';
+import { ScreenHeader } from '../ScreenHeader/ScreenHeader';
 import styles from './StatsScreen.module.css';
 
 /**
@@ -20,16 +19,7 @@ export function StatsScreen() {
 
   return (
     <div className={styles.screen}>
-      <header className={styles.header}>
-        <button
-          className={`${corner.button} ${corner.left}`}
-          onClick={() => navigate('home')}
-          aria-label="Back"
-        >
-          <ChevronLeft size={26} strokeWidth={2} aria-hidden />
-        </button>
-        <h1 className={styles.title}>Stats</h1>
-      </header>
+      <ScreenHeader title="Stats" />
 
       <div className={styles.body}>
         <div className={styles.cards}>
