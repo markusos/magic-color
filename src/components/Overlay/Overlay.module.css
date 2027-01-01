@@ -96,11 +96,12 @@
 }
 
 /* One line stays free, so the panel does not jump when the text comes. It is the last line of the panel, and
-   most of it uses the padding below, so that the empty line leaves no gap. */
+   most of it uses the padding below, so that the empty line leaves no gap. The padding does not grow with
+   the text size, so the margin has a limit. */
 .shareStatus,
 .searchStatus {
   min-height: 1.5em;
-  margin-bottom: -1.25em;
+  margin-bottom: max(-1.25em, -20px);
   line-height: 1.5;
   color: var(--text);
 }

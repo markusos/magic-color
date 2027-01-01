@@ -29,6 +29,16 @@ test('a dead end on a small phone offers a way back, and the real solver finds i
   await expect(goBack).toBeInViewport({ ratio: 1 });
   await expect(page.getByText('This attempt then earns 1 star at most.')).toBeInViewport({ ratio: 1 });
 
+  // The free line for the status text stays in the panel, also with large text.
+  const dialog = page.getByRole('dialog', { name: 'No moves left' });
+  const scrollRange = () => dialog.evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(await scrollRange()).toBe(0);
+  await page.setViewportSize({ width: 320, height: 1400 });
+  const largeText = await page.addStyleTag({ content: 'html { font-size: 32px; }' });
+  expect(await scrollRange()).toBe(0);
+  await largeText.evaluate((el) => (el as HTMLElement).remove());
+  await page.setViewportSize({ width: 320, height: 568 });
+
   await goBack.click();
   await expect(page.getByText('You can win from here.')).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('dialog')).toHaveCount(0);

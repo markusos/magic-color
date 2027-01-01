@@ -61,8 +61,10 @@
 /* Labeled on/off setting row (Sound, Haptics), styled as a card like the install block. */
 /* Slider rows share the toggle row's card treatment (see ToggleRow.module.css) — the two sit in the
    same group and must line up — but own their own rule now that the switch lives in its own module. */
+/* With large text, the slider moves to its own line. */
 .sliderRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
@@ -82,8 +84,9 @@
 /* Volume slider: a pill track (filled with an inline gradient set per value in Settings.tsx) and a
    round accent thumb. Cross-browser thumb styling needs both the WebKit and Firefox pseudo-elements. */
 .range {
-  width: 150px;
+  flex: 1 1 120px;
   min-width: 0;
+  max-width: 150px;
   height: 6px;
   margin: 0;
   border-radius: 999px;
