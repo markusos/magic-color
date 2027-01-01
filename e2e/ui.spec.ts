@@ -60,6 +60,24 @@ test('corner and dismiss buttons have a 44 px hit area', async ({ page }) => {
   await expect.poll(() => missesAround(page.getByRole('button', { name: 'Close' }))).toEqual([]);
 });
 
+test('the smallest phone keeps the button icons whole and the pattern tip short', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await resumeAt(page, 181);
+  await page.goto('/');
+  const tip = page.getByRole('complementary', { name: 'Color Patterns tip' });
+  // The text had only a narrow column beside the button, and the tip grew to 131 px.
+  const text = await tip.getByText('Hard to tell colors apart?').boundingBox();
+  const enable = await tip.getByRole('button', { name: 'Enable' }).boundingBox();
+  expect(enable?.y).toBeGreaterThan((text?.y ?? 0) + (text?.height ?? 0));
+  expect(text?.height).toBeLessThan(40);
+
+  await page.goto('/#/play');
+  for (const name of ['Undo', 'Hint', 'Restart']) {
+    const icon = page.getByRole('button', { name, exact: true }).locator('svg');
+    expect(await icon.evaluate((el) => el.getBoundingClientRect().width)).toBe(18);
+  }
+});
+
 test('a short landscape screen reaches all of Home and of the help text', async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 375 });
   await resumeAt(page, 181);

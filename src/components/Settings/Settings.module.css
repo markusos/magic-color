@@ -65,6 +65,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
   background: var(--panel);
   border: 0.5px solid var(--panel-border);
@@ -72,6 +73,7 @@
 }
 
 .sliderLabel {
+  flex: none;
   font-size: 1rem;
   font-weight: 600;
   color: var(--text);
@@ -80,8 +82,8 @@
 /* Volume slider: a pill track (filled with an inline gradient set per value in Settings.tsx) and a
    round accent thumb. Cross-browser thumb styling needs both the WebKit and Firefox pseudo-elements. */
 .range {
-  flex-shrink: 0;
   width: 150px;
+  min-width: 0;
   height: 6px;
   margin: 0;
   border-radius: 999px;
@@ -130,6 +132,7 @@
 }
 
 .hint {
+  text-wrap: balance;
   margin: 0;
   padding: 0 var(--space-1);
   font-size: 0.85rem;
