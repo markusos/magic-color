@@ -20,6 +20,7 @@ async function getStuck(page: Page) {
 }
 
 test('a dead end on a small phone offers a way back, and the real solver finds it', async ({ page }) => {
+  test.slow(); // a busy machine took 21 s of the default 30 s, and once all of them
   await page.setViewportSize({ width: 320, height: 568 });
   await getStuck(page);
 
