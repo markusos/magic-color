@@ -89,8 +89,7 @@ fn cutoffs_for(level: &GeneratedLevel, overlays: &OverlaySet) -> StarCutoffs {
 }
 
 /// Coarse-to-fine best-of-N — port of `pickBest`, draw-for-draw and sort-for-sort (stable
-/// finalist ordering, single-slot assignment). `None` when every salted pool comes up empty
-/// (the JS side then falls back to its light generator).
+/// finalist ordering, single-slot assignment). `None` when every salted pool comes up empty.
 pub fn pick_best(plan: &LivePlan, target: f64, config: &LiveConfig) -> Option<LivePick> {
     for salt in 0..8u32 {
         let pool_seed = if salt == 0 {
