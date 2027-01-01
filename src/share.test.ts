@@ -37,10 +37,11 @@ describe('shareOrCopy', () => {
     expect(copy).toHaveBeenCalledWith('Sort the colors.\nhttps://example.test/');
   });
 
-  it('does NOT copy when the user cancels the native share (AbortError)', async () => {
-    (navigator as { share?: unknown }).share = vi
-      .fn()
-      .mockRejectedValue(new DOMException('cancelled', 'AbortError'));
+  it.each([
+    ['the user cancels the native share', 'AbortError'],
+    ['the share sheet is already open', 'InvalidStateError'],
+  ])('does NOT copy when %s (%s)', async (_, name) => {
+    (navigator as { share?: unknown }).share = vi.fn().mockRejectedValue(new DOMException('no', name));
     const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
 
     expect(await shareOrCopy(data)).toBe('cancelled');
