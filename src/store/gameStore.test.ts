@@ -389,6 +389,21 @@ describe('daily challenge mode', () => {
     }
   });
 
+  it("a win on yesterday's board after the UTC rollover does not count as solved today", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2025-03-15T00:30:00Z'));
+      playBoard(onePourFromWin(), { mode: 'daily', dailyKey: '2025-03-14', optimal: 1, twoStarMax: 3 });
+      store().tapBottle(1);
+      store().tapBottle(0);
+      expect(store().status).toBe('won');
+      expect(store().dailyResult).toBeNull();
+      expect(store().dailyStreak).toBe(1); // the win still counts for the day of its board
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('nextLevel is a no-op in daily mode (the win overlay offers Share/Home instead)', () => {
     store().loadLevel(1); // back to a known baked board
     useGameStore.setState({ mode: 'daily', dailyKey: todayKey() });

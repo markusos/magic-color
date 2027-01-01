@@ -588,13 +588,14 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     },
 
     daily: {
-      // Record today's result (best kept) and refresh the streak. No per-level/campaign record.
+      // Keep the best result for the day of the BOARD, which can be yesterday after 00:00 UTC. Then
+      // read today's fields again. No per-level/campaign record.
       recordWin: () => {
         const { dailyKey } = get();
         if (!dailyKey) return;
         const { score, stars } = attemptResult();
-        const record = campaign.recordDaily(dailyKey, stars, score);
-        set({ dailyResult: record, dailyStreak: campaign.dailyStreak(todayKey()) });
+        campaign.recordDaily(dailyKey, stars, score);
+        refreshDaily();
       },
       // One board per day — there is no "next" (the win overlay offers Share / Home instead).
       next: () => {},
