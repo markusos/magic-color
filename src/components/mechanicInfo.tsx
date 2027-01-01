@@ -16,7 +16,8 @@ export interface MechanicInfo {
 export const MECHANIC_INFO: Record<Mechanic, MechanicInfo> = {
   hidden: {
     title: 'Hidden Colors',
-    blurb: "Dark cells hide a color. Pour on top to reveal what's underneath, then plan around it.",
+    blurb:
+      'Dark cells hide a color. Pour away the colors above a dark cell to reveal it, then plan around it.',
     Icon: EyeOff,
   },
   funnel: {
@@ -28,7 +29,7 @@ export const MECHANIC_INFO: Record<Mechanic, MechanicInfo> = {
   ice: {
     title: 'Deep Freeze',
     blurb:
-      'Frozen tubes are locked. Finish the color on the ice badge to thaw the tube and free what it holds.',
+      "Frozen layers can't be poured out. Finish the color on the ice badge in another tube to thaw them.",
     Icon: Snowflake,
   },
 };

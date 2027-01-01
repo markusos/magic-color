@@ -31,6 +31,12 @@ describe('ChapterIntro visibility', () => {
     expect(screen.getByText('Hidden Colors')).toBeInTheDocument();
   });
 
+  // A pour ON TOP covers the dark cell. Only a pour out of the tube reveals it (core/src/hidden.rs).
+  it('tells the player to pour the covering colors away', () => {
+    render(<ChapterIntro />);
+    expect(screen.getByText(/pour away the colors above a dark cell/i)).toBeInTheDocument();
+  });
+
   it('does not show for the base game (chapter 0)', () => {
     setState({ level: 1 });
     render(<ChapterIntro />);
