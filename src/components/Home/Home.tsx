@@ -125,8 +125,8 @@ export function Home() {
               >
                 <CalendarDays size={20} strokeWidth={2} aria-hidden />
                 {dailyStreak > 0 && (
-                  <span className={styles.dailyMeta}>
-                    <Flame size={14} strokeWidth={2.5} aria-hidden />
+                  <span className={styles.streak}>
+                    <Flame size={12} strokeWidth={2.5} aria-hidden />
                     {dailyStreak}
                   </span>
                 )}

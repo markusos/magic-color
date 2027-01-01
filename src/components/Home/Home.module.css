@@ -140,6 +140,15 @@
 
 .daily {
   flex: 1;
+  gap: var(--space-1);
+  padding: var(--space-3);
+}
+
+/* The streak goes below the icon, because the row is only 256 px wide on the smallest phone. */
+.calendar {
+  flex-direction: column;
+  min-width: 56px;
+  padding: var(--space-1) var(--space-2);
 }
 
 .daily,
@@ -147,9 +156,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  padding: var(--space-3) var(--space-4);
+  min-height: 48px;
   font-size: 1rem;
   font-weight: 500;
   color: var(--text);
@@ -173,6 +180,16 @@
   font-weight: 600;
   color: var(--accent);
   background: rgba(255, 183, 3, 0.15);
+}
+
+.streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
 }
 
 /* A text link for the few players who need it. It must not compete with Play. */

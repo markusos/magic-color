@@ -55,9 +55,15 @@
   background: transparent;
 }
 
-.arrow[aria-disabled='true'] {
-  opacity: 0.3;
+.arrow[aria-disabled='true'],
+.arrow[aria-disabled='true']:hover:not(:disabled) {
+  background: transparent;
   cursor: default;
+}
+
+/* Only the icon is dim: the focus ring must stay clear. */
+.arrow[aria-disabled='true'] svg {
+  opacity: 0.3;
 }
 
 .week,
