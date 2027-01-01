@@ -60,7 +60,7 @@ test('corner and dismiss buttons have a 44 px hit area', async ({ page }) => {
   await expect.poll(() => missesAround(page.getByRole('button', { name: 'Close' }))).toEqual([]);
 });
 
-test('the smallest phone keeps the button icons whole, the pattern tip short and the sliders usable', async ({ page }) => {
+test('the smallest phone keeps the icons whole, the tip short and the sliders usable', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await resumeAt(page, 181);
   await page.goto('/');
