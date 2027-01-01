@@ -73,17 +73,23 @@ export function knownMechanics(
 interface OnboardingStore extends Onboarding {
   /** Record that the player closed a card with these mechanics. */
   markSeen: (mechanics: readonly Mechanic[]) => void;
+  /** Record that the player won or skipped the guided first board. */
+  finishGuide: () => void;
   /** Forget everything in memory, for "Start Over". The caller clears the storage, as for the settings. */
   reset: () => void;
 }
 
-export const useOnboarding = create<OnboardingStore>((set, get) => ({
-  ...load(),
-  markSeen: (mechanics) => {
+export const useOnboarding = create<OnboardingStore>((set, get) => {
+  const add = (news: Partial<Onboarding>) => {
     // Read first: another tab can have written since.
-    const record = merge(merge(get(), read()), { ...NOTHING, seenMechanics: mechanics });
+    const record = merge(merge(get(), read()), { ...NOTHING, ...news });
     set(record);
     write(record);
-  },
-  reset: () => set(NOTHING),
-}));
+  };
+  return {
+    ...load(),
+    markSeen: (seenMechanics) => add({ seenMechanics }),
+    finishGuide: () => add({ guideDone: true }),
+    reset: () => set(NOTHING),
+  };
+});

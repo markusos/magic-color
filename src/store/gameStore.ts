@@ -26,6 +26,7 @@ import {
   type LoadedLevel,
   resetLiveGenerator,
 } from '../game/levelLoader';
+import { GUIDE_LEVEL } from '../game/guideBoard';
 import type { LiveProvenance } from '../game/provenance';
 import { type DailyRecord, todayKey } from '../game/daily';
 import { mechanicsForLevel, phaseForLevel } from '../game/progression';
@@ -40,7 +41,7 @@ import { createCampaign, type WriteOutcome } from './campaign';
 import { PROGRESS_KEY } from './progress';
 import { useOnboarding } from './onboarding';
 import { useSettings } from './settings';
-import type { CampaignStats } from './progressStats';
+import { type CampaignStats, isNewPlayer } from './progressStats';
 import { deferAfterPaint } from './deferAfterPaint';
 import { feedback } from '../audio/feedback';
 import {
@@ -59,8 +60,11 @@ import { clearOwnedStorage } from '../storage';
 
 export type { GameStatus };
 
-/** Campaign play (the numbered track), the post-campaign "Random" challenge, or the daily challenge. */
-export type GameMode = 'campaign' | 'endless' | 'daily';
+/**
+ * Campaign play (the numbered track), the post-campaign "Random" challenge, the daily challenge, or the
+ * guided first board. The guide is outside the campaign and keeps no record.
+ */
+export type GameMode = 'campaign' | 'endless' | 'daily' | 'guide';
 
 /** Upper bound for the admin level-unlock hatch (see `unlockUpTo`) — the full baked campaign. */
 const MAX_UNLOCK_LEVEL = BAKED_LEVEL_COUNT;
@@ -212,7 +216,7 @@ export interface GameStore {
   campaignComplete: boolean;
   /** Best star rating per reached level, for the level selector. */
   levelStars: Record<number, Stars>;
-  /** Campaign vs. post-campaign "Random" play. */
+  /** What kind of board is in play. */
   mode: GameMode;
   /** Consecutive random-board wins in the current endless session (0 in campaign mode). */
   endlessStreak: number;
@@ -228,9 +232,16 @@ export interface GameStore {
   /** Load a specific level into play (regenerates its board) and persist it as reached. */
   loadLevel: (level: number) => void;
   /**
-   * Advance: next campaign level, the random mode after the last campaign level, or a fresh random board
-   * in endless mode. Does nothing unless the board is won, so a second tap on the win panel (which still
-   * shows while it animates out) cannot skip a level.
+   * "Play" and "Continue" on Home: keep the board if it is the frontier level, else load that level. A
+   * player with no progress gets the guided board first, unless a level 1 with pours is in play.
+   */
+  continueCampaign: () => void;
+  /** Leave the guided board for level 1. It does not show again. */
+  skipGuide: () => void;
+  /**
+   * Advance: next campaign level, the random mode after the last campaign level, a fresh random board in
+   * endless mode, or level 1 after the guided board. Does nothing unless the board is won, so a second tap
+   * on the win panel (which still shows while it animates out) cannot skip a level.
    */
   nextLevel: () => void;
   /** Start the post-campaign "Play Random" mode (resets the current streak). */
@@ -275,7 +286,8 @@ export interface GameStore {
   /**
    * Surface one next pour toward a win and pulse those two tubes. Computed on demand, or taken from
    * {@link opening} (no solver kept running). Does nothing when the board isn't in play or a request
-   * already runs. A board change cancels a pending request: no pulse, no star cap, no tally.
+   * already runs, and on the guided board, which marks the pour itself. A board change cancels a pending
+   * request: no pulse, no star cap, no tally.
    */
   requestHint: () => void;
   /** Dismiss the transient "no hint" popover early (the UI also auto-fades it after 2s). */
@@ -330,7 +342,7 @@ const initGame: StateCreator<GameStore> = (set, get) => {
 
     if (status === 'won') {
       MODES[get().mode].recordWin();
-      askToKeepStorage(); // now there is a record to keep
+      if (get().mode !== 'guide') askToKeepStorage(); // now there is a record to keep
     }
   };
 
@@ -446,6 +458,22 @@ const initGame: StateCreator<GameStore> = (set, get) => {
       best: null, // the daily has no per-level best/stars
       bestStars: null,
     });
+  };
+
+  /** Commit the guided first board. It needs no generation, so it shows at once. */
+  const startGuide = () => installBoard(GUIDE_LEVEL, { mode: 'guide', best: null, bestStars: null });
+
+  const needsGuide = () => !useOnboarding.getState().guideDone && isNewPlayer(campaign.stats());
+
+  const continueCampaign = () => {
+    const { mode, level, moves, undos } = get();
+    const onFrontier = mode === 'campaign' && level === campaign.furthest;
+    const played = moves.length + undos > 0;
+    if (needsGuide() && !(onFrontier && played)) {
+      if (mode !== 'guide') startGuide();
+      return;
+    }
+    if (!onFrontier) loadLevel(campaign.furthest);
   };
 
   /** A fresh 32-bit seed for a random board. */
@@ -618,6 +646,13 @@ const initGame: StateCreator<GameStore> = (set, get) => {
         beginLoad({}, () => applyDaily(key));
       },
     },
+
+    guide: {
+      // No record of any kind. The guide is only marked as done.
+      recordWin: () => useOnboarding.getState().finishGuide(),
+      next: () => loadLevel(1),
+      reload: startGuide,
+    },
   };
 
   /** Show the wiped progress: default settings and no seen cards (in memory), no daily result, and level 1. */
@@ -628,8 +663,12 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     loadLevel(1);
   };
 
-  /** Show progress that did not come from the attempt in play. The board and the attempt stay. */
+  /**
+   * Show progress that did not come from the attempt in play. The board and the attempt stay. Only the
+   * guided board goes, because it is not for a player with progress.
+   */
   const showProgress = () => {
+    if (get().mode === 'guide' && !isNewPlayer(campaign.stats())) loadLevel(campaign.furthest);
     const { mode, level } = get();
     set({ ...progressMirror(), ...(mode === 'campaign' ? campaign.recordFor(level) : {}) });
     refreshDaily();
@@ -673,6 +712,11 @@ const initGame: StateCreator<GameStore> = (set, get) => {
     dailyStreak: campaign.dailyStreak(todayKey()),
 
     loadLevel,
+    continueCampaign,
+    skipGuide: () => {
+      useOnboarding.getState().finishGuide();
+      loadLevel(1);
+    },
     nextLevel: () => {
       if (get().status !== 'won') return;
       MODES[get().mode].next();
@@ -799,7 +843,9 @@ const initGame: StateCreator<GameStore> = (set, get) => {
       startAttempt(boardFields(get(), { shuffle: true }));
     },
 
-    requestHint: hintCtl.request,
+    requestHint: () => {
+      if (get().mode !== 'guide') hintCtl.request();
+    },
 
     dismissHintUnavailable: hintCtl.dismissUnavailable,
 
