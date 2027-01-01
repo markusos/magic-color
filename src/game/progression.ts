@@ -5,26 +5,20 @@
  * curve (`targetPercentile`), NOT from its tube count. Board *shape* is just variety —
  * small/tall/medium/large all appear across a chapter, mixed within each difficulty band.
  *
- * Levels 1..N are **pre-baked** offline (`scripts/build-levels.ts` → `levels.data.ts`) by generating
- * a big pool across all shapes (the `SHAPES` menu), scoring each by a size-normalized difficulty
+ * Levels 1..N are **pre-baked** offline (the Rust bake in `core/src/bin/bake.rs` → `levels.data.ts`) by
+ * generating a big pool across all shapes (the `SHAPES` menu), scoring each by a size-normalized difficulty
  * score, and assigning boards to the curve. Past the baked range (the plateau tail) and for the
  * endless mode, boards are generated live from the shape menu at high difficulty.
  *
- * Everything here feeds the bake's board OUTPUT, so the staleness guard (`scripts/levelVersion.ts`)
- * hashes this file. The runtime LOADING path (`getLevel`, the live generator, baked deserialization)
- * lives in `levelLoader.ts` so that tuning it does NOT force a re-bake.
+ * The bake reads the twin of this file, `core/src/progression.rs`, and live boards read this one. So
+ * change both together: `progression.contract.test.ts` compares the densities and the curve, but not
+ * the shapes. No staleness guard hashes this file. The runtime LOADING path (`getLevel`,
+ * the live generator, baked deserialization) lives in `levelLoader.ts`.
  */
-import { DEFAULT_CAPACITY } from './palette';
 import type { FunnelGrid } from './funnels';
 import type { HiddenGrid } from './hidden';
 import type { IceGrid } from './ice';
-import {
-  difficultyForPercentile,
-  type Difficulty,
-  type GeneratedLevel,
-  type Mechanic,
-  type ParMode,
-} from './types';
+import { difficultyForPercentile, type Difficulty, type GeneratedLevel, type Mechanic } from './types';
 
 /** A board footprint the bake draws candidates from. `family` groups shapes for variety rotation. */
 export interface Shape {
@@ -114,7 +108,8 @@ export type MechanicDensity = Record<Mechanic, number>;
  * The endless "Play Random" mode uses the BALANCED profile (no signature) so it samples all mechanics
  * evenly. Values feed the compute* functions as their `prob`. Eligibility differs per mechanic, so equal
  * probs are NOT equal coverage (ice eligibility is narrowest) — these are tuned against how the chapters
- * actually read. Tunable knobs; changing any of them forces a re-bake.
+ * actually read. Tunable knobs: change the Rust twin too. Committed boards keep the
+ * densities of their bake.
  */
 const SIGNATURE_DENSITY: MechanicDensity = { hidden: 0.7, funnel: 0.62, ice: 0.8 };
 // `hidden` is applied per-CELL across every tube, so the same probability lands on far more tubes than
@@ -179,15 +174,8 @@ export function seedForLevel(level: number, salt = 0): number {
   return xmur3(`magic-color:L${level}:${salt}`);
 }
 
-/** Par floor for a level: reject trivial boards, ramping mildly across the chapter. */
-function parFloorFor(colors: number, posInChapter: number): number {
-  const base = Math.round(colors * 1.3);
-  const ramp = Math.round((posInChapter / CHAPTER_LEN) * colors * 0.8);
-  return base + ramp;
-}
-
 /**
- * Offline-bake difficulty curve (consumed by `scripts/build-levels.ts`, not the runtime).
+ * The difficulty curve. Live tail levels and the phase labels use it here, and the bake uses its Rust twin.
  *
  * Returns where a level should sit on the difficulty curve as a PERCENTILE (0..1) of the chapter's
  * scored candidate pool — a self-calibrating target, so we don't predict absolute difficulty. The
@@ -223,7 +211,7 @@ export function phaseForLevel(level: number): Difficulty {
   return difficultyForPercentile(targetPercentile(level));
 }
 
-/** The recipe for generating a level LIVE: a footprint plus chapter/phase, seed, and par knobs. */
+/** The recipe for generating a level LIVE: a footprint plus chapter/phase and seed. */
 export interface LevelPlan {
   level: number;
   chapter: number;
@@ -232,8 +220,6 @@ export interface LevelPlan {
   bottles: number;
   capacity: number;
   seed: number;
-  minPar: number;
-  parMode: ParMode;
   mechanics: readonly Mechanic[];
   /** Per-mechanic application density (see `campaignDensity`/`balancedDensity`). */
   density: MechanicDensity;
@@ -268,7 +254,7 @@ export interface PlayableLevel extends GeneratedLevel {
  * since live levels only occur at/after the plateau where play sits at Hard.
  */
 export function planForLevel(level: number): LevelPlan {
-  const { chapter, pos } = chapterPos(level);
+  const { chapter } = chapterPos(level);
   const shape = LIVE_SHAPES[Math.max(0, Math.floor(level) - 1) % LIVE_SHAPES.length]!;
 
   return {
@@ -279,9 +265,6 @@ export function planForLevel(level: number): LevelPlan {
     bottles: shape.bottles,
     capacity: shape.capacity,
     seed: seedForLevel(level),
-    minPar: parFloorFor(shape.colors, pos),
-    // Exact par only for small, standard-height boards; exact BFS explodes on bigger or taller ones.
-    parMode: shape.bottles <= 6 && shape.capacity <= DEFAULT_CAPACITY ? 'optimal' : 'proxy',
     mechanics: MECHANIC_SETS[chapter]!,
     density: campaignDensity(chapter),
   };

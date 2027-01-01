@@ -2,7 +2,7 @@
  * Pure analysis over the committed bake provenance (`scripts/levels.provenance.json`) for the
  * `scripts/level-report.ts` CLI (Track E2). Kept here — typed and unit-tested beside the other game
  * logic — while the CLI stays a thin formatting/IO shell. Nothing here runs in the app or feeds the
- * bake, so it's outside the `levelVersion.ts` hash and never forces a re-bake.
+ * bake.
  *
  * Two jobs: summarize a single bake (per-chapter score/metric distributions, family mix, exact-optimal
  * rate, monotonicity slips) so a curve is glanceable; and diff two bakes (which levels moved and by how

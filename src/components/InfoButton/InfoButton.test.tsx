@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { InfoButton } from './InfoButton';
@@ -87,6 +87,18 @@ describe('InfoButton', () => {
     render(<InfoButton />);
     expect(screen.getByLabelText('Level inspector')).toBeInTheDocument();
     await userEvent.click(screen.getByLabelText('Hide level inspector'));
+    expect(useSettings.getState().inspectorOpen).toBe(false);
+  });
+
+  // The popover stays on screen for its exit animation, so the second tap of a double tap reaches it.
+  it.each([
+    ['the auto-solve button', () => screen.getByRole('button', { name: 'auto-solve' })],
+    ['the backdrop', () => screen.getByRole('dialog').previousElementSibling!],
+  ])('a double tap on %s closes the inspector and leaves it closed', async (_label, target) => {
+    useSettings.setState({ inspector: true, inspectorOpen: true });
+    useGameStore.setState({ autoSolve: vi.fn() });
+    render(<InfoButton />);
+    await userEvent.dblClick(target());
     expect(useSettings.getState().inspectorOpen).toBe(false);
   });
 });

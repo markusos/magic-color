@@ -59,8 +59,8 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 
 /**
  * Bucket a curve percentile (0..1) into its difficulty label — the shared thirds split behind both
- * the campaign's `phaseForLevel` and the load path's `phaseForTarget`. Pure and bake-irrelevant, so
- * it lives here with the domain types rather than being copied into either module.
+ * the campaign's `phaseForLevel` and the live boards of `levelLoader.ts`. It is pure, so it
+ * lives here with the domain types rather than being copied into either module.
  */
 export function difficultyForPercentile(p: number): Difficulty {
   if (p < 1 / 3) return 'easy';
@@ -75,13 +75,6 @@ export function difficultyForPercentile(p: number): Difficulty {
  */
 export type Mechanic = 'hidden' | 'funnel' | 'ice';
 
-/**
- * How a level's "par" is measured. `optimal` runs the exact (but heavier) BFS — used for the
- * small Easy/Normal boards; `proxy` uses the DFS solution length — cheap, used for big Hard
- * boards where exact BFS risks the node cap.
- */
-export type ParMode = 'optimal' | 'proxy';
-
 /** A concrete, verified-solvable level produced by the generator. */
 export interface GeneratedLevel {
   state: GameState;
@@ -93,9 +86,8 @@ export interface GeneratedLevel {
   /** Length of the stored solution (an upper bound on the optimal move count). */
   minMoves: number;
   /**
-   * The level's "par" — the difficulty signal shown to the player and used by the
-   * generator's par-floor rejection. Equals the exact optimal (ParMode `optimal`) or the
-   * DFS solution length (ParMode `proxy`). Without a par target it's just `minMoves`.
+   * The level's "par", as the core measured it: the exact optimal move count, or the length of the
+   * solution that it found.
    */
   par: number;
   seed: number;

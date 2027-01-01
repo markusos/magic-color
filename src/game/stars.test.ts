@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { starsFor } from './stars';
+import { rateAttempt, starsFor } from './stars';
 
 // optimal = 20 (3★ cutoff), twoStarMax = 23 (2★ ceiling).
 describe('starsFor', () => {
@@ -31,4 +31,20 @@ describe('starsFor', () => {
       prev = s;
     }
   });
+});
+
+describe('rateAttempt', () => {
+  const limits = { optimal: 20, twoStarMax: 23 };
+
+  it.each([
+    { moves: 20, undos: 0, hintUsed: false, score: 20, stars: 3 },
+    { moves: 20, undos: 1, hintUsed: false, score: 21, stars: 2 }, // an undo costs as much as a pour
+    { moves: 20, undos: 4, hintUsed: false, score: 24, stars: 1 },
+    { moves: 20, undos: 0, hintUsed: true, score: 20, stars: 1 }, // a hint caps even a perfect solve
+  ])(
+    'rates $moves moves and $undos undos (hint: $hintUsed) with $stars stars',
+    ({ score, stars, ...attempt }) => {
+      expect(rateAttempt({ ...attempt, ...limits })).toEqual({ score, stars });
+    },
+  );
 });

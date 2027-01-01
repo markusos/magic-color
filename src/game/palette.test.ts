@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PALETTE, DEFAULT_CAPACITY } from './palette';
 import { COLOR_VALUES, PATTERN_FOR, cssColor, patternFor } from '../theme/colors';
@@ -71,14 +71,20 @@ function rustPalette(src: string): string[] {
   return [...block[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
 }
 
-describe('TS ⇔ Rust shared-constants contract (core/src/types.rs)', () => {
+describe('TS ⇔ Rust shared-constants contract (core/src)', () => {
   it('PALETTE matches the Rust core, in exact order', () => {
     expect(rustPalette(readRustTypes())).toEqual([...PALETTE]);
   });
 
   it('DEFAULT_CAPACITY matches the Rust core', () => {
-    const m = readRustTypes().match(/pub const DEFAULT_CAPACITY:\s*u8\s*=\s*(\d+)/);
-    expect(m, 'could not locate `pub const DEFAULT_CAPACITY` in core/src/types.rs').not.toBeNull();
-    expect(Number(m![1])).toBe(DEFAULT_CAPACITY);
+    // Check each definition, so that the one that the generator uses cannot differ unseen.
+    const dir = resolve(process.cwd(), 'core/src');
+    const found = readdirSync(dir)
+      .filter((name) => name.endsWith('.rs'))
+      .flatMap((name) => [
+        ...readFileSync(resolve(dir, name), 'utf8').matchAll(/const DEFAULT_CAPACITY:\s*u8\s*=\s*(\d+)/g),
+      ])
+      .map((match) => Number(match[1]));
+    expect(new Set(found)).toEqual(new Set([DEFAULT_CAPACITY]));
   });
 });

@@ -57,7 +57,7 @@ export function InspectorPanel() {
   const freePour = useSettings((s) => s.freePour);
   const toggleRevealHidden = useSettings((s) => s.toggleRevealHidden);
   const toggleFreePour = useSettings((s) => s.toggleFreePour);
-  const closePopover = useSettings((s) => s.toggleInspectorOpen);
+  const closeInspector = useSettings((s) => s.closeInspector);
 
   // Only campaign levels can be pre-baked; endless/daily boards are always generated live.
   const baked = mode === 'campaign' && hasBakedLevel(level);
@@ -133,7 +133,7 @@ export function InspectorPanel() {
           disabled={status !== 'playing'}
           // Close the popover first so the solve is visible behind it.
           onClick={() => {
-            closePopover();
+            closeInspector();
             autoSolve();
           }}
         >

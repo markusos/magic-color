@@ -1,6 +1,6 @@
 /**
- * The shape of a pre-baked level: the static data committed by `scripts/build-levels.ts` and loaded
- * by `getLevel` (progression.ts) instead of generating on device. Deliberately minimal — the runtime
+ * The shape of a pre-baked level: the static data committed by `scripts/emit-baked-from-rust.ts` and
+ * loaded by `getLevel` (levelLoader.ts) instead of generating on device. Deliberately minimal — the runtime
  * never needs the generator's `solution`/`seed`/`minMoves` (they're used only *during* generation,
  * and collapse into `hidden` + `optimal` here), so we don't ship them. See PLAN.md.
  *

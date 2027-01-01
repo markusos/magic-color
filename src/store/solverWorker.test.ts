@@ -14,8 +14,7 @@ const { getLevel } = await import('../game/levelLoader');
 
 const req = {
   state: board([['ruby', 'sapphire'], ['sapphire', 'ruby'], []], 2),
-  hidden: [[false, false], [false, false], []],
-  overlays: {},
+  overlays: { hidden: [[false, false], [false, false], []], funnels: [null, null, null], ice: [[], [], []] },
   maxNodes: 1000,
 };
 const MOVE = { from: 0, to: 2 };
@@ -181,8 +180,7 @@ describe('a worker that fails', () => {
     solveMove(
       {
         state: hard.state,
-        hidden: hard.hidden,
-        overlays: { funnels: hard.funnels, ice: hard.ice },
+        overlays: hard,
         maxNodes: 200_000,
       },
       LIMIT,

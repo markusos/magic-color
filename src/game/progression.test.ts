@@ -105,11 +105,8 @@ describe('generateForLevel (live generation)', () => {
       expect(lvl.bottles).toBe(plan.bottles);
       expect(lvl.phase).toBe(plan.phase);
       expect(lvl.level).toBe(level);
-      const end = replaySolution(lvl.state, lvl.solution, lvl.hidden, {
-        funnels: lvl.funnels,
-        ice: lvl.ice,
-      });
-      expect(isWonState(end.state, end.hidden, { funnels: lvl.funnels, ice: lvl.ice })).toBe(true);
+      const end = replaySolution(lvl.state, lvl.solution, lvl);
+      expect(isWonState(end.state, { ...lvl, hidden: end.hidden })).toBe(true);
     }
   });
 

@@ -8,7 +8,7 @@
 import { initCoreWasm, wasmHint, type HintWorkerReply, type HintWorkerRequest } from './coreWasm';
 
 self.onmessage = (e: MessageEvent<HintWorkerRequest>) => {
-  const { id, state, hidden, overlays, maxNodes } = e.data;
+  const { id, state, overlays, maxNodes } = e.data;
   void initCoreWasm().then((ok) => {
     if (!ok) {
       // A throw inside a promise does not fire the owner's `onerror`. A throw from a timer does.
@@ -17,7 +17,7 @@ self.onmessage = (e: MessageEvent<HintWorkerRequest>) => {
       });
       return;
     }
-    const result = wasmHint(state, hidden, overlays, maxNodes);
+    const result = wasmHint(state, overlays, maxNodes);
     // Echo the request id so the caller can tell this answer from a superseded solve's.
     (self as unknown as Worker).postMessage({ id, result } satisfies HintWorkerReply);
   });

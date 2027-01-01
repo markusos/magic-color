@@ -5,8 +5,8 @@
  * as per-tube bitmasks; ice as per-tube `(trigger, height)` pairs) and exposes:
  *
  *   - `wasmHint` / `wasmHintMove` — the hint seam, used by the wasm hint worker;
- *   - `wasmStuck` — the stuck-loop check with the visited set held CORE-SIDE (the F3 design
- *     point resolved per F6: canonical keys never cross the boundary — the core owns them);
+ *   - `wasmStuck` — the visited boards of this attempt, held core-side (canonical keys never
+ *     cross the boundary). `wasmBoardView` reads them for its `stuck` status;
  *   - `initCoreWasm` — idempotent async init, safe to fire-and-forget.
  *
  * Wasm calls are SYNCHRONOUS once initialized — this module is used on the main thread (stuck
@@ -16,8 +16,8 @@
  *
  * Entry points split into two groups, and the split is intentional rather than an oversight:
  *
- *   - FAIL SOFT — `wasmStuck.*`, `wasmHint` and `wasmHintMove` return the "unavailable" value (no
- *     verdict / no hint). These are ADVISORY: a missing stuck nudge or hint degrades the experience but
+ *   - FAIL SOFT — `wasmStuck.*` does nothing, and `wasmHint` and `wasmHintMove` return the
+ *     "unavailable" value (no hint). These are ADVISORY: a missing stuck nudge or hint degrades the experience but
  *     leaves a playable board, and under-firing is the safe direction for both.
  *   - THROW — `wasmBoardView`, `wasmPlanTap` and `wasmForcePour`. These are the RULES. Since F6
  *     retired the JS twin there is no second implementation to fall back to, so there is no
@@ -33,7 +33,6 @@ import initWasm, {
   core_version,
   generate_live,
   rng_sample,
-  stuck_check,
   stuck_reset,
   stuck_visit,
   stuck_visited_count,
@@ -42,10 +41,11 @@ import initWasm, {
 import type { FunnelGrid } from './funnels';
 import type { HiddenGrid } from './hidden';
 import type { IceGrid } from './ice';
-import type { Overlays } from './overlays';
+import { emptyOverlays, type OverlaySet } from './mechanics';
 import { PALETTE } from './palette';
+import type { LevelPlan } from './progression';
 import type { Metrics } from './provenance';
-import { toColor, type Color, type GameState, type Move } from './types';
+import { toColor, type Color, type GameState, type Mechanic, type Move } from './types';
 
 /** A suggested pour (source → destination) — the hint contract. Runtime home since F5. */
 export interface HintMove {
@@ -65,8 +65,8 @@ export type HintResult =
 /** A solve request: the board to search and the node budget to spend on it. */
 export interface HintRequest {
   state: GameState;
-  hidden: HiddenGrid;
-  overlays: Overlays;
+  /** Plain data only: a request goes to the worker as a copy. */
+  overlays: OverlaySet;
   maxNodes: number;
 }
 
@@ -156,19 +156,19 @@ function encodeHidden(hidden: HiddenGrid): Uint16Array {
 }
 
 /** Funnel grid → per-tube color bytes. */
-function encodeFunnels(funnels: Overlays['funnels'], bottles: number): Uint8Array {
+function encodeFunnels(funnels: FunnelGrid, bottles: number): Uint8Array {
   const out = new Uint8Array(bottles).fill(NO_COLOR);
-  funnels?.forEach((tint, b) => {
+  funnels.forEach((tint, b) => {
     if (tint != null) out[b] = colorIndex(tint);
   });
   return out;
 }
 
 /** Per-cell ice grid → per-tube (trigger, height) pairs (contiguous-bottom invariant). */
-function encodeIce(ice: Overlays['ice'], bottles: number): Uint8Array {
+function encodeIce(ice: IceGrid, bottles: number): Uint8Array {
   const out = new Uint8Array(bottles * 2).fill(0);
   for (let b = 0; b < bottles; b++) out[b * 2] = NO_COLOR;
-  ice?.forEach((col, b) => {
+  ice.forEach((col, b) => {
     let height = 0;
     for (let i = 0; i < col.length; i++) if (col[i] != null) height = i + 1;
     if (height > 0) {
@@ -184,20 +184,15 @@ function encodeIce(ice: Overlays['ice'], bottles: number): Uint8Array {
  * free it — the single place the 6-part board+overlay encode happens (the four per-action
  * gameplay calls all funnel through here). Callers must not retain the handle past `fn`.
  */
-function withBoard<T>(
-  state: GameState,
-  hidden: HiddenGrid,
-  overlays: Overlays | undefined,
-  fn: (board: Board) => T,
-): T {
+function withBoard<T>(state: GameState, overlays: OverlaySet, fn: (board: Board) => T): T {
   const n = state.bottles.length;
   const board = new Board(
     encodeCells(state),
     n,
     state.capacity,
-    encodeHidden(hidden),
-    encodeFunnels(overlays?.funnels, n),
-    encodeIce(overlays?.ice, n),
+    encodeHidden(overlays.hidden),
+    encodeFunnels(overlays.funnels, n),
+    encodeIce(overlays.ice, n),
   );
   try {
     return fn(board);
@@ -236,16 +231,11 @@ const HINT_OUT_OF_BUDGET = -2;
  * ready, or the boundary cannot encode the board (for example an admin-injected test board with
  * non-palette color ids).
  */
-export function wasmHint(
-  state: GameState,
-  hidden: HiddenGrid,
-  overlays: Overlays | undefined,
-  maxNodes: number,
-): HintResult | null {
+export function wasmHint(state: GameState, overlays: OverlaySet, maxNodes: number): HintResult | null {
   if (!ready) return null;
   let encoded: number;
   try {
-    encoded = withBoard(state, hidden, overlays, (board) => board.hint(maxNodes));
+    encoded = withBoard(state, overlays, (board) => board.hint(maxNodes));
   } catch {
     return null; // unencodable board — "no hint" beats a crash
   }
@@ -254,28 +244,21 @@ export function wasmHint(
 }
 
 /** {@link wasmHint} for a caller that needs only the pour: each other answer is `null`. */
-export function wasmHintMove(
-  state: GameState,
-  hidden: HiddenGrid,
-  overlays: Overlays | undefined,
-  maxNodes: number,
-): HintMove | null {
-  const result = wasmHint(state, hidden, overlays, maxNodes);
+export function wasmHintMove(state: GameState, overlays: OverlaySet, maxNodes: number): HintMove | null {
+  const result = wasmHint(state, overlays, maxNodes);
   return result?.kind === 'move' ? result.move : null;
 }
 
-/** The plan fields the live selection loop needs (a `LevelPlan` slice — no import to avoid a cycle). */
-export interface WasmLivePlan {
-  level: number;
-  colors: number;
-  bottles: number;
-  capacity: number;
-  seed: number;
-  mechanics: readonly string[];
-  density: Record<string, number>;
-}
+/** The plan fields the live selection loop needs. */
+export type WasmLivePlan = Pick<
+  LevelPlan,
+  'level' | 'colors' | 'bottles' | 'capacity' | 'seed' | 'mechanics' | 'density'
+>;
 
-/** What the core's live pick returns — everything `levelLoader.toPlayable` assembles from. */
+/** The bit of each mechanic in the `mechanics_mask` of the core's `generate_live`. */
+const MECHANIC_BITS: Record<Mechanic, number> = { hidden: 1, funnel: 2, ice: 4 };
+
+/** What the core's live pick returns — everything that `levelLoader.ts` builds a live board from. */
 export interface WasmLivePick {
   state: GameState;
   solution: Move[];
@@ -293,8 +276,8 @@ export interface WasmLivePick {
 
 /**
  * The whole coarse-to-fine live selection (`pickBest`) run core-side — Track F3's live-gen
- * seam. `null` when the core isn't ready OR every salted pool came up empty; the caller falls
- * back to the JS path either way.
+ * seam. `null` when the core isn't ready OR every salted pool came up empty. There is no second
+ * generator, so the caller throws and the store reports a failed load.
  */
 export function wasmPickBest(
   plan: WasmLivePlan,
@@ -302,10 +285,7 @@ export function wasmPickBest(
   config: { poolSize: number; finalists: number; fineDeadEndSamples: number },
 ): WasmLivePick | null {
   if (!ready) return null;
-  const mask =
-    (plan.mechanics.includes('hidden') ? 1 : 0) |
-    (plan.mechanics.includes('funnel') ? 2 : 0) |
-    (plan.mechanics.includes('ice') ? 4 : 0);
+  const mask = plan.mechanics.reduce((bits, mechanic) => bits | MECHANIC_BITS[mechanic], 0);
   const picked = generate_live(
     plan.level,
     plan.colors,
@@ -313,9 +293,9 @@ export function wasmPickBest(
     plan.capacity,
     plan.seed >>> 0,
     mask,
-    plan.density.hidden ?? 0,
-    plan.density.funnel ?? 0,
-    plan.density.ice ?? 0,
+    plan.density.hidden,
+    plan.density.funnel,
+    plan.density.ice,
     target,
     config.poolSize,
     config.finalists,
@@ -384,12 +364,8 @@ export function wasmPickBest(
 /** The board snapshot the UI renders from — decoded `core::session::View`. */
 export interface BoardViewSnapshot {
   status: 'playing' | 'won' | 'deadlocked' | 'stuck';
-  /** Per-cell "blocks the run / capping" flags (concealed + still-frozen), current shape. */
-  blocked: boolean[][];
   /** Per-cell still-frozen flags (the ice tint rendering). */
   frozen: boolean[][];
-  /** Legal pour source per tube. */
-  selectable: boolean[];
   /** Finished-tube visual per tube. */
   capped: boolean[];
   /** Legal pour destination per tube from `selected` (all-false without a selection). */
@@ -408,19 +384,16 @@ const STUCK_NODE_BUDGET = 20_000;
  */
 export function wasmBoardView(
   state: GameState,
-  hidden: HiddenGrid,
-  overlays: Overlays | undefined,
+  overlays: OverlaySet,
   selected: number | null,
   checkStuck: boolean,
 ): BoardViewSnapshot {
   if (!ready) throw new Error('[core-wasm] not initialized');
-  return withBoard(state, hidden, overlays, (board) => {
+  return withBoard(state, overlays, (board) => {
     const v = board.view(selected ?? -1, checkStuck ? STUCK_NODE_BUDGET : 0);
     const snapshot: BoardViewSnapshot = {
       status: STATUS_NAMES[v.status]!,
-      blocked: masksToGrid(state.bottles, v.blocked),
       frozen: masksToGrid(state.bottles, v.frozen),
-      selectable: Array.from(v.selectable, (x) => x !== 0),
       capped: Array.from(v.capped, (x) => x !== 0),
       pourTargets: Array.from(v.pour_targets, (x) => x !== 0),
     };
@@ -465,14 +438,13 @@ const decodeTapPour = (
 /** Decide what tapping `i` does (F6) — the core-side `planTap`. */
 export function wasmPlanTap(
   state: GameState,
-  hidden: HiddenGrid,
-  overlays: Overlays | undefined,
+  overlays: OverlaySet,
   selected: number | null,
   i: number,
 ): WasmTapPlan {
   if (!ready) throw new Error('[core-wasm] not initialized');
   const n = state.bottles.length;
-  return withBoard(state, hidden, overlays, (board) => {
+  return withBoard(state, overlays, (board) => {
     const r = board.tap(selected ?? -1, i);
     const out: WasmTapPlan =
       r.kind === 0
@@ -501,7 +473,7 @@ export function wasmForcePour(
 ): { next: GameState; move: Move; revealedHidden: HiddenGrid } | null {
   if (!ready) throw new Error('[core-wasm] not initialized');
   const n = state.bottles.length;
-  return withBoard(state, hidden, undefined, (board) => {
+  return withBoard(state, { ...emptyOverlays(state), hidden }, (board) => {
     const r = board.force_pour(from, to);
     const out = r.kind === 3 ? decodeTapPour(r, state.capacity, n) : null;
     r.free();
@@ -510,9 +482,9 @@ export function wasmForcePour(
 }
 
 /**
- * Core-side stuck-loop detection. Mirrors the store's visited-set lifecycle: `reset` when a
- * board is installed, `visit` after every applied move, `check` when deriving status. All
- * no-ops / non-committal until the wasm is ready — callers keep the JS check as fallback.
+ * The visited boards of this attempt, held core-side: `reset` when a board is installed, `visit`
+ * after each applied move. {@link wasmBoardView} reads them for its `stuck` status. Both do nothing
+ * until the wasm is ready.
  */
 export const wasmStuck = {
   // All fail-soft on unencodable boards (admin-injected fixtures with non-palette ids): a
@@ -532,16 +504,6 @@ export const wasmStuck = {
       stuck_visit(encodeCells(state), state.bottles.length, state.capacity);
     } catch {
       /* untrackable board */
-    }
-  },
-  /** `null` = core not ready or board unencodable (no verdict — treat as "not stuck"). */
-  check(state: GameState, funnels: Overlays['funnels'], maxNodes: number): boolean | null {
-    if (!ready) return null;
-    try {
-      const n = state.bottles.length;
-      return stuck_check(encodeCells(state), n, state.capacity, encodeFunnels(funnels, n), maxNodes);
-    } catch {
-      return null;
     }
   },
   /** Registry size, for diagnostics/tests. */

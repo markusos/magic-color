@@ -3,10 +3,8 @@
  * pre-baked board when one exists (`levels.data.ts`), otherwise a board generated LIVE from the
  * campaign's shape menu (the endless plateau tail and any un-baked fallback).
  *
- * This module is deliberately separate from `progression.ts` (the bake-relevant pure config it imports
- * from). Nothing here feeds the offline bake's board output, so the staleness guard
- * (`scripts/levelVersion.ts`) does NOT hash this file — tuning the live-generation budget or the load
- * path here will not force a re-bake. Keep bake-affecting logic in `progression.ts`.
+ * This module is deliberately separate from `progression.ts`, the pure config that it imports from and
+ * that has a twin in the Rust core. Nothing here feeds the offline bake. Keep shared config out of it.
  *
  * Persistence stores only the level number; baked boards load from data, live ones regenerate.
  */
@@ -28,13 +26,13 @@ import {
   targetPercentile,
 } from './progression';
 import type { LiveProvenance } from './provenance';
-import { difficultyForPercentile, type GameState, toColors } from './types';
+import { difficultyForPercentile, type GameState, type Mechanic, toColors } from './types';
 
 /**
  * A loaded board. For LIVE boards (random/endless, daily, un-baked tail) it carries the difficulty
  * metrics the generator measured while choosing it (`liveProvenance`); baked boards leave it undefined
  * (their committed provenance is looked up separately, on demand). The store mirrors this onto a reactive
- * field for the inspector. Defined here (not in the bake-hashed `progression.ts`) so this stays re-bake-free.
+ * field for the inspector.
  */
 export type LoadedLevel = PlayableLevel & {
   liveProvenance?: LiveProvenance;
@@ -245,6 +243,9 @@ function seedFraction(seed: number, stream: number): number {
   return h / 2 ** 32;
 }
 
+/** The {@link seedFraction} stream of each mechanic's toggle. Another number changes the board of each seed. */
+const TOGGLE_STREAMS: Record<Mechanic, number> = { hidden: 2, funnel: 3, ice: 4 };
+
 /**
  * A one-off board for the post-campaign "Play Random" mode: a hard-shaped footprint (varied by
  * `seed`) at a normal→hard difficulty drawn from the curve, with the hidden-colors mechanic toggled
@@ -260,10 +261,7 @@ export function generateRandomLevel(seed: number): LoadedLevel {
   // board. A BALANCED density (no chapter signature) applies whichever survive at an even moderate rate,
   // so the endless mode samples all mechanics evenly instead of spotlighting one.
   const full = mechanicsForLevel(CHAPTER_LEN * 1_000_000); // clamps to the last defined chapter
-  let mechanics = full;
-  if (seedFraction(seed, 2) >= 0.5) mechanics = mechanics.filter((m) => m !== 'hidden');
-  if (seedFraction(seed, 3) >= 0.5) mechanics = mechanics.filter((m) => m !== 'funnel');
-  if (seedFraction(seed, 4) >= 0.5) mechanics = mechanics.filter((m) => m !== 'ice');
+  const mechanics = full.filter((m) => seedFraction(seed, TOGGLE_STREAMS[m]) < 0.5);
   const plan: LevelPlan = {
     level: 0, // sentinel — random boards are not campaign levels
     chapter: chapterForLevel(CHAPTER_LEN * 1_000_000),
@@ -272,8 +270,6 @@ export function generateRandomLevel(seed: number): LoadedLevel {
     bottles: shape.bottles,
     capacity: shape.capacity,
     seed: seed >>> 0,
-    minPar: 0,
-    parMode: 'proxy',
     mechanics,
     density: balancedDensity(),
   };
@@ -323,8 +319,6 @@ export function generateDailyLevel(key: string): LoadedLevel {
     bottles: shape.bottles,
     capacity: shape.capacity,
     seed,
-    minPar: 0,
-    parMode: 'proxy',
     mechanics: mechanicsForLevel(CAMPAIGN_LENGTH), // full set — a daily showcases every mechanic
     density: balancedDensity(),
   };

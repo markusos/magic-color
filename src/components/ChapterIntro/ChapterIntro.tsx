@@ -1,12 +1,12 @@
 import { useId, type RefObject } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useGameStore } from '../../store/gameStore';
 import { useSettings } from '../../store/settings';
 import { chapterForLevel, signatureMechanic } from '../../game/progression';
 import { chapterName } from '../../game/chapters';
 import { MECHANIC_INFO } from '../mechanicInfo';
-import { ModalBackdrop } from '../ModalBackdrop';
-import { useModalDialog } from '../useModalDialog';
+import { Modal } from '../Modal';
+import modal from '../Modal.module.css';
 import styles from './ChapterIntro.module.css';
 
 /**
@@ -40,50 +40,30 @@ export function ChapterIntro({ boardRef }: { boardRef?: RefObject<HTMLElement | 
 
   const info = mechanic ? MECHANIC_INFO[mechanic] : null;
   const titleId = useId();
-  // Dismissable, so Escape closes it exactly like the backdrop and the "Got it" button do.
-  const panelRef = useModalDialog({
-    open: visible && info !== null,
-    onDismiss: () => markChapterSeen(chapter),
-    fallbackFocusRef: boardRef,
-  });
+  const dismiss = () => markChapterSeen(chapter);
 
   return (
-    <AnimatePresence>
-      {visible && info && (
-        <ModalBackdrop className={styles.backdrop} onDismiss={() => markChapterSeen(chapter)}>
+    <Modal open={visible} titleId={titleId} onDismiss={dismiss} fallbackFocusRef={boardRef}>
+      {info && (
+        <>
           <motion.div
-            className={styles.panel}
-            // Stop a tap on the card itself from dismissing (only the backdrop / button do).
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            tabIndex={-1}
-            ref={panelRef}
-            initial={{ scale: 0.85, y: 20 }}
-            animate={{ scale: 1, y: 0 }}
-            exit={{ scale: 0.85, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+            className={styles.badge}
+            initial={{ scale: 0.5, rotate: -12, opacity: 0 }}
+            animate={{ scale: 1, rotate: 0, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 340, damping: 16, delay: 0.1 }}
           >
-            <motion.div
-              className={styles.badge}
-              initial={{ scale: 0.5, rotate: -12, opacity: 0 }}
-              animate={{ scale: 1, rotate: 0, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 340, damping: 16, delay: 0.1 }}
-            >
-              <info.Icon size={34} strokeWidth={2} aria-hidden />
-            </motion.div>
-            <p className={styles.eyebrow}>New mechanic</p>
-            <h2 className={styles.title} id={titleId}>
-              {chapterName(chapter)}
-            </h2>
-            <p className={styles.blurb}>{info.blurb}</p>
-            <button className={styles.primary} onClick={() => markChapterSeen(chapter)}>
-              Got it
-            </button>
+            <info.Icon size={34} strokeWidth={2} aria-hidden />
           </motion.div>
-        </ModalBackdrop>
+          <p className={styles.eyebrow}>New mechanic</p>
+          <h2 className={styles.title} id={titleId}>
+            {chapterName(chapter)}
+          </h2>
+          <p className={styles.blurb}>{info.blurb}</p>
+          <button className={`${modal.primary} ${styles.gotIt}`} onClick={dismiss}>
+            Got it
+          </button>
+        </>
       )}
-    </AnimatePresence>
+    </Modal>
   );
 }

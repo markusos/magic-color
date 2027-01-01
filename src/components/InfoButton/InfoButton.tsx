@@ -31,6 +31,7 @@ export function InfoButton() {
   const inspectorEnabled = useSettings((s) => s.inspector);
   const inspectorOpen = useSettings((s) => s.inspectorOpen);
   const toggleInspectorOpen = useSettings((s) => s.toggleInspectorOpen);
+  const closeInspector = useSettings((s) => s.closeInspector);
 
   // While the inspector is enabled the button drives it; otherwise it's the how-to-play toggle.
   const onClick = () => (inspectorEnabled ? toggleInspectorOpen() : setOpen((o) => !o));
@@ -46,7 +47,7 @@ export function InfoButton() {
   // stays in, Escape closes (as tapping the backdrop already did), and focus returns to the ⓘ button.
   const howToId = useId();
   const howToRef = useModalDialog({ open: showHowTo, onDismiss: () => setOpen(false) });
-  const inspectorRef = useModalDialog({ open: showInspector, onDismiss: toggleInspectorOpen });
+  const inspectorRef = useModalDialog({ open: showInspector, onDismiss: closeInspector });
 
   return (
     <>
@@ -116,7 +117,7 @@ export function InfoButton() {
         {showInspector && (
           <>
             {/* Tap anywhere outside the popover to dismiss, exactly like how-to-play. */}
-            <div className={styles.backdrop} onClick={toggleInspectorOpen} />
+            <div className={styles.backdrop} onClick={closeInspector} />
             <motion.div
               className={`${styles.popover} ${styles.inspectorPopover}`}
               role="dialog"

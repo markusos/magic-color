@@ -6,7 +6,7 @@
  * the app through the wasm boundary (`coreWasm.ts`): boards arrive with their `IceGrid`
  * ready-made, and the per-cell frozen flags are part of every `BoardViewSnapshot`. What remains
  * here is the overlay's type plus the small pure helpers the presentation layer needs: an empty
- * grid for un-iced chapters, the recolor remap, and the provenance/report load metric.
+ * grid for un-iced chapters and the recolor remap.
  */
 import type { Color, GameState } from './types';
 
@@ -29,21 +29,4 @@ export function noIce(state: GameState): IceGrid {
  */
 export function recolorIce(ice: IceGrid, map: Record<string, Color>): IceGrid {
   return ice.map((col) => col.map((tint) => (tint == null ? null : (map[tint] ?? tint))));
-}
-
-/**
- * Ice difficulty load (0 outside the ice chapter): the fraction of segments that start frozen. More
- * frozen volume ⇒ more of the board locked behind a completion order ⇒ harder. Size-decoupled (a
- * ratio) so it captures the chapter's pressure without just tracking board size.
- */
-export function iceLoad(ice: IceGrid): number {
-  let iced = 0;
-  let total = 0;
-  for (const col of ice) {
-    for (const tint of col) {
-      total++;
-      if (tint != null) iced++;
-    }
-  }
-  return total === 0 ? 0 : iced / total;
 }

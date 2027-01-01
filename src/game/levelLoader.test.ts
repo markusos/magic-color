@@ -33,6 +33,19 @@ describe('generateDailyLevel', () => {
   });
 });
 
+describe('generateRandomLevel', () => {
+  // A seed names one board for good. Another number in TOGGLE_STREAMS changes the mechanics below.
+  it.each([
+    [2, []],
+    [5, ['hidden']],
+    [7, ['funnel']],
+    [16, ['hidden', 'ice']],
+    [18, ['funnel', 'ice']],
+  ])('gives seed %i its fixed mechanics', (seed, mechanics) => {
+    expect(generateRandomLevel(seed).mechanics).toEqual(mechanics);
+  });
+});
+
 describe('live provenance', () => {
   afterEach(() => resetLiveGenerator());
 

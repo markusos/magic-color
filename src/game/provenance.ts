@@ -1,7 +1,7 @@
 /**
- * DEV-ONLY difficulty provenance for the in-app Level Inspector (Track E1). The offline bake records,
+ * Difficulty provenance for the in-app Level Inspector (Track E1). The offline bake records,
  * per baked level, the difficulty `score` it was selected for, the curve `targetPercentile` it was
- * aimed at, and the full `Metrics` it was measured on (see `scripts/build-levels.ts`). That data is
+ * aimed at, and the full `Metrics` it was measured on (see `core/src/bin/bake.rs`). That data is
  * committed as a human/diff artifact (`scripts/levels.provenance.json`) and mirrored into a generated,
  * tree-shakeable module (`levels.provenance.ts`, produced by `scripts/emit-provenance.ts`).
  *

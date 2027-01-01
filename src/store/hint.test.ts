@@ -14,8 +14,7 @@ const hintsUsed = () => store().campaignStats().hintsUsed;
 
 /** A legal pour on the current board. */
 function legalMove() {
-  const { current, hidden, funnels, ice } = store();
-  const move = wasmHintMove(current, hidden, { funnels, ice }, 200_000);
+  const move = wasmHintMove(store().current, store(), 200_000);
   if (!move) throw new Error('expected a hint for the test board');
   return move;
 }

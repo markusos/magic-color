@@ -8,6 +8,7 @@
  */
 import { RotateCcw } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
+import modal from '../Modal.module.css';
 import styles from './Overlay.module.css';
 
 export function DeadEndPanel({ stuck, titleId }: { stuck: boolean; titleId: string }) {
@@ -23,7 +24,7 @@ export function DeadEndPanel({ stuck, titleId }: { stuck: boolean; titleId: stri
           ? 'Every move just loops back — restart to try again.'
           : 'This board is stuck — restart to try again.'}
       </p>
-      <button className={styles.primary} onClick={restart}>
+      <button className={modal.primary} onClick={restart}>
         <RotateCcw size={18} strokeWidth={2} aria-hidden />
         Restart Level
       </button>

@@ -5,6 +5,7 @@ import { GameScreen } from './GameScreen';
 import { useGameStore } from '../../store/gameStore';
 import { useSettings } from '../../store/settings';
 import { board, color } from '../../test/board';
+import { playBoard } from '../../test/store';
 
 /**
  * These specs keep the board in its `loading` state so the header, the loader/auto-solve chips and
@@ -105,29 +106,8 @@ describe('move announcements', () => {
   const tap = (...tubes: number[]) => act(() => tubes.forEach((t) => useGameStore.getState().tapBottle(t)));
 
   /** Install a board and return a reader for the polite live region. */
-  function play(bottles: string[][], overlays: Partial<Parameters<typeof setState>[0]> = {}) {
-    const current = board(bottles, 4);
-    const plain = {
-      hidden: current.bottles.map((b) => b.map(() => false)),
-      funnels: current.bottles.map(() => null),
-      ice: current.bottles.map((b) => b.map(() => null)),
-    };
-    setState({
-      loading: false,
-      current,
-      initial: current,
-      initialHidden: plain.hidden,
-      initialFunnels: plain.funnels,
-      initialIce: plain.ice,
-      status: 'playing',
-      selected: null,
-      rejectedTube: null,
-      rejectedNonce: 0,
-      history: [],
-      hiddenHistory: [],
-      ...plain,
-      ...overlays,
-    });
+  function play(bottles: string[][], overlays: Parameters<typeof playBoard>[1] = {}) {
+    playBoard(board(bottles, 4), overlays);
     const { container } = render(<GameScreen />);
     const region = () => container.querySelector('[aria-live="polite"][aria-atomic="true"]');
     return Object.assign(() => region()?.textContent, { node: () => region()?.firstChild });
@@ -218,6 +198,28 @@ describe('focus after the end panel', () => {
     oldTube.remove();
     act(() => useGameStore.setState({ status: 'playing' }));
     expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Board' }));
+  });
+});
+
+describe('the chapter card after a win', () => {
+  // Both dialogs use one z-index, so the later one in the page is on top.
+  it('covers the win panel that is still fading out', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    useSettings.setState({ seenChapters: [] });
+    setState({ level: 60, status: 'won' });
+    render(<GameScreen />);
+    const win = screen.getByRole('dialog');
+    act(() => useGameStore.setState({ level: 61, status: 'playing', loading: false }));
+    const card = screen.getByRole('dialog', { name: 'Hidden Colors' });
+    expect(win).toBeInTheDocument();
+    expect(win.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });
 

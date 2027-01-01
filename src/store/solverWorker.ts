@@ -85,7 +85,7 @@ function outcomeOf(result: HintResult | null): SolveOutcome {
 /** Solve on the main thread, within {@link SYNC_NODE_BUDGET}. */
 function solveOnMainThread(req: HintRequest): SolveOutcome {
   const maxNodes = Math.min(req.maxNodes, SYNC_NODE_BUDGET);
-  return outcomeOf(wasmHint(req.state, req.hidden, req.overlays, maxNodes));
+  return outcomeOf(wasmHint(req.state, req.overlays, maxNodes));
 }
 
 /**

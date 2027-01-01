@@ -28,3 +28,25 @@ export function starsFor(moves: number, optimal: number, twoStarMax: number): St
   if (moves <= twoStarMax) return 2;
   return 1;
 }
+
+/** What the rating of an attempt depends on. */
+export interface Attempt {
+  /** Pours on the board now. */
+  moves: number;
+  undos: number;
+  hintUsed: boolean;
+  optimal: number;
+  twoStarMax: number;
+}
+
+/**
+ * The score and the rating of an attempt, finished or not. An undo counts toward the score, and a hint
+ * caps the rating at 1 star. The live stars, the win panel and the saved record all use this.
+ */
+export function rateAttempt({ moves, undos, hintUsed, optimal, twoStarMax }: Attempt): {
+  score: number;
+  stars: Stars;
+} {
+  const score = moves + undos;
+  return { score, stars: hintUsed ? 1 : starsFor(score, optimal, twoStarMax) };
+}

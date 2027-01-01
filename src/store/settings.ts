@@ -129,15 +129,17 @@ interface SettingsStore extends Persisted {
   markChapterSeen: (chapter: number) => void;
   /**
    * Factory-reset every setting to its default — the in-memory half of "Start Over"'s clean-slate
-   * wipe (the storage half is a full `localStorage.clear()` in the caller). Re-syncs the feedback
+   * wipe (the storage half is `clearOwnedStorage` in the caller). Re-syncs the feedback
    * modules to the default volumes/haptics and drops the ephemeral debug cheats so nothing lingers.
    * Does NOT persist: storage has just been cleared, and these defaults are exactly what a fresh
    * load would produce, so the site is left indistinguishable from a first-ever launch.
    */
   resetAll: () => void;
   toggleInspector: () => void;
-  /** Expand/collapse the inspector overlay without disabling it (the ⓘ button + the panel's ✕). */
+  /** Open or close the inspector popover without disabling it (the ⓘ button). */
   toggleInspectorOpen: () => void;
+  /** Close the inspector popover. Safe to call again while it animates out. */
+  closeInspector: () => void;
   toggleRevealHidden: () => void;
   toggleFreePour: () => void;
 }
@@ -226,6 +228,7 @@ export const useSettings = create<SettingsStore>((set, get) => {
       save(persistedOf(get())); // inspectorOpen + the cheats are ephemeral, excluded from persistedOf
     },
     toggleInspectorOpen: () => set({ inspectorOpen: !get().inspectorOpen }),
+    closeInspector: () => set({ inspectorOpen: false }),
     toggleRevealHidden: () => set({ revealHidden: !get().revealHidden }),
     toggleFreePour: () => set({ freePour: !get().freePour }),
   };
