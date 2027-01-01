@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, type ReactNode, type RefObject } from 'react';
 import { motion } from 'framer-motion';
 import { mechanicsOnBoard } from '../../game/mechanics';
 import type { Mechanic } from '../../game/types';
@@ -28,6 +28,8 @@ export function MechanicCard({ boardRef }: { boardRef?: RefObject<HTMLElement | 
   const known = knownMechanics(stars, seen);
   const unknown = mechanicsOnBoard({ hidden, funnels, ice }).filter((m) => !known.includes(m));
   const [first, ...others] = unknown;
+  const open = ready && first !== undefined;
+  useIgnoreEarlyTaps(open);
   const dismiss = () => markSeen(unknown);
   const gotIt = (
     <button className={`${modal.primary} ${styles.gotIt}`} onClick={dismiss}>
@@ -36,38 +38,72 @@ export function MechanicCard({ boardRef }: { boardRef?: RefObject<HTMLElement | 
   );
 
   return (
-    <Modal
-      open={ready && first !== undefined}
-      titleId={titleId}
-      onDismiss={dismiss}
-      fallbackFocusRef={boardRef}
-    >
+    <Modal open={open} titleId={titleId} onDismiss={dismiss} fallbackFocusRef={boardRef}>
       {first !== undefined && others.length === 0 && (
-        <OneMechanic mechanic={first} titleId={titleId}>
-          {gotIt}
-        </OneMechanic>
+        <OneMechanic mechanic={first} titleId={titleId} button={gotIt} />
       )}
-      {others.length > 0 && (
-        <SeveralMechanics mechanics={unknown} titleId={titleId}>
-          {gotIt}
-        </SeveralMechanics>
-      )}
+      {others.length > 0 && <SeveralMechanics mechanics={unknown} titleId={titleId} button={gotIt} />}
     </Modal>
+  );
+}
+
+/**
+ * The second tap of a double tap on "Next Level" can land on the new card. Ignore taps for a moment after
+ * the card opens. A key press sends a click with `detail` 0, and it works at once.
+ */
+function useIgnoreEarlyTaps(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    const ignore = (event: MouseEvent) => {
+      if (event.detail === 0) return;
+      event.preventDefault(); // a press would take the focus from the button
+      event.stopPropagation();
+    };
+    const types = ['mousedown', 'click'] as const;
+    const stop = () => types.forEach((type) => document.removeEventListener(type, ignore, true));
+    types.forEach((type) => document.addEventListener(type, ignore, true));
+    const timer = setTimeout(stop, 400);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [open]);
+}
+
+/** The text scrolls when the screen is too short for it, and the button below it stays visible. */
+function CardLayout({
+  heading,
+  button,
+  children,
+}: {
+  heading?: ReactNode;
+  button: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.card}>
+      {heading}
+      {/* The button is inside the part that scrolls, so the arrow keys scroll it while the button has focus. */}
+      <div className={styles.scroll}>
+        {children}
+        <div className={styles.footer}>{button}</div>
+      </div>
+    </div>
   );
 }
 
 function OneMechanic({
   mechanic,
   titleId,
-  children,
+  button,
 }: {
   mechanic: Mechanic;
   titleId: string;
-  children: ReactNode;
+  button: ReactNode;
 }) {
   const { title, blurb, Icon } = MECHANIC_INFO[mechanic];
   return (
-    <>
+    <CardLayout button={button}>
       <motion.div
         className={styles.badge}
         initial={{ scale: 0.5, rotate: -12, opacity: 0 }}
@@ -81,45 +117,42 @@ function OneMechanic({
         {title}
       </h2>
       <p className={styles.blurb}>{blurb}</p>
-      {children}
-    </>
+    </CardLayout>
   );
 }
 
 function SeveralMechanics({
   mechanics,
   titleId,
-  children,
+  button,
 }: {
   mechanics: readonly Mechanic[];
   titleId: string;
-  children: ReactNode;
+  button: ReactNode;
 }) {
+  const heading = (
+    <h2 className={styles.title} id={titleId}>
+      New on this board
+    </h2>
+  );
   return (
-    <div className={styles.several}>
-      <h2 className={styles.title} id={titleId}>
-        New on this board
-      </h2>
-      {/* The button is inside the part that scrolls, so the arrow keys scroll it while the button has focus. */}
-      <div className={styles.scroll}>
-        <ul className={styles.list}>
-          {mechanics.map((mechanic) => {
-            const { title, blurb, Icon } = MECHANIC_INFO[mechanic];
-            return (
-              <li key={mechanic} className={styles.row}>
-                <span className={styles.icon}>
-                  <Icon size={20} strokeWidth={2} aria-hidden />
-                </span>
-                <div>
-                  <h3 className={styles.name}>{title}</h3>
-                  <p className={styles.rowBlurb}>{blurb}</p>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <div className={styles.footer}>{children}</div>
-      </div>
-    </div>
+    <CardLayout heading={heading} button={button}>
+      <ul className={styles.list}>
+        {mechanics.map((mechanic) => {
+          const { title, blurb, Icon } = MECHANIC_INFO[mechanic];
+          return (
+            <li key={mechanic} className={styles.row}>
+              <span className={styles.icon}>
+                <Icon size={20} strokeWidth={2} aria-hidden />
+              </span>
+              <div>
+                <h3 className={styles.name}>{title}</h3>
+                <p className={styles.rowBlurb}>{blurb}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </CardLayout>
   );
 }

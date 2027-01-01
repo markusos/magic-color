@@ -26,7 +26,7 @@
 }
 
 .blurb {
-  margin: 0 0 var(--space-5);
+  margin: 0 0 var(--space-2);
   color: var(--text-dim);
   line-height: 1.5;
 }
@@ -36,9 +36,9 @@
   min-height: 44px;
 }
 
-/* The card for several mechanics. It stays on a short screen: the list scrolls and the button does not.
-   The height leaves the panel's padding and a margin around the card. */
-.several {
+/* The card stays on a short screen: the text scrolls and the button does not. The height leaves the
+   panel's padding and a margin around the card. */
+.card {
   display: flex;
   flex-direction: column;
   max-height: calc(
@@ -47,11 +47,12 @@
   );
 }
 
-/* A scroll box clips what sticks out. The extra 4px on three sides keep the focus ring of the button. */
+/* A scroll box clips what sticks out. The extra space keeps the badge, which grows past its size as it
+   enters, and the focus ring of the button. */
 .scroll {
   min-height: 0;
-  margin: 0 -4px -4px;
-  padding: 0 4px;
+  margin: -8px -4px -4px;
+  padding: 8px 4px 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

@@ -40,6 +40,26 @@ test('one card explains all new mechanics, and it does not come back', async ({ 
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('the card for one mechanic keeps its button on a short screen with large text', async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await openLevel181(page, { seenChapters: [1, 2] });
+  await page.addStyleTag({ content: 'html { font-size: 150% }' });
+  const card = page.getByRole('dialog', { name: 'Deep Freeze' });
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole('button', { name: 'Got it' })).toBeInViewport({ ratio: 1 });
+  const text = card.getByText(/thaw them/);
+  await text.hover();
+  await page.mouse.wheel(0, 2000);
+  await expect
+    .poll(() =>
+      text.evaluate((el) => {
+        const button = el.parentElement?.querySelector('button');
+        return button ? button.getBoundingClientRect().top - el.getBoundingClientRect().bottom : -1;
+      }),
+    )
+    .toBeGreaterThanOrEqual(0);
+});
+
 test('a player who saw the cards of an older version sees none again', async ({ page }) => {
   await openLevel181(page, { seenChapters: [1, 2, 3] });
   await page

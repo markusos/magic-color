@@ -6,7 +6,8 @@ import { useGameStore } from '../../store/gameStore';
 import { useOnboarding } from '../../store/onboarding';
 import { decodeBackup, encodeBackup } from '../../store/backup';
 import type { Mechanic } from '../../game/types';
-import { flushLoad, resetStore } from '../../test/store';
+import { board } from '../../test/board';
+import { flushLoad, playBoard, resetStore } from '../../test/store';
 
 const store = () => useGameStore.getState();
 const seen = () => useOnboarding.getState().seenMechanics;
@@ -26,6 +27,14 @@ const listed = () =>
 
 /** The card animates out, so wait for its removal. */
 const expectCardGone = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+/** Wait until the card accepts a tap. It ignores the second tap of a double tap. */
+const waitForTaps = () => act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+
+async function tapGotIt() {
+  await waitForTaps();
+  await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
+}
 
 beforeEach(resetStore);
 
@@ -59,10 +68,33 @@ describe('the card for one mechanic', () => {
     expect(seen()).toEqual(['hidden']);
   });
 
+  it('ignores the second tap of a double tap on "Next Level"', async () => {
+    open(61);
+    const button = screen.getByRole('button', { name: 'Got it' });
+    const backdrop = screen.getByRole('dialog').parentElement;
+    if (!backdrop) throw new Error('expected a backdrop around the card');
+    await userEvent.click(button);
+    await userEvent.click(backdrop);
+    expect(seen()).toEqual([]);
+    expect(button).toHaveFocus();
+    await userEvent.keyboard('{Enter}'); // a key works at once
+    expect(seen()).toEqual(['hidden']);
+  });
+
+  it('stays when a pour reveals the last hidden cell', async () => {
+    playBoard(board([['r', 'g'], ['g'], ['r']]), { hidden: [[true, false], [false], [false]] });
+    render(<MechanicCard />);
+    act(() => [0, 1].forEach((tube) => store().tapBottle(tube)));
+    expect(store().hidden.flat()).not.toContain(true);
+    await userEvent.keyboard('{Enter}'); // a card that animates out is still on the page, but ignores this
+    expect(seen()).toEqual(['hidden']);
+  });
+
   it('stays open after a tap on it, and closes after a tap outside it', async () => {
     open(61);
     const backdrop = screen.getByRole('dialog').parentElement;
     if (!backdrop) throw new Error('expected a backdrop around the card');
+    await waitForTaps();
     await userEvent.click(screen.getByText('New mechanic'));
     expect(seen()).toEqual([]);
     await userEvent.click(backdrop);
@@ -71,7 +103,7 @@ describe('the card for one mechanic', () => {
 
   it('does not come back on a restart or on the next level', async () => {
     open(61);
-    await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    await tapGotIt();
     await expectCardGone();
     act(() => store().restart());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -86,7 +118,7 @@ describe('the card for several mechanics', () => {
     expect(screen.getByRole('dialog')).toHaveAccessibleName('New on this board');
     expect(screen.queryByText('New mechanic')).not.toBeInTheDocument();
     expect(listed()).toEqual(['Hidden Colors', 'Color Locks', 'Deep Freeze']);
-    await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    await tapGotIt();
     await expectCardGone();
     expect(seen()).toEqual(['hidden', 'funnel', 'ice']);
   });
@@ -109,7 +141,7 @@ describe('the live modes', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await act(flushLoad);
     expect(listed()).toEqual(['Hidden Colors', 'Color Locks', 'Deep Freeze']);
-    await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    await tapGotIt();
     await expectCardGone();
   });
 
@@ -167,7 +199,7 @@ describe('the record of seen cards', () => {
 
   it('is empty again after Start Over', async () => {
     open(61);
-    await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    await tapGotIt();
     await expectCardGone();
     act(() => store().startOver());
     act(() => store().loadLevel(61));
