@@ -43,7 +43,7 @@ describe('shareOrCopy', () => {
       .mockRejectedValue(new DOMException('cancelled', 'AbortError'));
     const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
 
-    expect(await shareOrCopy(data)).toBe('failed');
+    expect(await shareOrCopy(data)).toBe('cancelled');
     expect(copy).not.toHaveBeenCalled();
   });
 
