@@ -4,6 +4,7 @@
  *
  * The checksum finds a code that was cut or changed by accident. It does not protect against cheating.
  */
+import { isDateKey } from '../game/daily';
 import { parseProgress, type Progress } from './progress';
 
 /**
@@ -45,13 +46,6 @@ function toBase64Url(text: string): string {
 function fromBase64Url(text: string): string {
   const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
   return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)));
-}
-
-/** True for a date that exists, written as `YYYY-MM-DD`. */
-function isDateKey(key: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
-  const date = new Date(`${key}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(key);
 }
 
 /** Keep the entries of a map that pass `test`. */

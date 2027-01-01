@@ -22,6 +22,13 @@ export function todayKey(): string {
   return dailyKey(new Date());
 }
 
+/** True for a date that exists, written as `YYYY-MM-DD`. */
+export function isDateKey(key: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  const date = new Date(`${key}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(key);
+}
+
 /** A player's stored result for one daily. Presence in the results map means "solved that day". */
 export interface DailyRecord {
   /** Best star rating earned that day. */
