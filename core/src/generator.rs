@@ -9,10 +9,9 @@ use crate::engine::{is_complete, is_won};
 use crate::rng::Mulberry32;
 use crate::solver::{bfs_optimal, canonical, solve, DEFAULT_MAX_NODES};
 use crate::state::{Key, State, Tube, MAX_CAP, MAX_TUBES};
-use crate::types::Move;
+use crate::types::{Move, PALETTE};
 
-pub const DEFAULT_CAPACITY: u8 = 4;
-pub const MAX_COLORS: usize = 12; // palette size
+pub const MAX_COLORS: usize = PALETTE.len();
 const MAX_RETRIES: usize = 300;
 const PAR_SAMPLE_CAP: usize = 50;
 

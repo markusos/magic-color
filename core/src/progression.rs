@@ -4,8 +4,8 @@
 //! `targetPercentile` goes through `pow` and is only tolerance-comparable cross-language
 //! (deterministic across our own targets via libm — see `jsnum`).
 
-use crate::generator::DEFAULT_CAPACITY;
 use crate::jsnum::{js_round, pow};
+use crate::types::DEFAULT_CAPACITY;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Family {

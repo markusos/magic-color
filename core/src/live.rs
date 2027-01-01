@@ -9,12 +9,13 @@
 use crate::difficulty::{
     assign_slots, composite_scores, measure_metrics, MetricOptions, Metrics, Slotable,
 };
-use crate::generator::{generate_candidates, GeneratedLevel, DEFAULT_CAPACITY};
+use crate::generator::{generate_candidates, GeneratedLevel};
 use crate::hidden::capped_solve_moves;
 use crate::jsnum::js_round;
 use crate::mechanics::{build_overlays, OverlaySet};
 use crate::progression::{seed_for_level, Mechanic, MechanicDensity};
 use crate::search::{near_optimal_cutoffs, optimal_capped_moves, Overlays};
+use crate::types::DEFAULT_CAPACITY;
 
 /// `LiveGenConfig` — the coarse pool size, fine finalists, and fine dead-end samples.
 #[derive(Clone, Copy, Debug)]
