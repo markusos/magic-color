@@ -15,9 +15,13 @@ async function resumeAt(page: Page, level: number) {
 
 const tubes = (page: Page) => page.getByLabel(/^bottle \d/i);
 
-/** Whether a tap `offset` px from the center of the control, in each direction, hits the control. */
-const isHitAround = (control: Locator, offset: number) =>
-  control.evaluate((el, d) => {
+/**
+ * Tap points 21 px from the center of the control, in each direction, that hit something else. Each
+ * entry names the point, the element that it hit and the control's box, so a failure shows its cause.
+ */
+const missesAround = (control: Locator) =>
+  control.evaluate((el) => {
+    const d = 21;
     const box = el.getBoundingClientRect();
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
@@ -26,24 +30,34 @@ const isHitAround = (control: Locator, offset: number) =>
       [x + d, y],
       [x, y - d],
       [x, y + d],
-    ].every(([px = 0, py = 0]) => el.contains(document.elementFromPoint(px, py)));
-  }, offset);
+    ].flatMap(([px = 0, py = 0]) => {
+      const hit = document.elementFromPoint(px, py);
+      if (el.contains(hit)) return [];
+      const name = hit
+        ? `<${hit.tagName.toLowerCase()} class="${hit.getAttribute('class') ?? ''}">`
+        : 'nothing';
+      return [`(${px}, ${py}) hit ${name}, control ${box.width}x${box.height} at (${box.x}, ${box.y})`];
+    });
+  });
 
 test('corner and dismiss buttons have a 44 px hit area', async ({ page }) => {
+  // The popover grows from 92% in its entrance, and the hit area grows with it. A busy machine draws
+  // only a few frames in a second, so a poll could wait out the whole entrance. Skip the growth.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await resumeAt(page, 181);
   await page.goto('/');
-  expect(await isHitAround(page.getByRole('button', { name: 'Dismiss tip' }), 21)).toBe(true);
+  expect(await missesAround(page.getByRole('button', { name: 'Dismiss tip' }))).toEqual([]);
 
   await page.goto('/#/settings');
-  expect(await isHitAround(page.getByRole('button', { name: 'Back' }), 21)).toBe(true);
+  expect(await missesAround(page.getByRole('button', { name: 'Back' }))).toEqual([]);
 
   await page.goto('/#/play');
   const info = page.getByRole('button', { name: 'How to play' });
-  expect(await isHitAround(page.getByRole('button', { name: 'Home' }), 21)).toBe(true);
-  expect(await isHitAround(info, 21)).toBe(true);
+  expect(await missesAround(page.getByRole('button', { name: 'Home' }))).toEqual([]);
+  expect(await missesAround(info)).toEqual([]);
 
   await info.click();
-  await expect.poll(() => isHitAround(page.getByRole('button', { name: 'Close' }), 21)).toBe(true);
+  await expect.poll(() => missesAround(page.getByRole('button', { name: 'Close' }))).toEqual([]);
 });
 
 test('a short landscape screen reaches all of Home and of the help text', async ({ page }) => {
@@ -59,6 +73,24 @@ test('a short landscape screen reaches all of Home and of the help text', async 
   await page.goto('/#/play');
   await page.getByRole('button', { name: 'How to play' }).click();
   await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 });
+});
+
+test.describe('in iOS Safari', () => {
+  // Only this browser shows the install card without a native prompt.
+  test.use({
+    viewport: { width: 320, height: 568 },
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+  });
+
+  test('the install card does not cover the Color Patterns tip on a small phone', async ({ page }) => {
+    await resumeAt(page, 181);
+    await page.goto('/');
+    await expect(page.getByRole('complementary', { name: 'Install Magic Color' })).toBeVisible();
+    // A trial click runs each check, which includes "nothing covers the control".
+    await page.getByRole('button', { name: 'Enable' }).click({ trial: true, timeout: 5000 });
+    await page.getByRole('button', { name: 'Dismiss tip' }).click({ timeout: 5000 });
+  });
 });
 
 test('reduced motion selects a tube without movement and centers the hint', async ({ page }) => {
