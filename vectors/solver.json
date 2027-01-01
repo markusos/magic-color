@@ -1602,8 +1602,8 @@
       },
       "hintBudget": 200000,
       "hint": [
-        0,
-        1
+        1,
+        4
       ],
       "finalCells": [
         [],
@@ -4711,8 +4711,8 @@
       "cutoffs": null,
       "hintBudget": 200000,
       "hint": [
-        3,
-        4
+        0,
+        8
       ],
       "finalCells": [
         [],

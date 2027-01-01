@@ -35,8 +35,8 @@ fn is_useful_move(state: &State, from: usize, to: usize, funnels: Option<&Funnel
     if !dst.is_empty() {
         return true;
     }
-    let only_swaps = src.is_uniform() && overlays.same_class(from, to);
-    !only_swaps && !is_complete(src, state.capacity) && !overlays.repeats_an_empty(state, to)
+    let only_swaps = src.is_uniform() && overlays.same_class(from, to, 0);
+    !only_swaps && !is_complete(src, state.capacity) && !overlays.repeats_an_empty(state, to, 0)
 }
 
 /// The legal moves worth considering — `legal_moves` minus the `is_useful_move` prunes, in

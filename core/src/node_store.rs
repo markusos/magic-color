@@ -7,7 +7,7 @@
 //! hash table holds only node ids. Nodes live in fixed blocks, so growth never copies them.
 //!
 //! Word layout, from the low bit: position 4, cells 40 (4 per cell), fill 4, concealment 10,
-//! overlay class 4.
+//! overlay class 6.
 
 use crate::overlays::Overlays;
 use crate::state::{Hidden, State, Tube, MAX_CAP, MAX_TUBES};
@@ -49,27 +49,33 @@ impl Link {
     }
 }
 
-pub(crate) struct NodeStore {
+pub(crate) struct NodeStore<'a> {
     capacity: u8,
-    /// Per tube position: the first position with equal overlays, shifted into place.
-    classes: Vec<u64>,
+    tubes: usize,
+    overlays: Overlays<'a>,
+    /// The distinct overlay classes of the tubes, with ice and without. A word holds an index.
+    classes: Vec<u32>,
     blocks: Vec<Vec<u64>>,
     len: usize,
     /// Open-addressing table of node ids. Its length is a power of two.
     slots: Vec<NodeId>,
 }
 
-impl NodeStore {
+impl<'a> NodeStore<'a> {
     /// A store for boards with the shape of `state`, under `overlays`.
-    pub fn new(state: &State, overlays: Overlays) -> Self {
+    pub fn new(state: &State, overlays: Overlays<'a>) -> Self {
         let tubes = state.tubes.len();
         assert!(tubes <= MAX_TUBES, "{tubes} tubes do not fit a packed node");
-        let first_equal = |b| (0..b).find(|&a| overlays.same_class(a, b)).unwrap_or(b);
+        let mut classes: Vec<u32> = (0..tubes)
+            .flat_map(|b| [0, u16::MAX].map(|thawed| overlays.tube_class(b, thawed)))
+            .collect();
+        classes.sort_unstable();
+        classes.dedup();
         NodeStore {
             capacity: state.capacity,
-            classes: (0..tubes)
-                .map(|b| (first_equal(b) as u64) << CLASS_SHIFT)
-                .collect(),
+            tubes,
+            overlays,
+            classes,
             blocks: Vec::new(),
             len: 0,
             slots: vec![NO_NODE; FIRST_SLOTS],
@@ -86,14 +92,15 @@ impl NodeStore {
         step: Option<(NodeId, (u8, u8))>,
     ) -> Option<NodeId> {
         let mut buffer = [0u64; MAX_TUBES];
-        let words = &mut buffer[..self.classes.len()];
+        let words = &mut buffer[..self.tubes];
+        let thawed = self.overlays.thawed_colors(state, hidden);
         for (b, word) in words.iter_mut().enumerate() {
             let packed = state.tubes[b].packed();
             *word = b as u64
                 | (packed & ((1 << CELL_BITS) - 1)) << POSITION_BITS
                 | (state.tubes[b].len() as u64) << FILL_SHIFT
                 | (hidden[b] as u64) << HIDDEN_SHIFT
-                | self.classes[b];
+                | self.class_index(b, thawed) << CLASS_SHIFT;
         }
         words.sort_unstable();
 
@@ -134,7 +141,7 @@ impl NodeStore {
 
     /// The board of a node, with each tube at its own position.
     pub fn board(&self, id: NodeId) -> (State, Hidden) {
-        let tubes = self.classes.len();
+        let tubes = self.tubes;
         let mut state = State {
             tubes: vec![Tube::EMPTY; tubes],
             capacity: self.capacity,
@@ -164,8 +171,14 @@ impl NodeStore {
         line
     }
 
+    fn class_index(&self, tube: usize, thawed: u16) -> u64 {
+        let class = self.overlays.tube_class(tube, thawed);
+        let index = self.classes.iter().position(|&c| c == class);
+        index.expect("`new` lists each class") as u64
+    }
+
     fn stride(&self) -> usize {
-        self.classes.len() + 1
+        self.tubes + 1
     }
 
     fn node(&self, id: NodeId) -> &[u64] {
@@ -181,7 +194,7 @@ impl NodeStore {
     }
 
     fn link(&self, id: NodeId) -> Link {
-        Link::unpack(self.node(id)[self.classes.len()])
+        Link::unpack(self.node(id)[self.tubes])
     }
 
     /// The slot that holds this board, or the free slot where it belongs.
@@ -203,7 +216,7 @@ impl NodeStore {
         self.slots = Vec::new();
         let mut slots = vec![NO_NODE; mask + 1];
         for id in 0..self.len as NodeId {
-            let mut slot = hash(&self.node(id)[..self.classes.len()]) as usize & mask;
+            let mut slot = hash(&self.node(id)[..self.tubes]) as usize & mask;
             while slots[slot] != NO_NODE {
                 slot = (slot + 1) & mask;
             }

@@ -30,8 +30,9 @@ differ. Only these entries changed, and the Rust core supplied the new values:
 - `difficulty.json`, `deadEndDensityBits`: seed 808 went from 3/24 to 0/24, and seed 909 from 6/24
   to 1/24. The old solver called boards dead that have a win. The random playouts also draw from
   the longer move lists, so they visit other boards.
-- `solver.json`, `hint`: seed 707 went from `[0, 8]` to `[3, 4]`. Both moves start a shortest win
-  (21 pours). The extra moves change only the order of equal candidates.
+- `solver.json`, `hint`: seed 404 went from `[0, 1]` to `[1, 4]`. Both moves start a shortest win
+  (15 pours). The search also treats thawed ice as no ice, so it reaches equal candidates in
+  another order.
 - `difficulty.json`, `compositeScoreBits` and `slotPicks`: the scores of the cases with the
   indexes 7 and 8 follow from their dead-end densities, and three slots take another case.
 

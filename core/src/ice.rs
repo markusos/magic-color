@@ -81,7 +81,11 @@ pub fn capped_colors(state: &State, hidden: &Hidden, ice: &Ice) -> u16 {
 /// Live frozen cells as per-tube bitmasks, shaped to the CURRENT fills (ice on cells already
 /// poured away is ignored) — the mask analogue of `frozenCells`.
 pub fn frozen_masks(state: &State, hidden: &Hidden, ice: &Ice) -> Vec<u16> {
-    let capped = capped_colors(state, hidden, ice);
+    frozen_masks_under(state, ice, capped_colors(state, hidden, ice))
+}
+
+/// [`frozen_masks`] for a caller that already has the capped colors.
+pub fn frozen_masks_under(state: &State, ice: &Ice, capped: u16) -> Vec<u16> {
     state
         .tubes
         .iter()

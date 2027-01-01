@@ -155,7 +155,7 @@ pub fn canonical_key(mut words: Vec<u128>, overlays: Overlays) -> Key {
 
 #[inline]
 fn class_bits(tube: usize, overlays: Overlays) -> u128 {
-    (overlays.tube_class(tube) as u128) << 80
+    (overlays.tube_class(tube, 0) as u128) << 80
 }
 
 /// All-visible concealment for a board (chapter-0 / reset shape).

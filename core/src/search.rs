@@ -6,7 +6,7 @@
 
 use crate::engine::{can_pour, is_won, pour};
 use crate::hidden::{any_hidden, is_capped, known_top_run, reveal_exposed};
-use crate::ice::{any_frozen, frozen_masks};
+use crate::ice::{any_frozen, frozen_masks_under};
 use crate::node_store::{NodeId, NodeStore};
 pub use crate::overlays::Overlays;
 use crate::state::{state_key, Hidden, Key, State};
@@ -94,7 +94,8 @@ pub(crate) struct CappedSuccessor {
 
 /// States reachable by one CAPPED player pour — port of `cappedSuccessors`, same enumeration
 /// order (from asc × to asc) and the same prunes (capped tubes, frozen tops, representative
-/// empties, solid-block-to-empty). The last two hold only between tubes with equal overlays.
+/// empties, solid-block-to-empty). The last two hold only between tubes with equal overlays,
+/// where thawed ice does not count.
 pub(crate) fn capped_successors(
     state: &State,
     hidden: &Hidden,
@@ -102,7 +103,10 @@ pub(crate) fn capped_successors(
 ) -> Vec<CappedSuccessor> {
     let n = state.tubes.len();
     let mut out = Vec::new();
-    let frozen = overlays.ice.map(|ice| frozen_masks(state, hidden, ice));
+    let thawed = overlays.thawed_colors(state, hidden);
+    let frozen = overlays
+        .ice
+        .map(|ice| frozen_masks_under(state, ice, thawed));
     let blocked_of = |i: usize| -> u16 {
         match &frozen {
             None => hidden[i],
@@ -134,10 +138,10 @@ pub(crate) fn capped_successors(
                 continue;
             }
             if dst.is_empty() {
-                if overlays.repeats_an_empty(state, to) {
+                if overlays.repeats_an_empty(state, to, thawed) {
                     continue; // equivalent empties collapse to their representative
                 }
-                if src_uniform && !src_concealed && overlays.same_class(from, to) {
+                if src_uniform && !src_concealed && overlays.same_class(from, to, thawed) {
                     continue; // the two tubes only swap places
                 }
             }
