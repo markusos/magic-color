@@ -12,24 +12,14 @@ import { motion } from 'framer-motion';
 import { CalendarDays, Check, Home, Share, Trophy } from 'lucide-react';
 import { type GameMode, useGameStore } from '../../store/gameStore';
 import { dailyShareText } from '../../game/daily';
-import { navigate, type Screen } from '../../useHashRoute';
 import type { Stars as StarCount } from '../../game/stars';
-import { ignoreTaps } from '../ignoreTaps';
+import { leaveFor } from '../leaveFor';
 import { Stars } from '../Stars/Stars';
 import { Confetti } from '../Confetti/Confetti';
 import { useShare } from '../useShare';
 import type { CampaignEnd } from './campaignEnd';
 import modal from '../Modal.module.css';
 import styles from './Overlay.module.css';
-
-/**
- * Go to another screen. The panel goes away at once, without its exit animation, so a second tap would
- * press what is at the same place on the new screen.
- */
-function leaveFor(screen: Screen) {
-  navigate(screen);
-  ignoreTaps(); // not in an effect: the cleanup of this panel would end it at once
-}
 
 export function WinPanel({
   mode,

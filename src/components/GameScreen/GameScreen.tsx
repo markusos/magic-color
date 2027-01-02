@@ -10,8 +10,8 @@ import { MechanicCard } from '../MechanicCard/MechanicCard';
 import { shortDay } from '../../game/calendar';
 import { type GameMode, type GameStore, useGameStore } from '../../store/gameStore';
 import type { Difficulty } from '../../game/types';
-import { navigate } from '../../useHashRoute';
 import { GuideStrip } from '../GuideStrip/GuideStrip';
+import { leaveFor } from '../leaveFor';
 import { LoadFailedNotice } from './LoadFailedNotice';
 import { MoveAnnouncer } from './MoveAnnouncer';
 import { RescueNotice } from './RescueNotice';
@@ -57,7 +57,7 @@ export function GameScreen() {
       <header className={appStyles.header}>
         <button
           className={`${corner.button} ${corner.left}`}
-          onClick={() => navigate('home')}
+          onClick={() => leaveFor('home')}
           aria-label="Home"
         >
           <ChevronLeft size={26} strokeWidth={2} aria-hidden />

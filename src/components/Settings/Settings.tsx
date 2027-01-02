@@ -12,6 +12,7 @@ import { InstallInstructions } from '../InstallBanner/InstallInstructions';
 import { BackupSettings } from '../Backup/BackupSettings';
 import { AdminPanel } from './AdminPanel';
 import { ToggleRow } from './ToggleRow';
+import { leaveFor } from '../leaveFor';
 import corner from '../CornerButton.module.css';
 import styles from './Settings.module.css';
 
@@ -114,7 +115,7 @@ export function Settings({ restoreOpen = false }: { restoreOpen?: boolean }) {
       <header className={styles.header}>
         <button
           className={`${corner.button} ${corner.left}`}
-          onClick={() => navigate('home')}
+          onClick={() => leaveFor('home')}
           aria-label="Back"
         >
           <ChevronLeft size={26} strokeWidth={2} aria-hidden />

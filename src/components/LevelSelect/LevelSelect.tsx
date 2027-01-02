@@ -4,6 +4,7 @@ import { chapterName } from '../../game/chapters';
 import { CHAPTER_LEN } from '../../game/progression';
 import { useGameStore } from '../../store/gameStore';
 import { navigate } from '../../useHashRoute';
+import { leaveFor } from '../leaveFor';
 import { Stars } from '../Stars/Stars';
 import corner from '../CornerButton.module.css';
 import styles from './LevelSelect.module.css';
@@ -56,7 +57,7 @@ export function LevelSelect({ below3 = false }: { below3?: boolean }) {
       <header className={styles.header}>
         <button
           className={`${corner.button} ${corner.left}`}
-          onClick={() => navigate('home')}
+          onClick={() => leaveFor('home')}
           aria-label="Back"
         >
           <ChevronLeft size={26} strokeWidth={2} aria-hidden />
