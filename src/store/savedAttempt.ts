@@ -218,6 +218,16 @@ export function parseAttempt(raw: string): SavedAttempt | null {
   }
 }
 
+/** Whether a later version of the app wrote this slot, in a format that this one does not know. */
+function isLaterFormat(raw: string): boolean {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return isRecord(value) && isWhole(value.v, VERSION + 1);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Play the saved pours on the opening board, under the rules of the core. Null when one of them is not a
  * real pour, or when the board is won: a won board is over, and its record is already kept.
@@ -323,6 +333,7 @@ function removeSlot(slot: Slot): void {
 /**
  * The attempt in a slot, for the run `epoch`. An unreadable one and one from before "Start Over" are
  * deleted. A newer run is not for this tab: another tab started over, and this one does not know it yet.
+ * A later format is not for this tab either: it stays for the tabs that already run the next version.
  */
 function readSlot(slot: Slot, epoch: number): StoredAttempt | null {
   let raw: string | null;
@@ -334,7 +345,7 @@ function readSlot(slot: Slot, epoch: number): StoredAttempt | null {
   if (raw === null) return null;
   const saved = parseAttempt(raw);
   if (saved && saved.epoch >= epoch) return saved.epoch === epoch ? { slot, raw, saved } : null;
-  removeSlot(slot);
+  if (!isLaterFormat(raw)) removeSlot(slot);
   return null;
 }
 
