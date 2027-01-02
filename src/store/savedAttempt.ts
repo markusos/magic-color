@@ -321,6 +321,15 @@ function resume(saved: SavedAttempt): Resumable['fields'] | null {
   };
 }
 
+/** The stored text of a slot, or null when it is empty or the storage is not available. */
+function rawSlot(slot: Slot): string | null {
+  try {
+    return localStorage.getItem(slotKey(slot));
+  } catch {
+    return null;
+  }
+}
+
 /** Delete a slot. A failure is silent: the next start checks the slot again. */
 function removeSlot(slot: Slot): void {
   try {
@@ -336,12 +345,7 @@ function removeSlot(slot: Slot): void {
  * A later format is not for this tab either: it stays for the tabs that already run the next version.
  */
 function readSlot(slot: Slot, epoch: number): StoredAttempt | null {
-  let raw: string | null;
-  try {
-    raw = localStorage.getItem(slotKey(slot));
-  } catch {
-    return null;
-  }
+  const raw = rawSlot(slot);
   if (raw === null) return null;
   const saved = parseAttempt(raw);
   if (saved && saved.epoch >= epoch) return saved.epoch === epoch ? { slot, raw, saved } : null;
@@ -380,9 +384,14 @@ export function newestAttempt(
 export const unseenAttempt = (board: AttemptId, epoch: number, seen: SeenSlots): Resumable | null =>
   newestAttempt(epoch, (saved, { slot, raw }) => isSameBoard(saved, board) && seen.get(slot) !== raw);
 
-/** Whether a slot holds the daily board of the date `key`. */
-export const holdsDaily = (slot: Slot, key: string, epoch: number): boolean =>
-  readSlot(slot, epoch)?.saved.dailyKey === key;
+/**
+ * Whether a slot holds the daily board of the date `key`. One of a later format counts as that board, because
+ * this version cannot read its date.
+ */
+export function holdsDaily(slot: Slot, key: string, epoch: number): boolean {
+  const stored = readSlot(slot, epoch);
+  return stored ? stored.saved.dailyKey === key : isLaterFormat(rawSlot(slot) ?? '');
+}
 
 /**
  * Save an attempt. The caller has no {@link unseenAttempt} on that board. A failure is silent: the game goes

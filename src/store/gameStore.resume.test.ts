@@ -746,6 +746,13 @@ describe('a new day', () => {
     pourAny(first, 1); // the tab that is still open on the board of yesterday
     first.getState().restart();
     expect(bootStore().getState()).toMatchObject({ dailyKey: '2027-01-01', current });
+
+    // The next version of the app saved the board of today.
+    const later = JSON.stringify({ ...savedSlot('daily'), v: 2 });
+    localStorage.setItem('magic-color:attempt:daily', later);
+    pourAny(first, 1);
+    expect(first.getState().moves).toHaveLength(1);
+    expect(rawSlot('daily')).toBe(later);
   });
 });
 
