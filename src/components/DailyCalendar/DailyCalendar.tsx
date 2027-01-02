@@ -24,18 +24,19 @@ export function DailyCalendar() {
   const streak = useGameStore((s) => s.dailyStreak);
   const playDaily = useGameStore((s) => s.playDaily);
 
-  // Null is the month of today, so an open calendar goes along into a new month. After a past day, show
-  // the month of that day again.
+  // Null is the month of today, so an open calendar goes along into a new month.
+  const unlessCurrent = (target: Month): Month | null => {
+    const current = monthOf(today);
+    return target.year === current.year && target.month === current.month ? null : target;
+  };
+  // After a past day, show the month of that day again.
   const [chosen, setChosen] = useState<Month | null>(() => {
     const { mode, dailyLate, dailyKey } = useGameStore.getState();
-    return mode === 'daily' && dailyLate && dailyKey ? monthOf(dailyKey) : null;
+    return mode === 'daily' && dailyLate && dailyKey ? unlessCurrent(monthOf(dailyKey)) : null;
   });
   const { year, month } = chosen ?? monthOf(today);
   const grid = monthGrid(year, month, firstDay(Object.keys(results), today), today);
-  const show = (target: Month) => {
-    const current = monthOf(today);
-    setChosen(target.year === current.year && target.month === current.month ? null : target);
-  };
+  const show = (target: Month) => setChosen(unlessCurrent(target));
 
   const play = (key: string) => {
     playDaily(key);

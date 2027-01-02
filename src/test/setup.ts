@@ -52,6 +52,15 @@ beforeEach(() => {
   if (typeof sessionStorage !== 'undefined') sessionStorage.clear(); // the specs of `scripts/` have no DOM
 });
 
+// A test that leaves a screen starts `ignoreTaps`, which would also ignore the first tap of the next test.
+// A late tap ends it.
+afterEach(() => {
+  if (typeof document === 'undefined') return;
+  const late = new MouseEvent('click', { detail: 1 });
+  Object.defineProperty(late, 'timeStamp', { value: Infinity });
+  document.dispatchEvent(late);
+});
+
 // jsdom implements no media queries, but component tests render framer-motion (which probes
 // prefers-reduced-motion) and the install banner (which probes display-mode). Provide a minimal,
 // always-"no-match" matchMedia so those components mount. (Real browsers are unaffected.)

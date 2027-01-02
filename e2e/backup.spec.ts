@@ -24,6 +24,7 @@ test('a copied code brings the progress back after Start Over', async ({ page })
   await page.getByRole('button', { name: 'Home' }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 
+  await page.waitForTimeout(500); // after the way back, the app ignores the second tap of a double tap
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Restore from a code' }).click();
   const field = page.getByRole('textbox', { name: 'Backup code' });

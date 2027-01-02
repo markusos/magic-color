@@ -395,7 +395,8 @@ describe('a slot that cannot be used', () => {
     ['null', () => null],
     ['a list', () => []],
     ['a foreign object', () => ({ hello: 'world' })],
-    ['an unknown version', edit((s) => ({ ...s, v: 2 }))],
+    ['an unknown version', edit((s) => ({ ...s, v: 0 }))],
+    ['a version that is not a number', edit((s) => ({ ...s, v: '2' }))],
     ['no version', edit((s) => ({ ...s, v: undefined }))],
     ['a daily date that does not exist', edit((s) => ({ ...s, mode: 'daily', dailyKey: '2026-13-45' }))],
     ['a mode that is not saved', edit((s) => ({ ...s, mode: 'endless' }))],
@@ -444,6 +445,24 @@ describe('a slot that cannot be used', () => {
       stars: { 199: 2 },
       hintsUsed: 4,
     });
+    pourAny(store, 1);
+    expect(savedSlot('campaign')?.pours).toHaveLength(1);
+  });
+
+  it('of a later format stays for the next version, and does not stop the play here', () => {
+    const later = JSON.stringify({ ...realSlot(), v: 2, board: 'in a new format' });
+    localStorage.clear();
+    sessionStorage.clear();
+    const store = bootStore({ ...atLevel(5), 'attempt:replay': later, 'attempt:daily': later });
+    expect(store.getState()).toMatchObject({ level: 5, status: 'playing', moves: [] });
+    pourAny(store, 2);
+    store.getState().undo();
+    store.getState().restart();
+    expect(rawSlot('replay')).toBe(later);
+    expect(rawSlot('daily')).toBe(later);
+
+    // The slot of the board in play belongs to the player here.
+    localStorage.setItem('magic-color:attempt:campaign', later);
     pourAny(store, 1);
     expect(savedSlot('campaign')?.pours).toHaveLength(1);
   });
@@ -727,6 +746,13 @@ describe('a new day', () => {
     pourAny(first, 1); // the tab that is still open on the board of yesterday
     first.getState().restart();
     expect(bootStore().getState()).toMatchObject({ dailyKey: '2027-01-01', current });
+
+    // The next version of the app saved the board of today.
+    const later = JSON.stringify({ ...savedSlot('daily'), v: 2 });
+    localStorage.setItem('magic-color:attempt:daily', later);
+    pourAny(first, 1);
+    expect(first.getState().moves).toHaveLength(1);
+    expect(rawSlot('daily')).toBe(later);
   });
 });
 

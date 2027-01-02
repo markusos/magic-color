@@ -124,6 +124,17 @@ describe('a day change while the calendar is open', () => {
     expect(button('January 2, today, not solved')).toBeEnabled();
   });
 
+  it('opens the new month also after a past day of the old one', () => {
+    setTime('2026-12-31T23:59:00Z');
+    useGameStore.setState({ mode: 'daily', dailyKey: '2026-12-05', dailyLate: true });
+    render(<DailyCalendar />);
+    expect(month()).toBe('December 2026');
+
+    act(() => void vi.advanceTimersByTime(61_000));
+    expect(month()).toBe('January 2027');
+    expect(button('January 1, today, not solved')).toBeEnabled();
+  });
+
   it('follows when the app comes back to the front', () => {
     render(<DailyCalendar />);
     vi.setSystemTime(new Date('2026-06-28T08:00:00Z')); // no timer ran while the phone slept
