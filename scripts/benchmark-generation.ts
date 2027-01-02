@@ -10,7 +10,13 @@
  * The iPhone estimate applies a conservative single-thread slowdown vs. this dev machine. Treat it
  * as a rough upper bound, not a measurement — real numbers depend on the device and JS engine.
  */
-import { getLevel } from '../src/game/levelLoader';
+import { readFileSync } from 'node:fs';
+import { initCoreWasmSync } from '../src/game/coreWasm';
+
+// Node cannot fetch the .wasm as a browser does, so load it from disk. The level loader waits for the
+// core when it is imported, so its import comes after this call.
+initCoreWasmSync(readFileSync(new URL('../src/game/core-pkg/magic_color_core_bg.wasm', import.meta.url)));
+const { getLevel } = await import('../src/game/levelLoader');
 
 const COUNT = Number(process.argv[2] ?? 1000);
 // Modern A-series iPhones are within ~1.5–2x of an M-series Mac on single-threaded JS; older

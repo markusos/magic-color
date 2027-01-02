@@ -6,45 +6,38 @@
 
 use std::collections::HashSet;
 
-use crate::engine::{is_won, legal_moves, pour};
-use crate::funnels::{accepts, Funnels};
+use crate::engine::{is_complete, is_won, legal_moves, pour};
+use crate::funnels::Funnels;
+use crate::overlays::Overlays;
 use crate::state::{state_key, Key, State};
 use crate::types::Move;
 
 pub const DEFAULT_MAX_NODES: usize = 200_000;
 
-/// Order-independent canonical key for a full-information state.
-pub fn canonical(state: &State) -> Key {
-    state_key(state, None)
+/// Order-independent key of the cells alone. It ignores the overlays, so it can tell that two
+/// boards were dealt the same, but not that they play the same.
+pub fn key_without_overlays(state: &State) -> Key {
+    state_key(state, None, Overlays::default())
 }
 
-/// Prune moves that can never help — port of `isUsefulMove` (finished-solid-block moves,
-/// redundant empties collapsed to the first ACCEPTING empty, funnel-rejected pours).
+/// Prune moves that can never help: pours from a finished tube, pours a funnel rejects, pours that
+/// only make two interchangeable tubes swap places, and all but the first of a set of
+/// interchangeable empty tubes. A solid block that moves from an ordinary tube into a locked empty
+/// tube stays, because it frees the ordinary tube.
 fn is_useful_move(state: &State, from: usize, to: usize, funnels: Option<&Funnels>) -> bool {
     let src = &state.tubes[from];
     let dst = &state.tubes[to];
 
     let color = src.top().unwrap();
-    if !accepts(funnels, to, color) {
+    let overlays = Overlays::funnels_only(funnels);
+    if !overlays.accepts(to, color) {
         return false;
     }
-
-    let src_uniform = src.is_uniform();
-    if src_uniform && dst.is_empty() {
-        return false; // moving a solid block to empty = no progress
+    if !dst.is_empty() {
+        return true;
     }
-
-    if dst.is_empty() {
-        let first_empty = state
-            .tubes
-            .iter()
-            .enumerate()
-            .position(|(idx, b)| b.is_empty() && accepts(funnels, idx, color));
-        if Some(to) != first_empty {
-            return false;
-        }
-    }
-    true
+    let only_swaps = src.is_uniform() && overlays.same_class(from, to, 0);
+    !only_swaps && !is_complete(src, state.capacity) && !overlays.repeats_an_empty(state, to, 0)
 }
 
 /// The legal moves worth considering — `legal_moves` minus the `is_useful_move` prunes, in
@@ -100,7 +93,7 @@ pub fn search(state: &State, funnels: Option<&Funnels>, max_nodes: usize) -> Sol
             *hit_cap = true;
             return Entered::Pruned;
         }
-        let key = canonical(&current);
+        let key = state_key(&current, None, Overlays::funnels_only(funnels));
         if !visited.insert(key) {
             return Entered::Pruned;
         }
@@ -165,51 +158,9 @@ pub fn solve(state: &State, funnels: Option<&Funnels>, max_nodes: usize) -> Opti
     search(state, funnels, max_nodes).solution
 }
 
-pub fn is_solvable(state: &State, funnels: Option<&Funnels>, max_nodes: usize) -> bool {
-    solve(state, funnels, max_nodes).is_some()
-}
-
 pub fn is_unsolvable(state: &State, funnels: Option<&Funnels>, max_nodes: usize) -> bool {
     let r = search(state, funnels, max_nodes);
     r.solution.is_none() && r.exhausted
-}
-
-/// Whether every reachable state has already been visited this attempt — port of
-/// `isStuckInLoop` (conservative: inconclusive budget or any fresh state ⇒ `false`).
-pub fn is_stuck_in_loop(
-    state: &State,
-    visited: &HashSet<Key>,
-    funnels: Option<&Funnels>,
-    max_nodes: usize,
-) -> bool {
-    let mut seen: HashSet<Key> = HashSet::from([canonical(state)]);
-    let mut stack: Vec<State> = vec![state.clone()];
-    let mut nodes = 0usize;
-
-    while let Some(current) = stack.pop() {
-        nodes += 1;
-        if nodes > max_nodes {
-            return false; // inconclusive — don't nag
-        }
-        for (from, to) in legal_moves(&current) {
-            if !is_useful_move(&current, from as usize, to as usize, funnels) {
-                continue;
-            }
-            let (next, _) = pour(&current, from as usize, to as usize, usize::MAX);
-            if is_won(&next) {
-                return false;
-            }
-            let key = canonical(&next);
-            if !visited.contains(&key) {
-                return false; // somewhere new to go
-            }
-            if !seen.insert(key) {
-                continue;
-            }
-            stack.push(next);
-        }
-    }
-    true
 }
 
 /// Layered BFS for the minimum full-information move count — port of `bfsOptimal` (node
@@ -218,7 +169,8 @@ pub fn bfs_optimal(state: &State, funnels: Option<&Funnels>, max_nodes: usize) -
     if is_won(state) {
         return Some(0);
     }
-    let mut visited: HashSet<Key> = HashSet::from([canonical(state)]);
+    let key_of = |s: &State| state_key(s, None, Overlays::funnels_only(funnels));
+    let mut visited: HashSet<Key> = HashSet::from([key_of(state)]);
     let mut frontier: Vec<State> = vec![state.clone()];
     let mut depth = 0usize;
     let mut nodes = 0usize;
@@ -235,7 +187,7 @@ pub fn bfs_optimal(state: &State, funnels: Option<&Funnels>, max_nodes: usize) -
                 if is_won(&child) {
                     return Some(depth);
                 }
-                let key = canonical(&child);
+                let key = key_of(&child);
                 if !visited.insert(key) {
                     continue;
                 }

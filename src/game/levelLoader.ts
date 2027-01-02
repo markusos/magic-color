@@ -3,20 +3,18 @@
  * pre-baked board when one exists (`levels.data.ts`), otherwise a board generated LIVE from the
  * campaign's shape menu (the endless plateau tail and any un-baked fallback).
  *
- * This module is deliberately separate from `progression.ts` (the bake-relevant pure config it imports
- * from). Nothing here feeds the offline bake's board output, so the staleness guard
- * (`scripts/levelVersion.ts`) does NOT hash this file — tuning the live-generation budget or the load
- * path here will not force a re-bake. Keep bake-affecting logic in `progression.ts`.
+ * This module is deliberately separate from `progression.ts`, the pure config that it imports from and
+ * that has a twin in the Rust core. Nothing here feeds the offline bake. Keep shared config out of it.
  *
- * Persistence stores only the level number; baked boards load from data, live ones regenerate.
+ * Baked boards load from data, and live ones regenerate. Only an unfinished attempt stores its board (see
+ * `store/savedAttempt.ts`).
  */
 import type { BakedLevel } from './baked';
-import { coreWasmReady, initCoreWasm, wasmPickBest } from './coreWasm';
+import { coreWasmReady, type HintMove, initCoreWasm, wasmPickBest } from './coreWasm';
 import { deserializeOverlays } from './mechanics';
 import { dailySeed } from './daily';
 import {
   balancedDensity,
-  CAMPAIGN_LENGTH,
   CHAPTER_LEN,
   chapterForLevel,
   type LevelPlan,
@@ -28,15 +26,19 @@ import {
   targetPercentile,
 } from './progression';
 import type { LiveProvenance } from './provenance';
-import { difficultyForPercentile, type GameState, toColors } from './types';
+import { difficultyForPercentile, type GameState, type Mechanic, toColors } from './types';
 
 /**
  * A loaded board. For LIVE boards (random/endless, daily, un-baked tail) it carries the difficulty
  * metrics the generator measured while choosing it (`liveProvenance`); baked boards leave it undefined
  * (their committed provenance is looked up separately, on demand). The store mirrors this onto a reactive
- * field for the inspector. Defined here (not in the bake-hashed `progression.ts`) so this stays re-bake-free.
+ * field for the inspector.
  */
-export type LoadedLevel = PlayableLevel & { liveProvenance?: LiveProvenance };
+export type LoadedLevel = PlayableLevel & {
+  liveProvenance?: LiveProvenance;
+  /** Baked boards only: the first pour of the committed winning line, for an instant opening hint. */
+  firstMove?: HintMove;
+};
 
 /**
  * The pre-baked boards, loaded LAZILY via dynamic import so the ~200 kB data blob lands in its own
@@ -241,6 +243,9 @@ function seedFraction(seed: number, stream: number): number {
   return h / 2 ** 32;
 }
 
+/** The {@link seedFraction} stream of each mechanic's toggle. Another number changes the board of each seed. */
+const TOGGLE_STREAMS: Record<Mechanic, number> = { hidden: 2, funnel: 3, ice: 4 };
+
 /**
  * A one-off board for the post-campaign "Play Random" mode: a hard-shaped footprint (varied by
  * `seed`) at a normal→hard difficulty drawn from the curve, with the hidden-colors mechanic toggled
@@ -256,10 +261,7 @@ export function generateRandomLevel(seed: number): LoadedLevel {
   // board. A BALANCED density (no chapter signature) applies whichever survive at an even moderate rate,
   // so the endless mode samples all mechanics evenly instead of spotlighting one.
   const full = mechanicsForLevel(CHAPTER_LEN * 1_000_000); // clamps to the last defined chapter
-  let mechanics = full;
-  if (seedFraction(seed, 2) >= 0.5) mechanics = mechanics.filter((m) => m !== 'hidden');
-  if (seedFraction(seed, 3) >= 0.5) mechanics = mechanics.filter((m) => m !== 'funnel');
-  if (seedFraction(seed, 4) >= 0.5) mechanics = mechanics.filter((m) => m !== 'ice');
+  const mechanics = full.filter((m) => seedFraction(seed, TOGGLE_STREAMS[m]) < 0.5);
   const plan: LevelPlan = {
     level: 0, // sentinel — random boards are not campaign levels
     chapter: chapterForLevel(CHAPTER_LEN * 1_000_000),
@@ -268,8 +270,6 @@ export function generateRandomLevel(seed: number): LoadedLevel {
     bottles: shape.bottles,
     capacity: shape.capacity,
     seed: seed >>> 0,
-    minPar: 0,
-    parMode: 'proxy',
     mechanics,
     density: balancedDensity(),
   };
@@ -280,22 +280,49 @@ export function generateRandomLevel(seed: number): LoadedLevel {
 }
 
 /**
- * Mid/hard showcase shapes the daily challenge draws from: medium and large boards plus the compact
- * tall variants — no trivial 5×4 starter shapes. A daily is a showcase, so it skips the easy footprints
- * but isn't pinned to the single hardest 15-tube board every day either.
+ * The recipe of the daily board: a mid/hard showcase with every mechanic. It has its OWN lists, and it
+ * does not read the campaign tables, because players can play each past date. A change to the campaign must
+ * not change those boards. The order of the shapes is part of the recipe.
  */
-const DAILY_SHAPES = SHAPES.filter(
-  (s) =>
-    s.family === 'medium' ||
-    s.family === 'large' ||
-    (s.family === 'tall' && s.capacity >= 6 && s.capacity <= 10),
-);
+const DAILY_SHAPES: readonly Pick<LevelPlan, 'colors' | 'bottles' | 'capacity'>[] = [
+  { colors: 3, bottles: 5, capacity: 6 },
+  { colors: 4, bottles: 5, capacity: 6 },
+  { colors: 4, bottles: 5, capacity: 8 },
+  { colors: 4, bottles: 5, capacity: 10 },
+  { colors: 7, bottles: 10, capacity: 4 },
+  { colors: 8, bottles: 10, capacity: 4 },
+  { colors: 11, bottles: 15, capacity: 4 },
+  { colors: 12, bottles: 15, capacity: 4 },
+];
+const DAILY_MECHANICS: readonly Mechanic[] = ['hidden', 'funnel', 'ice'];
+const DAILY_DENSITY: LevelPlan['density'] = { hidden: 0.3, funnel: 0.5, ice: 0.5 };
+/** The chapter that the daily belongs to in the inspector: the one that has all its mechanics. */
+const DAILY_CHAPTER = 3;
 
 /** The daily's difficulty band — a mid→hard slice of the curve (a showcase, not the absolute wall every day). */
 const DAILY_TARGET_MIN = 0.5;
 const DAILY_TARGET_MAX = 0.85;
 
-/** Memoized daily boards keyed by UTC date string, so re-opening today's daily doesn't regenerate. */
+/** The plan and the difficulty target for the daily of `key`. The date alone decides both. */
+function dailyPlan(key: string): { plan: LevelPlan; target: number } {
+  const seed = dailySeed(key);
+  const shape = DAILY_SHAPES[seed % DAILY_SHAPES.length]!;
+  const target = DAILY_TARGET_MIN + seedFraction(seed, 1) * (DAILY_TARGET_MAX - DAILY_TARGET_MIN);
+  return {
+    plan: {
+      level: 0, // sentinel — the daily is not a campaign level
+      chapter: DAILY_CHAPTER,
+      phase: difficultyForPercentile(target),
+      ...shape,
+      seed,
+      mechanics: DAILY_MECHANICS,
+      density: DAILY_DENSITY,
+    },
+    target,
+  };
+}
+
+/** Memoized daily boards keyed by UTC date string, so re-opening a daily doesn't regenerate. */
 const dailyCache = new Map<string, LoadedLevel>();
 
 /**
@@ -308,22 +335,7 @@ const dailyCache = new Map<string, LoadedLevel>();
 export function generateDailyLevel(key: string): LoadedLevel {
   const cached = dailyCache.get(key);
   if (cached) return cached;
-  const seed = dailySeed(key);
-  const shape = DAILY_SHAPES[seed % DAILY_SHAPES.length]!;
-  const target = DAILY_TARGET_MIN + seedFraction(seed, 1) * (DAILY_TARGET_MAX - DAILY_TARGET_MIN);
-  const plan: LevelPlan = {
-    level: 0, // sentinel — the daily is not a campaign level
-    chapter: chapterForLevel(CAMPAIGN_LENGTH),
-    phase: difficultyForPercentile(target),
-    colors: shape.colors,
-    bottles: shape.bottles,
-    capacity: shape.capacity,
-    seed,
-    minPar: 0,
-    parMode: 'proxy',
-    mechanics: mechanicsForLevel(CAMPAIGN_LENGTH), // full set — a daily showcases every mechanic
-    density: balancedDensity(),
-  };
+  const { plan, target } = dailyPlan(key);
   const started = performance.now();
   const result = pickBest(0, plan, target);
   dailyCache.set(key, result);
@@ -343,7 +355,7 @@ const BAKED_BY_LEVEL = new Map<number, BakedLevel>(BAKED_LEVELS.map((l) => [l.le
 export const BAKED_LEVEL_COUNT = BAKED_LEVELS.length;
 
 /** Convert committed static data into the same `PlayableLevel` shape the generator produces. */
-function bakedToPlayable(baked: BakedLevel): PlayableLevel {
+function bakedToPlayable(baked: BakedLevel): LoadedLevel {
   const state: GameState = {
     bottles: baked.bottles.map(toColors),
     capacity: baked.capacity,
@@ -370,6 +382,7 @@ function bakedToPlayable(baked: BakedLevel): PlayableLevel {
     ice: overlays.ice,
     optimal: baked.optimal,
     twoStarMax: baked.twoStarMax,
+    firstMove: { from: baked.firstMove[0], to: baked.firstMove[1] },
   };
 }
 

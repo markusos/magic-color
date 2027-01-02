@@ -16,9 +16,9 @@ export class Board {
      */
     force_pour(from: number, to: number): TapResult;
     /**
-     * First move of an optimal continuation (the in-game hint / auto-solve step), or `-1` when
-     * there is nothing to suggest (solved, stuck, or node budget exhausted). Encoded as
-     * `(from << 8) | to` — bottle counts are ≤ 15, so a byte each is generous.
+     * First move of a shortest win (the in-game hint / auto-solve step), encoded as
+     * `(from << 8) | to`. `-1` means that no move helps: the board is solved, or no win is
+     * reachable. `-2` means that the search used its node budget, so there is no verdict.
      */
     hint(max_nodes: number): number;
     constructor(cells: Uint8Array, bottles: number, capacity: number, hidden: Uint16Array, funnels: Uint8Array, ice_pairs: Uint8Array);
@@ -126,7 +126,7 @@ export function core_version(): string;
 /**
  * Run the live selection loop (`pickBest`) core-side. `mechanics_mask`: 1 = hidden,
  * 2 = funnel, 4 = ice (registry order is fixed internally). Returns `undefined` when every
- * salted pool comes up empty — the JS side then falls back to its light generator.
+ * salted pool comes up empty. There is no other generator, so the JS side then reports an error.
  */
 export function generate_live(level: number, colors: number, bottles: number, capacity: number, seed: number, mechanics_mask: number, density_hidden: number, density_funnel: number, density_ice: number, target: number, pool_size: number, finalists: number, fine_dead_end_samples: number): LiveLevel | undefined;
 
@@ -135,13 +135,6 @@ export function generate_live(level: number, colors: number, bottles: number, ca
  * self-check the adapter can assert at init.
  */
 export function rng_sample(seed: number, n: number): Float64Array;
-
-/**
- * Whether the player is provably circling (every reachable state already visited this
- * attempt) — the core-side `isStuckInLoop`, same conservative semantics (budget-inconclusive
- * ⇒ false).
- */
-export function stuck_check(cells: Uint8Array, bottles: number, capacity: number, funnels: Uint8Array, max_nodes: number): boolean;
 
 /**
  * Start a fresh attempt: clear the registry and record the initial board.
@@ -243,13 +236,12 @@ export interface InitOutput {
     readonly core_version: () => [number, number];
     readonly generate_live: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;
     readonly rng_sample: (a: number, b: number) => [number, number];
-    readonly stuck_check: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly stuck_reset: (a: number, b: number, c: number, d: number) => void;
     readonly stuck_visit: (a: number, b: number, c: number, d: number) => void;
     readonly stuck_visited_count: () => number;
-    readonly __wbg_set_tapresult_next_hidden: (a: number, b: number, c: number) => void;
-    readonly __wbg_set_tapresult_mv: (a: number, b: number, c: number) => void;
     readonly __wbg_get_tapresult_mv: (a: number) => [number, number];
+    readonly __wbg_set_tapresult_mv: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_tapresult_next_hidden: (a: number, b: number, c: number) => void;
     readonly __wbg_get_tapresult_next_hidden: (a: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;

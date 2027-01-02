@@ -34,7 +34,7 @@ describe('dailySeed', () => {
 });
 
 describe('dailyStreak', () => {
-  const rec = (): DailyRecord => ({ stars: 3, moves: 10 });
+  const rec = (late = false): DailyRecord => ({ stars: 3, moves: 10, late });
 
   it('is 0 with no results', () => {
     expect(dailyStreak({}, '2026-06-24')).toBe(0);
@@ -60,9 +60,24 @@ describe('dailyStreak', () => {
     expect(dailyStreak(results, '2026-06-24')).toBe(0);
   });
 
-  it('crosses month boundaries correctly', () => {
-    const results = { '2026-05-31': rec(), '2026-06-01': rec() };
-    expect(dailyStreak(results, '2026-06-01')).toBe(2);
+  it.each([
+    ['a month', '2026-05-31', '2026-06-01'],
+    ['a year', '2026-12-31', '2027-01-01'],
+    ['a leap day', '2028-02-29', '2028-03-01'],
+  ])('crosses the end of %s', (_, before, after) => {
+    expect(dailyStreak({ [before]: rec(), [after]: rec() }, after)).toBe(2);
+  });
+
+  it('does not count a board that the player started after its day', () => {
+    const today = '2026-06-24';
+    const gap = { '2026-06-21': rec(), '2026-06-22': rec(), [today]: rec() };
+    expect(dailyStreak(gap, today)).toBe(1);
+    expect(dailyStreak({ ...gap, '2026-06-23': rec(true) }, today)).toBe(1);
+    expect(dailyStreak({ ...gap, '2026-06-23': rec() }, today)).toBe(4);
+  });
+
+  it('is 0 when the only recent result is late', () => {
+    expect(dailyStreak({ '2026-06-23': rec(true) }, '2026-06-24')).toBe(0);
   });
 });
 

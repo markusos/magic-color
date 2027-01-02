@@ -65,8 +65,8 @@ src/
     levelLoader.ts        # getLevel(): committed baked board, else live generation via the core
     levels.data.ts        # AUTO-GENERATED baked boards (npm run build:levels)
     levels.meta.ts        # AUTO-GENERATED bake metadata + generator-version stamp
-    daily.ts, stars.ts, palette.ts, recolor.ts, overlays.ts, …   # runtime helpers
-  store/                  # Zustand store + persisted campaign/daily progress (localStorage)
+    daily.ts, stars.ts, palette.ts, recolor.ts, mechanics.ts, …   # runtime helpers
+  store/                  # Zustand store + persisted progress and unfinished attempts (localStorage)
   components/             # Bottle, GameBoard, Toolbar, Overlay, Home, StatsScreen, Settings, …
 scripts/                  # bake pipeline glue + version stamps + the quality-gate orchestrator
 scripts/gate.ts           # the quality gate as a reusable module (run by exe/test AND CI)
@@ -96,8 +96,9 @@ with a size-normalized composite (exact optimal, forced-move ratio, dead-end den
 mechanic load), and assigns boards to the curve with shape variety. The result is committed to
 `levels.data.ts`. Levels past the baked range — and the post-campaign **Play Random** endless
 mode and the date-seeded **Daily Challenge** — are generated **live** through the wasm core
-(best-of-N within a short budget, behind a spinner). Persistence stores only progress; boards are
-baked or regenerated on demand.
+(best-of-N within a short budget, behind a spinner). Persistence stores the progress and the
+unfinished attempts (`store/savedAttempt.ts`), and names the board that was last on the screen (`store/lastBoard.ts`); every other board is baked or regenerated on demand. Settings copies that progress as a text code and merges such a code
+into the progress of another device (`store/backup.ts`). Nothing leaves the device by itself.
 
 ### Guaranteed-solvable generation
 
@@ -111,44 +112,53 @@ so a live board matches the bake.
 
 One quality gate, defined once in TypeScript (`scripts/gate.ts`) and run everywhere: `npm run check`
 locally, `exe/test` (a thin launcher for the same thing), and CI. `.github/workflows/ci.yml` runs it
-on every PR; `.github/workflows/deploy.yml` runs the identical gate before publishing from `main` —
-so passing locally means CI passes too. It runs each step with a clear name, streams the step's
+on each push to a branch other than `main`, and its result shows on the PR of that branch. A PR from a
+fork does not run it. `.github/workflows/deploy.yml` runs the identical gate before publishing from
+`main` — so passing locally means CI passes too, if no step was skipped. It runs each step with a clear name, streams the step's
 output, and prints a pass/fail summary:
 
-Steps run in three concurrent lanes — `app` (lint→typecheck→vitest), `core` (fmt→clippy→cargo
-test→verify), and `e2e` — so the wall-clock is ~the slowest lane, not the sum (locally and in CI).
+Steps run in three concurrent lanes — `app` (prettier→eslint→typecheck→scripts typecheck→vitest),
+`core` (fmt→clippy→cargo test→verify), and `e2e` — so the wall-clock is ~the slowest lane, not the sum (locally and in CI).
 
 ```
 npm run check                 # the full gate (lanes run concurrently)
 npm run check -- --serial     # one step at a time, grouped output (easier to read)
-npm run check -- bake-out     # also self-check baked-level artifacts in ./bake-out
+npm run check -- my-bake      # also verify the bake in ./my-bake, which must exist (default: ./bake-out, if it exists)
 npm run check -- --skip=e2e   # drop steps by id
 ```
 
 | Step | What it checks |
 | --- | --- |
-| eslint | app + scripts lint (type-aware flat config) |
-| typescript | strict `tsc --noEmit` typecheck |
-| vitest | app, store, live generation + wasm adapter (drives the committed `.wasm`), with V8 coverage |
+| prettier | `npm run format:check` — ts/tsx formatting |
+| eslint | app + scripts + e2e lint (type-aware flat config) |
+| typescript (app) | strict `tsc --noEmit` typecheck of `src/`, `report/` and the Vite configs |
+| typescript (scripts) | the same for `scripts/`, `e2e/` and `playwright.config.ts` (`npm run typecheck:scripts`) |
+| vitest | app, store, tooling, live generation + wasm adapter (drives the committed `.wasm`), with V8 coverage |
 | rustfmt | `cargo fmt --check` — the core crate must be formatted |
 | clippy | `cargo clippy --all-targets -- -D warnings` |
 | cargo test | engine, solver, generator + frozen golden-vector replays |
-| verify | baked levels: golden winning lines + static invariants — **only** when a bake output dir is present (`npm run check -- bake-out`); skipped otherwise |
-| playwright | e2e critical-path smokes against a production build — **only** when a Chromium is installed (CI installs one; skipped otherwise) |
+| verify | the 240 committed levels: a winning line for each (`scripts/levels.golden.json`) + static invariants |
+| playwright | e2e critical-path smokes against a production build — needs a Chromium (required in CI; skipped locally without one) |
 
 The gameplay rules live only in the Rust core: `cargo test` covers rule correctness (crate unit
 tests + the frozen golden vectors in `vectors/`), and the vitest suite drives the committed
 `.wasm` for everything rule-shaped, including the freshness guard. Coverage is reported and held to
-a loose floor (well below current, so only a real regression fails). Two steps are conditional on
-their inputs: `verify`
-re-checks emitted level artifacts (runs after a bake), and `playwright` drives the app in a real
-browser (runs when a Chromium is present — always in CI).
+a loose floor (well below current, so only a real regression fails).
+
+`verify` replays the winning lines under the core's own rules, so it needs no search and no bake. The
+e2e step skips on a machine without a browser, and the summary names the command that installs it:
+
+```bash
+npx playwright install chromium             # for the e2e step
+```
+
+The e2e step builds the app and serves it on port 4173. If that port is busy, the step fails. Set
+`E2E_PORT` to run the gate in two worktrees at the same time.
 
 Two **freshness guards** run inside the vitest/bake steps and fail loudly if a committed artifact
 goes stale against the crate sources: `coreVersion.test.ts` (the committed `.wasm` was built from
-the current crate) and `baked.test.ts` (the baked levels were generated by the current core). If
-you change the crate, rebuild the affected artifact — `npm run core:wasm` and/or
-`npm run build:levels`.
+the current crate) and `baked.test.ts` (the star cutoffs of the levels were checked with the current
+core). If you change the crate, run `npm run core:wasm`, then `npm run levels:recheck`.
 
 ## Tooling
 
@@ -168,8 +178,23 @@ runs from `exe/…` and the matching `npm run …`): `exe/test` → the gate, `e
 | `npm run core:lint` / `core:fmt` | `cargo clippy -D warnings` / `cargo fmt --check` |
 | `npm run core:build` | `cargo build --release` (native binaries) |
 | `npm run core:wasm` | rebuild the committed wasm package with `wasm-pack` and re-stamp it |
-| `exe/levels` or `npm run build:levels` | bake the campaign natively → `levels.data.ts` (+ provenance, archive); deterministic — reproduces the committed levels (`scripts/levels.ts`) |
+| `npm run levels:recheck` | recompute the star cutoffs of the committed boards with the current core (`scripts/recheck.ts`) |
+| `exe/levels` or `npm run build:levels` | bake the campaign natively and compare it with the committed boards; `--replace-boards` commits the new ones (+ winning lines, provenance, archive) (`scripts/levels.ts`) |
 | `npm run bench` | generation benchmark |
+
+### Test on a phone
+
+The dev and preview servers listen on this computer only. To open the app on a phone, pass `--host`:
+
+```bash
+exe/run --host                                     # the dev server with hot reload
+npm run build && npm run preview -- --host         # the production build
+```
+
+Connect the phone to the same network, and open the `Network:` URL that Vite prints. Use `--host`
+only on a network that you trust, and stop the server when you finish: each device on that network
+can reach it. The phone gets plain HTTP, so install, offline play, the share sheet and clipboard
+copy do not work there. Test those on the deployed site.
 
 ### The Rust core
 
@@ -182,17 +207,18 @@ cargo install wasm-pack          # or: brew install wasm-pack
 
 npm run core:test                # run the crate's tests
 npm run core:wasm                # rebuild src/game/core-pkg (commit the result)
-npm run build:levels             # re-bake the campaign (commit levels.data.ts + meta)
+npm run levels:recheck           # recompute the star cutoffs (commit each file that it changes)
 ```
 
-The crate exposes two native binaries: `bake` (writes the campaign to JSON, consumed by
-`scripts/emit-baked-from-rust.ts`) and `verify` (the artifact self-check the gate runs). The
+The crate exposes three native binaries: `bake` (writes the campaign to JSON, consumed by
+`scripts/emit-baked-from-rust.ts`), `recheck` (the star cutoffs of the committed boards) and `verify`
+(the artifact self-check the gate runs). The
 `release` profile uses LTO for the long-running bake.
 
 ## Deployment (GitHub Pages)
 
 Pushing to `main` triggers [.github/workflows/deploy.yml](.github/workflows/deploy.yml), which
-sets up Node **and a Rust toolchain (clippy + rustfmt, cached)**, runs the full gate
+sets up Node **and a Rust toolchain (clippy and rustfmt, cached)**, runs the full gate
 (`npm run check`), builds, and publishes `dist/` to GitHub Pages. The build uses the committed
 wasm core and baked levels, so CI does not rebuild the wasm or re-bake.
 
@@ -205,12 +231,12 @@ One-time setup:
 Vite's `base` is **relative (`./`)**, so the same build works at the Pages subpath *and* at a
 root custom domain — no config change when switching.
 
-### Custom domain (`magic-color.ostberg.dev`) — when ready
+### Custom domain (`magic-color.ostberg.dev`)
 
 1. **DNS** (at your provider for `ostberg.dev`): add a `CNAME` record
    `magic-color` → `<user>.github.io`.
-2. Add a `public/CNAME` file containing `magic-color.ostberg.dev`, then commit + push
-   (Vite copies it to `dist/CNAME`). Equivalently, set it in **Settings → Pages → Custom domain**.
+2. `public/CNAME` already holds `magic-color.ostberg.dev`, and Vite copies it to `dist/CNAME`. Set the
+   same name in **Settings → Pages → Custom domain**.
 3. Once the cert is provisioned, tick **Enforce HTTPS**.
 
 Do this *after* the default URL works — adding the custom domain makes the `.github.io` URL

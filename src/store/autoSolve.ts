@@ -10,36 +10,35 @@
  * as its `autoSolve` / `cancelAutoSolve` actions, and calls `stop()` from every path that takes over
  * the board (a manual tap, undo, restart, a board load).
  */
-import type { GameState } from '../game/types';
+import type { Pour } from './attempt';
 import { cueForTap, planTap } from './session';
 import { feedback } from '../audio/feedback';
-import { solveMove } from './solverWorker';
-import type { HintMove } from '../game/coreWasm';
+import { solveMove, type SolveOutcome } from './solverWorker';
 import type { GameStore } from './gameStore';
 
 /**
- * Per-step A* budget for auto-solve (admin-only). Much larger than the hint's — it runs off-thread and
- * is wall-clock-bounded below, and the hardest hidden 15-tube boards need well over a million nodes to
- * surface even a first move. A move that still overflows this stops the run (with the "no move" notice).
+ * Per-step A* budget for auto-solve (admin-only). Five times the hint's, because an admin starts a run
+ * on purpose and watches it. Like the hint's, it bounds the memory: levels 188 and 200,
+ * which spend the whole hint budget, found their move here with 155 and 190 MB.
  */
-const AUTO_SOLVE_NODE_BUDGET = 20_000_000;
+const AUTO_SOLVE_NODE_BUDGET = 1_000_000;
 
 /** Delay between auto-solve moves so the solution plays out visibly, move by move. */
 const AUTO_SOLVE_DELAY_MS = 500;
 /**
- * Wall-clock backstop per move: if the off-thread solve hasn't answered in time, stop the run and show a
- * "timed out" notice. Generous — it runs off-thread with a Stop button, and the hardest concealed boards
- * legitimately need this long to search {@link AUTO_SOLVE_NODE_BUDGET} nodes for a first move.
+ * Wall-clock backstop per move: if the off-thread solve hasn't answered in time, stop the run. Generous,
+ * because it runs off-thread with a Stop button, and a slow device needs long for
+ * {@link AUTO_SOLVE_NODE_BUDGET} nodes.
  */
 const AUTO_SOLVE_MOVE_TIMEOUT_MS = 60_000;
-/** How long the auto-solve stop notice ("timed out" / "no further moves") stays up before fading. */
+/** How long the auto-solve stop notice ("reached its limit" / "no further moves") stays up before fading. */
 const AUTO_SOLVE_NOTICE_MS = 5_000;
 
 export interface AutoSolveDeps {
   get: () => GameStore;
   set: (partial: Partial<GameStore>) => void;
-  /** The store's board-commit: applies a new board, derives status, and records a win. */
-  commit: (current: GameState, extra: Partial<GameStore>) => void;
+  /** Play a pour on the board in play, exactly as a tap does: undo history, status, and the win record. */
+  applyPour: (pour: Pour) => void;
 }
 
 export interface AutoSolveController {
@@ -49,12 +48,14 @@ export interface AutoSolveController {
   stop: () => void;
 }
 
-export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveController {
+export function createAutoSolve({ get, set, applyPour }: AutoSolveDeps): AutoSolveController {
   // `gen` is bumped on every start/stop; in-flight worker callbacks and the between-move timer capture
   // the generation they belong to and no-op if it has moved on (so a stale solve from a cancelled run
   // can never apply a move to the current board).
   let gen = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // Ends the solve of the current step, so a stopped run does not keep the worker busy.
+  let cancelSolve: (() => void) | null = null;
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const stop = () => {
@@ -63,6 +64,8 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
       clearTimeout(timer);
       timer = null;
     }
+    cancelSolve?.();
+    cancelSolve = null;
     if (get().autoSolving) set({ autoSolving: false });
   };
 
@@ -96,7 +99,7 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
       }
       set({ autoSolving: false });
     };
-    // Stop the run early (timed out / no move) with a transient on-screen notice.
+    // Stop the run early (limit reached / no move) with a transient on-screen notice.
     const halt = (message: string) => {
       finishRun();
       showNotice(message);
@@ -112,14 +115,7 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
         halt('No further moves');
         return;
       }
-      commit(plan.next, {
-        history: [...get().history, current],
-        hiddenHistory: [...get().hiddenHistory, hidden],
-        hidden: plan.revealedHidden,
-        moves: [...get().moves, plan.move],
-        selected: null,
-        hint: null,
-      });
+      applyPour(plan);
       applied++;
       // Play the move's natural cue — including the win chime on the final move.
       const cue = cueForTap(plan, get().status, from, to);
@@ -136,8 +132,8 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
       }
     };
 
-    // Solve the next move OFF-THREAD (like a hint) so a slow board never janks the page; a wall-clock
-    // timeout backstops a hung solve. Falls back to a synchronous solve when there's no worker (tests).
+    // Solve the next move OFF-THREAD (like a hint) so a slow board never janks the page. The solver
+    // ends the search at the time limit. It answers synchronously when there's no worker (tests).
     const step = () => {
       timer = null;
       if (!live()) {
@@ -145,36 +141,28 @@ export function createAutoSolve({ get, set, commit }: AutoSolveDeps): AutoSolveC
         return;
       }
       const { current, hidden, funnels, ice } = get();
-      const overlays = { funnels, ice };
       const t0 = performance.now();
-      let settled = false;
-      const done = (move: HintMove | null, reason?: 'timeout' | 'superseded') => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
-        // A hint (or a newer run) claimed the shared worker — this solve has no answer coming. End
-        // the run silently: it was superseded, not stopped by a real failure, so no notice fires.
-        if (reason === 'superseded') {
+      const done = (outcome: SolveOutcome) => {
+        // `superseded`: another solve took the worker. End the run silently, because nothing failed.
+        if (outcome.kind === 'superseded' || !live()) {
           finishRun();
           return;
         }
-        if (!live()) {
-          finishRun();
+        if (outcome.kind !== 'move') {
+          halt(outcome.kind === 'timeout' ? 'Solver reached its limit' : 'No further moves');
           return;
         }
-        if (!move) {
-          halt(reason === 'timeout' ? 'Solver timed out' : 'No further moves');
-          return;
-        }
+        const { move } = outcome;
         // Per-move timing at debug level, so the default console stays minimal (start/end only).
         console.debug(
           `[auto-solve] #${applied + 1} ${move.from}→${move.to} (${Math.round(performance.now() - t0)}ms)`,
         );
         apply(move.from, move.to);
       };
-      const timeout = setTimeout(() => done(null, 'timeout'), AUTO_SOLVE_MOVE_TIMEOUT_MS);
-      solveMove({ state: current, hidden, overlays, maxNodes: AUTO_SOLVE_NODE_BUDGET }, (move, superseded) =>
-        done(move, superseded ? 'superseded' : undefined),
+      cancelSolve = solveMove(
+        { state: current, overlays: { hidden, funnels, ice }, maxNodes: AUTO_SOLVE_NODE_BUDGET },
+        AUTO_SOLVE_MOVE_TIMEOUT_MS,
+        done,
       );
     };
 

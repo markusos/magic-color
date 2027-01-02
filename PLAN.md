@@ -49,19 +49,55 @@ intentionally on a real re-bake.
 
 ---
 
-## D. Chapter 5 — new cumulative mechanic  (DEFERRED — forces a re-bake)
+## D. Chapter 5 — new cumulative mechanic  (DEFERRED — needs a bake of the new chapter only)
 
 > **Parked 2026-06-23.** Not scheduled. The design below (the D1/D2 locking fork) is kept on file so the
 > decision and rationale aren't lost — picking it back up means resolving the D1-vs-D2 question first,
 > then following the implementation steps.
 
-The registry (`mechanics.ts`) + `Overlays` bundle were built precisely so this is cheap: write the
-overlay module, register it, add its data field to the few typed homes (`OverlaySet`, `BakedLevel`,
-store, UI), add its density to `progression.ts`, bake. No new `*For` function, no positional-param
-churn, no hand-written filter — the build/transform/serialize/filter/interaction logic is all
-registry-driven (see `mechanic-registry` memo for the exact add-a-mechanic checklist). **Post-port note:**
-the rule side of a new mechanic now lands in the **Rust core** (`core/`), with its DISPLAY-half overlay
-transforms in the JS `mechanics.ts` registry; the "add-a-mechanic checklist" spans both.
+### Checklist for a new mechanic
+
+The rules go into the Rust core, and the display transforms into the registry `src/game/mechanics.ts`.
+Shuffle and recolor need no change, because they walk the registry. The other places are explicit code.
+The compiler finds the places that build a complete type. **It does not find the places in this list,
+so check each one by hand.**
+
+Rust (`core/src/`, unless the path says otherwise):
+
+- `mechanics.rs`: `build_overlays` and `presence_ok`.
+- `overlays.rs`: `tube_class`. A miss merges different positions, and the game can then report "No way
+  forward" on a board that can be won.
+- The pour rules, which the taps and the searches share: `hidden::pourable_run` (may a tube pour?),
+  `Overlays::may_pour` (may a tube receive?) and `Overlays::is_solved` (the win).
+- `search.rs`: `capped_successors`, for the blocked cells and the prunes. A miss gives a wrong optimum
+  and wrong star cutoffs.
+- `session.rs`: `view` and `plan_tap`.
+- `ice.rs`: the `capped_colors` cascade, if the mechanic can block a completion.
+- `node_store.rs`: the store lists the tube classes for one trigger per tube. A tube with two triggers
+  makes `class_index` panic, so list the class of each trigger subset first.
+- `solver.rs`: `is_useful_move` and each caller of `Overlays::funnels_only`. This solver knows only the
+  funnels, so it silently ignores another mechanic that blocks pours.
+- `difficulty.rs`: it counts the moves of `solver.rs` (`useful_moves`), so it ignores that mechanic too.
+  Also add the weight of the new metric in the score.
+- `wasm.rs`: the flat arguments of `Board`, the fields of `LiveLevel`, and the mask in `generate_live`.
+- `bin/bake.rs`: `BakedLevelOut` and `MetricsOut`. `bin/shared/level_file.rs`: `Level`, which ignores an
+  unknown field. `bin/verify.rs`: the presence checks.
+- `tests/brute_force.rs`: `Kinds`, `RefKey`, `Rules` and new cases. Without them the search has no
+  reference.
+
+TypeScript (`src/`, unless the path says otherwise):
+
+- `game/progression.ts` and `core/src/progression.rs`: `MECHANIC_SETS` and the densities. Change both.
+- `game/chapters.ts`: the chapter name.
+- `game/coreWasm.ts`: encode the overlay for `Board`, and decode it from the live pick.
+- `store/hint.ts`, `store/rescue.ts`, `store/autoSolve.ts`, `store/attempt.ts`: the compiler asks for the new overlay field.
+  Check that each passes the overlay of the board in play, not an empty one.
+- `components/GameBoard/GameBoard.tsx` and `components/Bottle/Bottle.tsx`: the optional props, the styles,
+  a cue that is not a color, and the text in `bottleLabel`.
+- `components/GameScreen/moveAnnouncement.ts`: the sentence for a screen reader.
+- The new metric: `game/provenance.ts`, `components/Debug/InspectorPanel.tsx`, `game/levelReport.ts`,
+  `report/data.ts` and `report/Report.tsx`.
+- `game/baked.test.ts`: the list of spot-check levels. `README.md`: the level and chapter counts.
 
 ### Theme: **locking tubes** — but DECISION PENDING on which kind
 
@@ -118,8 +154,8 @@ cheap), which is the main thing that made D2 impractical before:
 - **Restart-safety is fine** (the per-tube period array permutes on shuffle like `hidden`/`ice`; no color
   trigger so recolor is a no-op) — the cost is entirely in search + generation, not in restart.
 
-**This is a real fork to resolve before any D code is written.** D1 is a ~1-chapter effort that re-bakes
-chapters 0–3 byte-identically; D2 is a multi-step solver project. A reasonable middle path: **ship D1 as
+**This is a real fork to resolve before any D code is written.** D1 is a ~1-chapter effort that keeps
+the committed boards of chapters 0–3; D2 is a multi-step solver project. A reasonable middle path: **ship D1 as
 chapter 5 now**, and keep D2 on file as a future "rhythm" chapter once there's appetite for the solver work.
 
 **Also-rejected — directional / one-way tubes ("wind").** Adjacency/direction is *position-dependent*,
@@ -131,7 +167,7 @@ after every shuffle). Not an overlay; a separate larger project if ever wanted.
 > module/registry/UI wiring carries over, but steps 1, 5, 6 and the whole "free solvability" argument are
 > replaced by the search-phase + rejection-sampling work.
 
-### Implementation — D1 (follow the `ice.ts` blueprint + the registry checklist)
+### Implementation — D1 (follow the `ice.rs` blueprint + the checklist above)
 > **Post-port adjustment:** the rule/derivation side (steps 1, 2, 5's presence filter, 6) is now Rust in
 > `core/`; the JS `mechanics.ts` registry keeps only the DISPLAY-half overlay transforms. The shape of the
 > work below is unchanged — read "new module" as "new Rust module + its JS display overlay + shared vector".
@@ -141,22 +177,23 @@ after every shuffle). Not an overlay; a separate larger project if ever wanted.
    (per-tube earliest-use vs. `completed_at`), the seeded per-tube seal + force-one fallback (own XOR
    constant), and recolor. Its blocking/accepts/incomplete ops seal the tube in **and** out and block
    completion. Pure, unit-tested in isolation; mirror to a JS display overlay + a G1 shared vector.
-2. Register it in the mechanic order (`MECHANIC_ORDER`, shared constant across core + JS).
+2. Work through the checklist above: the Rust places first, then `MECHANIC_MODULES` in `mechanics.ts`.
 3. Typed homes: `Mechanic` union (`types.ts`); `OverlaySet` + `BakedLevel` field; store fields
    (`locks`/`initialLocks`); the UI field.
 4. `progression.ts`: `MECHANIC_SETS[4] = ['hidden','funnel','ice','locks']`, the three density literals
    (signature/inherited/balanced), `campaignDensity`, `CHAPTER_LEN` math (`DEFINED_CHAPTERS`→5,
    `CAMPAIGN_LENGTH`→300, chapter 4 = levels 241–300). `chapters.ts`: add the name. (Progression is shared
-   core + JS — keep the constants in lockstep, G5 checks them.)
+   core + JS — keep the constants in lockstep.
+   `progression.contract.test.ts` checks the densities and the curve.)
 5. Bake filter: chapter-5 pool keeps only boards with a sealed tube (register the mechanic's presence check).
 6. **Difficulty term** `lockLoad`, gated into the composite score ONLY when the pool has locks (same gate as
-   `funnelLoad`/`iceLoad`, so chapters 0–3 re-bake byte-identically — do not shift the denominator otherwise).
+   `funnelLoad`/`iceLoad`, so the scores of pools without locks do not change — do not shift the denominator otherwise).
 7. **Visuals** (`Bottle.tsx` + CSS): a padlock / sealed-cap treatment tinted with the trigger color
    (`--lock` var, same plumbing as `--funnel`/`--ice`), a satisfying unlock animation on trigger
    completion. **Pair with a non-hue cue** (padlock glyph) per track C — don't rely on tint alone.
-8. **Bake + verify:** `npm run build:levels` (~2 min, native bake). Confirm chapters 0–3 reproduce
-   **byte-identically** (only the version hash + the new all-null `locks` field change), `baked.test.ts`
-   passes, the `exe/test` gate (G1/G3/G4/G5) is green, and run the `benchmark` skill so the live tail stays
+8. **Bake + verify:** the current core no longer reproduces the committed boards of chapters 0–3 (see
+   AGENTS.md), and players have progress on them. So commit only the new chapter: `bake --chapter 4`, plus
+   an emit step that appends it. Then `npm run levels:recheck`, `baked.test.ts` passes, the `exe/test` gate (G1/G3/G4/G5) is green, and run the `benchmark` skill so the live tail stays
    within the spinner budget.
 
 ### Tests
@@ -185,7 +222,6 @@ lock rule so the core and any JS display twin move together.
 ## Re-baking
 
 `npm run build:levels` (≈2 min — the native Rust bake: `scripts/levels.ts` shells `bake --out bake-out`
-then `emit-baked-from-rust.ts` + the provenance/archive steps). Any change to a bake-relevant source
-(now in `core/`) bumps the crate-source hash; `baked.test.ts` fails until you re-bake. Re-baking reproduces
-earlier chapters byte-identically (seed-deterministic) — that byte-identity is the regression check for
-every new-mechanic change. Single-slice fast paths: `bake --chapter N` / `--level N`.
+then `emit-baked-from-rust.ts`). It compares the boards with the committed ones, and replaces them only with
+`--replace-boards`. Any change to the rules or the solver in `core/` needs `npm run levels:recheck` and no
+re-bake: `baked.test.ts` fails until it has run. Single-slice fast paths: `bake --chapter N` / `--level N`.

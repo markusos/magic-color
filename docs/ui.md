@@ -53,8 +53,10 @@ These are load-bearing strengths. Keep them as the bar for new visual work.
 3. **Live star preview.** The header stars dim as the running score crosses each threshold
    (`Stats.tsx`), so the player always knows the rating they're heading for. Elegant and quiet.
 4. **Accessibility groundwork.** The `.cb-pattern` colorblind texture system (`theme/tokens.css`) is
-   thorough and calm, and `prefers-reduced-motion` is already respected across animations. The
-   recommendations below all preserve these paths.
+   thorough and calm. `prefers-reduced-motion` stops the movement in play: media queries stop the CSS
+   animations, `MotionConfig` in `App.tsx` stops the Framer Motion transforms, and `Bottle.tsx` sets
+   its imperative tilt at once. Fades stay, and a spinner turns slowly so the app does not look hung.
+   The recommendations below all preserve these paths.
 
 ---
 
@@ -79,6 +81,10 @@ hidden cells, funnels, *and* ice on screen simultaneously. Chapters have display
   Persist a "seen" flag per chapter (same localStorage pattern as `progress.ts`). Additionally, make
   the `InfoButton` help content **chapter-aware** so re-opening it lists the mechanics currently in
   play, not just the base rules.
+- **Outcome (shipped):** `MechanicCard` explains a mechanic on the first board that really has it, in the
+  campaign, the daily and random play. Several new mechanics share one card. The record is in
+  `store/onboarding.ts`, not in a flag per chapter. The base rules have a guided first board: a new player
+  learns to pour in three marked pours (`GuideStrip`).
 - **Why first:** it's the largest experience gap, it's pure presentation, and it unblocks nothing
   else — safe to ship independently.
 

@@ -1,8 +1,6 @@
 /**
  * Display-only chapter metadata (the short names shown in the level selector). Kept OUT of
- * `progression.ts` on purpose: that file is hashed by the staleness guard (`scripts/levelVersion.ts`)
- * because everything in it feeds the bake's board output. Chapter names are pure presentation and
- * don't change any board, so editing them here never forces a campaign re-bake.
+ * `progression.ts` on purpose: that file has a twin in the Rust core, and the names do not.
  *
  * Names are parallel to `MECHANIC_SETS` in `progression.ts` — chapter 0 is the base game, chapter 1
  * adds hidden colors, chapter 2 adds color-locked funnels, chapter 3 adds frozen tubes. Keep this in

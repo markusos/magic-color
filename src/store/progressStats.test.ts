@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggregateProgress } from './progressStats';
+import { aggregateProgress, hasProgress } from './progressStats';
 import { CAMPAIGN_LENGTH, CHAPTER_LEN, DEFINED_CHAPTERS } from '../game/progression';
 import { chapterName } from '../game/chapters';
 import type { Stars } from '../game/stars';
@@ -13,6 +13,7 @@ const base = (over: Partial<Progress> = {}): Progress => ({
   randomHardBestStreak: 0,
   hintsUsed: 0,
   daily: {},
+  epoch: 0,
   ...over,
 });
 
@@ -54,6 +55,19 @@ describe('aggregateProgress', () => {
     expect(agg.chapters[2]).toMatchObject({ completed: 0, stars: 0 });
   });
 
+  it('counts the three-star levels of each chapter', () => {
+    const stars: Record<number, Stars> = {
+      1: 3,
+      2: 2,
+      [CHAPTER_LEN]: 3,
+      [CHAPTER_LEN + 1]: 3,
+      [CHAPTER_LEN + 2]: 1,
+    };
+    const agg = aggregateProgress(base({ stars }));
+    expect(agg.chapters.map((c) => c.threeStarCount)).toEqual([2, 1, 0, 0]);
+    expect(agg.threeStarCount).toBe(3);
+  });
+
   it('excludes the admin-unlock sentinel (a best with no star)', () => {
     // unlockTo forges a `best` for the last level but records no star — it must not count as solved.
     const agg = aggregateProgress(
@@ -75,5 +89,21 @@ describe('aggregateProgress', () => {
     expect(aggregateProgress(base({ current: CAMPAIGN_LENGTH + 50 })).current).toBe(CAMPAIGN_LENGTH);
     expect(aggregateProgress(base({ randomHardBestStreak: 7 })).randomHardBestStreak).toBe(7);
     expect(aggregateProgress(base({ hintsUsed: 12 })).hintsUsed).toBe(12);
+  });
+});
+
+describe('hasProgress', () => {
+  it.each<[string, Partial<Progress>, boolean]>([
+    ['a new player', {}, false],
+    ['a player who only took a hint', { hintsUsed: 1 }, false],
+    ['a player past level 1', { current: 2 }, true],
+    [
+      'a player with only a daily result',
+      { daily: { '2026-07-01': { stars: 1, moves: 30, late: false } } },
+      true,
+    ],
+    ['a player with only a random win', { randomHardBestStreak: 1 }, true],
+  ])('%s: %s', (_name, over, expected) => {
+    expect(hasProgress(aggregateProgress(base(over)))).toBe(expected);
   });
 });

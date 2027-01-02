@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { existsSync, readdirSync } from 'node:fs';
+import { installedChromium } from './scripts/chromium';
 
 /**
  * E2E harness — the thin browser-only top of the test pyramid (see PLAN / the test-coverage memo).
@@ -11,30 +11,9 @@ import { existsSync, readdirSync } from 'node:fs';
  * and relative `base` all match what ships.
  */
 
-// Use the environment's pre-installed Chromium — never download one. Prefer an explicit override,
-// then the versioned browser under PLAYWRIGHT_BROWSERS_PATH; fall back to Playwright's own lookup.
-function chromiumExecutable(): string | undefined {
-  if (process.env.PLAYWRIGHT_CHROMIUM_PATH) return process.env.PLAYWRIGHT_CHROMIUM_PATH;
-  const root = process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers';
-  if (!existsSync(root)) return undefined;
-  // Numeric revision sort (see scripts/gate.ts): lexicographic order mis-ranks "chromium-999" above
-  // "chromium-1005" once revisions differ in digit count, picking an older browser.
-  const revs = readdirSync(root)
-    .filter((name) => /^chromium-\d+$/.test(name))
-    .sort((a, b) => Number(a.slice('chromium-'.length)) - Number(b.slice('chromium-'.length)))
-    .reverse();
-  for (const rev of revs) {
-    // Playwright's "Chrome for Testing" builds extract to `chrome-linux64/` on linux-x64; older
-    // revisions and linux-arm64 use `chrome-linux/`. Check both, newest layout first.
-    for (const sub of ['chrome-linux64', 'chrome-linux']) {
-      const bin = `${root}/${rev}/${sub}/chrome`;
-      if (existsSync(bin)) return bin;
-    }
-  }
-  return undefined;
-}
-
-const executablePath = chromiumExecutable();
+// The gate uses the same lookup to decide if this suite can run. With no match, Playwright looks for
+// its own browser and prints how to install it, so a missing browser fails the run.
+const executablePath = installedChromium();
 const PORT = Number(process.env.E2E_PORT ?? 4173);
 
 export default defineConfig({
@@ -45,8 +24,10 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
-    // Deterministic rendering: kill the framer-motion animations that would otherwise race asserts.
-    reducedMotion: 'reduce',
+    // Deterministic rendering: no movement that could race an assertion. Playwright ignores this option
+    // directly under `use`. A test of the main path asks for normal motion itself, with
+    // `page.emulateMedia`, because most players see the animations.
+    contextOptions: { reducedMotion: 'reduce' },
     trace: 'on-first-retry',
   },
   projects: [
@@ -54,15 +35,17 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Pixel 7'], // a phone viewport — this is a portrait-locked PWA
-        launchOptions: executablePath && existsSync(executablePath) ? { executablePath } : {},
+        launchOptions: executablePath ? { executablePath } : {},
       },
     },
   ],
-  // Build once, then serve the built app. Reuse an already-running preview locally for a fast loop.
+  // Build once, then serve the built app. Never reuse a running server: it can serve an old build, or
+  // the build of another worktree. If the port is busy, the run stops with an error. Set E2E_PORT to
+  // run the suite in two worktrees at the same time.
   webServer: {
     command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
     port: PORT,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 180_000,
   },
 });

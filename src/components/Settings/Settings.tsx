@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
+import { hasProgress } from '../../store/progressStats';
 import { previewSound, useSettings } from '../../store/settings';
 import { hapticsSupported } from '../../audio/haptics';
 import { navigate } from '../../useHashRoute';
@@ -8,8 +9,10 @@ import { useInstall } from '../../install/useInstall';
 import { BAKED_LEVEL_COUNT } from '../../game/levelLoader';
 import { GENERATOR_VERSION } from '../../game/levels.meta';
 import { InstallInstructions } from '../InstallBanner/InstallInstructions';
+import { BackupSettings } from '../Backup/BackupSettings';
 import { AdminPanel } from './AdminPanel';
 import { ToggleRow } from './ToggleRow';
+import corner from '../CornerButton.module.css';
 import styles from './Settings.module.css';
 
 /**
@@ -59,7 +62,7 @@ const ADMIN_TAP_WINDOW = 600;
 
 /**
  * Settings screen: the player's feedback and accessibility preferences, plus app-level actions
- * ("Start Over").
+ * (the progress backup and "Start Over"). `restoreOpen` shows the restore field at once.
  *
  * It also owns the reveal gesture for the hidden admin panel — which is intentionally
  * undiscoverable: it appears only after tapping the "Settings" title {@link ADMIN_TAP_COUNT} times
@@ -67,7 +70,7 @@ const ADMIN_TAP_WINDOW = 600;
  * affordance, so ordinary players never stumble into it. The panel's own contents live in
  * {@link AdminPanel} — this screen only decides whether to show it.
  */
-export function Settings() {
+export function Settings({ restoreOpen = false }: { restoreOpen?: boolean }) {
   const furthest = useGameStore((s) => s.furthest);
   const startOver = useGameStore((s) => s.startOver);
   const soundVolume = useSettings((s) => s.soundVolume);
@@ -81,9 +84,8 @@ export function Settings() {
   // Surface the same install affordance as the home banner, but always (no dismissal) when the app
   // isn't already installed and the platform can offer it.
   const { platform, install } = useInstall();
-  // "Progress" means the unlock frontier, not the level being actively played (you may be
-  // replaying an earlier one). Nothing to reset only when the frontier is still level 1.
-  const fresh = furthest <= 1;
+  // The same rule as the backup: a player on level 1 can have daily wins.
+  const nothingToReset = useGameStore((s) => !hasProgress(s.campaignStats()));
 
   const [adminOpen, setAdminOpen] = useState(false);
   const tapCount = useRef(0);
@@ -110,7 +112,11 @@ export function Settings() {
   return (
     <div className={styles.settings}>
       <header className={styles.header}>
-        <button className={styles.back} onClick={() => navigate('home')} aria-label="Back">
+        <button
+          className={`${corner.button} ${corner.left}`}
+          onClick={() => navigate('home')}
+          aria-label="Back"
+        >
           <ChevronLeft size={26} strokeWidth={2} aria-hidden />
         </button>
         {/* Tapping the title rapidly {ADMIN_TAP_COUNT}× reveals the hidden admin panel. */}
@@ -144,14 +150,18 @@ export function Settings() {
           <p className={styles.hint}>Adds a distinct texture to each color, for easier telling apart.</p>
         </section>
 
+        <BackupSettings restoreOpen={restoreOpen} />
+
         <section className={styles.group}>
-          <button className={styles.danger} onClick={onStartOver} disabled={fresh}>
+          <button className={styles.danger} onClick={onStartOver} disabled={nothingToReset}>
             Start Over
           </button>
           <p className={styles.hint}>
-            {fresh
+            {nothingToReset
               ? 'You are on level 1 — nothing to reset yet.'
-              : `Erase your progress (reached level ${furthest}) and begin again from level 1.`}
+              : furthest > 1
+                ? `Erase your progress (reached level ${furthest}) and begin again from level 1.`
+                : 'Erase your daily results and streaks, and begin again from level 1.'}
           </p>
         </section>
 

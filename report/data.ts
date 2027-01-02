@@ -5,13 +5,16 @@
  * provenance files. Analysis itself lives in the shared, unit-tested `src/game/levelReport.ts`.
  */
 import { LEVEL_PROVENANCE } from '../src/game/levels.provenance';
-import { GENERATOR_VERSION } from '../src/game/levels.meta';
+import { GENERATOR_VERSION, LEVELS_CHECKED_VERSION } from '../src/game/levels.meta';
 import type { LevelProvenance } from '../src/game/provenance';
 import { buildReport, numStats } from '../src/game/levelReport';
 
 /** A selectable bake: its provenance rows plus the metadata we key/label/order builds by. */
 export interface Build {
-  /** Stable identity for selection — the generator hash for real bakes, or `file:<name>` for a drop. */
+  /**
+   * Stable identity for selection: the generator hash for an archived bake, plus the recheck hash for
+   * committed levels that are not in the history, or `file:<name>` for a drop.
+   */
   id: string;
   label: string;
   version?: string;
@@ -48,8 +51,9 @@ export function committedLevels(): LevelProvenance[] {
 
 /**
  * Every available build for the pickers: the committed bake plus each archived history file
- * (`scripts/build-history/*.json`), newest first. If an archived file shares the committed hash it is
- * flagged as committed rather than duplicated.
+ * (`scripts/build-history/*.json`), newest first. An archived file with the committed levels is flagged
+ * as committed rather than duplicated. The hash cannot decide that, because the history keeps one file
+ * per set of levels and a later crate can bake the same set.
  */
 export function availableBuilds(): Build[] {
   const modules = import.meta.glob<ProvenanceFile>('../scripts/build-history/*.json', {
@@ -57,6 +61,7 @@ export function availableBuilds(): Build[] {
     import: 'default',
   });
 
+  const committed = JSON.stringify(committedLevels());
   const archived: Build[] = Object.entries(modules).map(([path, raw]) => {
     const file = normalize(raw);
     const hash = path.replace(/^.*\/(.+)\.json$/, '$1');
@@ -68,17 +73,18 @@ export function availableBuilds(): Build[] {
       count: file.count ?? file.levels.length,
       perShape: file.perShape,
       archivedAt: file.archivedAt,
-      committed: version === GENERATOR_VERSION,
+      committed: JSON.stringify(file.levels) === committed,
       levels: file.levels,
     };
   });
   archived.sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''));
 
-  // Guarantee the committed bake is present even if the history folder wasn't seeded for it.
+  // Guarantee the committed bake is present even if the history has no file with its levels. A recheck
+  // corrects star cutoffs and keeps the bake's version, so the version alone can name an archived build.
   if (!archived.some((b) => b.committed)) {
     archived.unshift({
-      id: GENERATOR_VERSION,
-      label: GENERATOR_VERSION.slice(0, 10),
+      id: `${GENERATOR_VERSION}+${LEVELS_CHECKED_VERSION}`,
+      label: `${GENERATOR_VERSION.slice(0, 10)} rechecked`,
       version: GENERATOR_VERSION,
       committed: true,
       levels: committedLevels(),

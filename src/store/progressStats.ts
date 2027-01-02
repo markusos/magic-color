@@ -7,7 +7,7 @@
  */
 import { CAMPAIGN_LENGTH, CHAPTER_LEN, DEFINED_CHAPTERS } from '../game/progression';
 import { chapterName } from '../game/chapters';
-import type { Progress } from './progress';
+import type { Backup } from './backup';
 
 /** Per-chapter rollup for the stats screen. */
 export interface ChapterStats {
@@ -23,6 +23,8 @@ export interface ChapterStats {
   stars: number;
   /** Maximum stars obtainable in the chapter (`total * 3`). */
   maxStars: number;
+  /** Levels in the chapter with the full three stars. */
+  threeStarCount: number;
 }
 
 /** Whole-campaign rollup for the stats screen. */
@@ -45,14 +47,16 @@ export interface CampaignStats {
   randomHardBestStreak: number;
   /** Lifetime count of hints taken, across all play. */
   hintsUsed: number;
+  /** Daily boards solved, on any date. */
+  dailiesSolved: number;
 }
 
 /**
- * Fold a `Progress` blob into display aggregates. "Completed" counts only genuinely solved levels —
+ * Fold saved progress, or a backup of it, into display aggregates. "Completed" counts only genuinely solved levels —
  * those with a star recorded — so the admin-unlock sentinel (a `best` with no star; see
  * `campaign.unlockTo`) is correctly excluded. Levels outside the defined campaign range are ignored.
  */
-export function aggregateProgress(progress: Progress): CampaignStats {
+export function aggregateProgress(progress: Backup): CampaignStats {
   const chapters: ChapterStats[] = Array.from({ length: DEFINED_CHAPTERS }, (_, chapter) => ({
     chapter,
     name: chapterName(chapter),
@@ -60,6 +64,7 @@ export function aggregateProgress(progress: Progress): CampaignStats {
     completed: 0,
     stars: 0,
     maxStars: CHAPTER_LEN * 3,
+    threeStarCount: 0,
   }));
 
   let levelsCompleted = 0;
@@ -77,7 +82,10 @@ export function aggregateProgress(progress: Progress): CampaignStats {
     bucket.stars += stars;
     levelsCompleted += 1;
     totalStars += stars;
-    if (stars >= 3) threeStarCount += 1;
+    if (stars >= 3) {
+      bucket.threeStarCount += 1;
+      threeStarCount += 1;
+    }
   }
 
   return {
@@ -90,5 +98,16 @@ export function aggregateProgress(progress: Progress): CampaignStats {
     chapters,
     randomHardBestStreak: progress.randomHardBestStreak,
     hintsUsed: progress.hintsUsed,
+    dailiesSolved: Object.keys(progress.daily).length,
   };
+}
+
+/** True when the player has something to lose: a level reached, a daily solved or a random board won. */
+export function hasProgress(stats: CampaignStats): boolean {
+  return stats.current > 1 || stats.dailiesSolved > 0 || stats.randomHardBestStreak > 0;
+}
+
+/** True for a player who has nothing saved, not even a hint. Only this player gets the guided board. */
+export function isNewPlayer(stats: CampaignStats): boolean {
+  return !hasProgress(stats) && stats.hintsUsed === 0;
 }

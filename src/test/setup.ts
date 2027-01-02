@@ -47,6 +47,11 @@ if (typeof globalThis.localStorage === 'undefined') {
   });
 }
 
+// Each test is a new browser tab. Within a test, a second store is a reload in the same tab.
+beforeEach(() => {
+  if (typeof sessionStorage !== 'undefined') sessionStorage.clear(); // the specs of `scripts/` have no DOM
+});
+
 // jsdom implements no media queries, but component tests render framer-motion (which probes
 // prefers-reduced-motion) and the install banner (which probes display-mode). Provide a minimal,
 // always-"no-match" matchMedia so those components mount. (Real browsers are unaffected.)
@@ -65,4 +70,9 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
       dispatchEvent: () => false,
     }),
   });
+}
+
+// jsdom has no layout, so it has no `scrollIntoView` either. (Real browsers are unaffected.)
+if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = () => {};
 }

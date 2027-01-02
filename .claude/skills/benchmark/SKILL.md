@@ -7,7 +7,7 @@ description: Benchmark level loading for magic-color — time getLevel across th
 
 A level's board is produced on the **main thread** when the level loads. Two paths exist:
 
-- **Baked levels** (1..`BAKED_LEVEL_COUNT`, currently 180) deserialize from `levels.data.ts` — effectively
+- **Baked levels** (1..`BAKED_LEVEL_COUNT`, currently 240) deserialize from `levels.data.ts` — effectively
   instant.
 - **Live levels** generate on device: the **plateau tail** (levels past the baked range) and the
   endless **"Play Random"** mode. These run a best-of-N generator plus a star-reference solver, so they
@@ -49,22 +49,18 @@ It times `getLevel(level)` for `level = 1..count` (after a JIT warm-up) and prin
   tail, not the average.
 - **Look at the phase/footprint of the slowest levels.** If the slow ones cluster on one footprint
   (e.g. "10 tubes"), the cost is tied to that board size, not to generation in general.
-- **Separate generation from the star reference.** The generator itself is sub-millisecond even for
-  15-tube boards. The slow tail comes from the exact-optimal A* (`optimalCappedMoves`) that
-  `optimalFor` runs at load time for small boards — it explodes on concealed (hidden-mechanic) 10-tube
-  boards. If the tail regresses, suspect that A*, not `generateLevel`. The relevant knob is
-  `EXACT_OPTIMAL_MAX_BOTTLES` in [src/game/levelLoader.ts](../../../src/game/levelLoader.ts): boards
-  larger than it use a fast solution-replay upper bound instead of exact A*.
-- **A tighter solver node budget usually won't fix a hidden-board tail** — the cost there is per-node
-  work (concealment state + reveal logic), not node count.
+- **Find the slow stage in the core.** `pick_best` in [core/src/live.rs](../../../core/src/live.rs) deals
+  a pool, measures the finalists, and computes the star cutoffs. The exact A* for those cutoffs runs
+  only on boards up to `EXACT_OPTIMAL_MAX_BOTTLES` tubes of standard height. Larger boards use the
+  replay of the stored solution. The pool size and the finalist count come from `DEFAULT_LIVE_CONFIG`
+  in [src/game/levelLoader.ts](../../../src/game/levelLoader.ts).
 
 ## When to run it
 
-- After changing the live load path ([levelLoader.ts](../../../src/game/levelLoader.ts)), the generator
-  ([generator.ts](../../../src/game/generator.ts)), the solver/search
-  ([solver.ts](../../../src/game/solver.ts), [search.ts](../../../src/game/search.ts)), the hidden
-  mechanic ([hidden.ts](../../../src/game/hidden.ts)), or the progression/par tuning
-  ([progression.ts](../../../src/game/progression.ts)).
+- After changing the live load path ([levelLoader.ts](../../../src/game/levelLoader.ts)) or the core
+  modules behind it: `live.rs`, `generator.rs`, `solver.rs`, `search.rs`, `difficulty.rs`, `hidden.rs`,
+  `funnels.rs`, `ice.rs` and `progression.rs` in [core/src](../../../core/src). The benchmark drives the
+  committed wasm, so run `npm run core:wasm` after a core change.
 - Whenever the difficulty curve or shape menu changes which footprints appear on the live tail. Levels
   past the last chapter plateau on the hardest footprints, so a 1000-level run is mostly stress-testing
   the top of the ladder.
@@ -75,6 +71,5 @@ It times `getLevel(level)` for `level = 1..count` (after a JIT warm-up) and prin
 
 Baked levels should stay effectively instant (~0 ms). Live levels (tail + endless) should stay within
 the **2000 ms** spinner budget on the pessimistic iPhone estimate; an occasional hard footprint near
-the top is acceptable since the spinner covers it. If a footprint consistently blows the budget, prefer
-the cheap upper-bound path for it (raise the bar via `EXACT_OPTIMAL_MAX_BOTTLES`) over micro-optimizing
-the solver — or bake more of the tail.
+the top is acceptable since the spinner covers it. If a footprint consistently exceeds the budget, lower
+`poolSize` or `finalists` in `DEFAULT_LIVE_CONFIG`, or bake more of the tail.

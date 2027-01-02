@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { CalendarDays, Check, Flame, Settings as SettingsIcon, Share } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { navigate } from '../../useHashRoute';
 import { GAME_URL } from '../../game/daily';
-import { shareOrCopy } from '../../share';
+import { isStandaloneDisplay } from '../../install/installState';
+import { hasProgress } from '../../store/progressStats';
 import { InstallBanner } from '../InstallBanner/InstallBanner';
 import { PatternNudge } from '../PatternNudge/PatternNudge';
+import { useShare } from '../useShare';
+import corner from '../CornerButton.module.css';
 import styles from './Home.module.css';
 
 /**
@@ -14,10 +17,8 @@ import styles from './Home.module.css';
  * Difficulty is driven by the level number now (no tier selector).
  */
 export function Home() {
-  const level = useGameStore((s) => s.level);
-  const mode = useGameStore((s) => s.mode);
   const furthest = useGameStore((s) => s.furthest);
-  const loadLevel = useGameStore((s) => s.loadLevel);
+  const continueCampaign = useGameStore((s) => s.continueCampaign);
   const playRandom = useGameStore((s) => s.playRandom);
   const playDaily = useGameStore((s) => s.playDaily);
   const dailyStreak = useGameStore((s) => s.dailyStreak);
@@ -25,7 +26,11 @@ export function Home() {
   const campaignComplete = useGameStore((s) => s.campaignComplete);
   const refreshDaily = useGameStore((s) => s.refreshDaily);
   const fresh = furthest <= 1;
-  const [copied, setCopied] = useState(false);
+  // A player on level 1 can have daily wins, and Stats shows them.
+  const started = useGameStore((s) => hasProgress(s.campaignStats()));
+  // A Home Screen app that starts empty may belong to a player with progress in the browser.
+  const offerRestore = !started && isStandaloneDisplay();
+  const { share, copied, failureText } = useShare();
 
   // The daily rolls over at 00:00 UTC, and an installed PWA can sit on this screen right through it —
   // so re-read the stored result whenever Home is shown, rather than trusting the snapshot the store
@@ -40,30 +45,16 @@ export function Home() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [refreshDaily]);
 
-  // Revert the "copied" confirmation after a moment. An effect rather than a bare timeout in the
-  // handler: tapping Play inside those two seconds unmounts Home, and the cleanup cancels the
-  // pending reset instead of leaving it to fire against an unmounted component.
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  // Share the game: the native share sheet on phones, a clipboard copy of the link elsewhere.
-  const onShare = async () => {
-    const outcome = await shareOrCopy({
+  // Share the game itself. The daily result has its own button on the win panel.
+  const onShare = () =>
+    void share({
       title: 'Magic Color',
       text: 'Sort the colors. One tube at a time.',
       url: GAME_URL,
     });
-    if (outcome === 'copied') setCopied(true);
-  };
 
-  // Resume the campaign frontier. Only preserve the in-progress board when we're already in
-  // campaign mode on the furthest level; otherwise (e.g. after playing the daily or a random
-  // board) the mounted board belongs to a different mode and must be reloaded.
   const onPlay = () => {
-    if (mode !== 'campaign' || level !== furthest) loadLevel(furthest);
+    continueCampaign();
     navigate('play');
   };
 
@@ -80,9 +71,9 @@ export function Home() {
   return (
     <div className={styles.home}>
       <button
-        className={styles.shareLink}
-        onClick={() => void onShare()}
-        aria-label={copied ? 'Link copied' : 'Share Magic Color'}
+        className={`${corner.button} ${corner.left} ${styles.cornerLink}`}
+        onClick={onShare}
+        aria-label="Share Magic Color"
       >
         {copied ? (
           <Check size={24} strokeWidth={2} aria-hidden />
@@ -90,58 +81,81 @@ export function Home() {
           <Share size={24} strokeWidth={2} aria-hidden />
         )}
       </button>
+      <p className={styles.shareStatus} role="status">
+        {copied ? 'Copied!' : failureText}
+      </p>
 
-      <button className={styles.settingsLink} onClick={() => navigate('settings')} aria-label="Settings">
+      <button
+        className={`${corner.button} ${corner.right} ${styles.cornerLink}`}
+        onClick={() => navigate('settings')}
+        aria-label="Settings"
+      >
         <SettingsIcon size={24} strokeWidth={2} aria-hidden />
       </button>
 
-      <h1 className={styles.title}>Magic Color</h1>
-      <p className={styles.tagline}>Sort the colors. One tube at a time.</p>
+      <div className={styles.scroll}>
+        <div className={styles.content}>
+          <h1 className={styles.title}>Magic Color</h1>
+          <p className={styles.tagline}>Sort the colors. One tube at a time.</p>
 
-      <div className={styles.actions}>
-        {/* Once the campaign is cleared, the primary action becomes "Play Random" — the campaign
+          <div className={styles.actions}>
+            {/* Once the campaign is cleared, the primary action becomes "Play Random" — the campaign
             no longer continues past the baked levels. */}
-        {campaignComplete ? (
-          <button className={styles.primary} onClick={onPlayRandom}>
-            Play Random
-          </button>
-        ) : (
-          <button className={styles.primary} onClick={onPlay}>
-            {fresh ? 'Play' : `Continue · Level ${furthest}`}
-          </button>
-        )}
-        {/* The daily challenge is independent of campaign progress — always available. */}
-        <button className={styles.daily} onClick={onPlayDaily}>
-          <CalendarDays size={18} strokeWidth={2} aria-hidden />
-          <span className={styles.dailyLabel}>Daily Challenge</span>
-          {dailyDone ? (
-            <span className={styles.dailyMeta} aria-label="Solved today">
-              <Check size={14} strokeWidth={2.5} aria-hidden />
-            </span>
-          ) : (
-            dailyStreak > 0 && (
-              <span className={styles.dailyMeta} aria-label={`${dailyStreak} day streak`}>
-                <Flame size={14} strokeWidth={2.5} aria-hidden />
-                {dailyStreak}
-              </span>
-            )
-          )}
-        </button>
-        {/* Only meaningful once more than one level is unlocked. */}
-        {!fresh && (
-          <button className={styles.secondary} onClick={() => navigate('levels')}>
-            Levels
-          </button>
-        )}
-        {!fresh && (
-          <button className={styles.secondary} onClick={() => navigate('stats')}>
-            Stats
-          </button>
-        )}
-      </div>
+            {campaignComplete ? (
+              <button className={styles.primary} onClick={onPlayRandom}>
+                Play Random
+              </button>
+            ) : (
+              <button className={styles.primary} onClick={onPlay}>
+                {fresh ? 'Play' : `Continue · Level ${furthest}`}
+              </button>
+            )}
+            {/* The daily challenge is independent of campaign progress — always available. */}
+            <div className={styles.dailyRow}>
+              <button className={styles.daily} onClick={onPlayDaily}>
+                <span className={styles.dailyLabel}>Daily Challenge</span>
+                {dailyDone && (
+                  <span className={styles.dailyMeta} aria-label="Solved today">
+                    <Check size={14} strokeWidth={2.5} aria-hidden />
+                  </span>
+                )}
+              </button>
+              <button
+                className={styles.calendar}
+                onClick={() => navigate('daily')}
+                aria-label={dailyStreak > 0 ? `Daily calendar, ${dailyStreak} day streak` : 'Daily calendar'}
+              >
+                <CalendarDays size={20} strokeWidth={2} aria-hidden />
+                {dailyStreak > 0 && (
+                  <span className={styles.streak}>
+                    <Flame size={12} strokeWidth={2.5} aria-hidden />
+                    {dailyStreak}
+                  </span>
+                )}
+              </button>
+            </div>
+            {/* Only meaningful once more than one level is unlocked. */}
+            {!fresh && (
+              <button className={styles.secondary} onClick={() => navigate('levels')}>
+                Levels
+              </button>
+            )}
+            {started && (
+              <button className={styles.secondary} onClick={() => navigate('stats')}>
+                Stats
+              </button>
+            )}
+            {offerRestore && (
+              <button className={styles.quiet} onClick={() => navigate('settings/restore')}>
+                Restore progress
+              </button>
+            )}
+          </div>
 
-      <PatternNudge />
-      <InstallBanner />
+          <PatternNudge />
+        </div>
+        <InstallBanner />
+      </div>
     </div>
   );
 }

@@ -1,0 +1,30 @@
+/* The round icon button in a top corner of a screen: Back, Home, info, Share and Settings. Combine
+   `.button` with `.left` or `.right`. A screen changes the look only through the `--corner-*`
+   properties, so the result does not depend on the order of the stylesheets. */
+.button {
+  composes: touchTarget from './TouchTarget.module.css';
+  position: absolute;
+  top: 0;
+  width: var(--corner-size, 30px);
+  height: var(--corner-size, 30px);
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--corner-color, var(--text-dim));
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--corner-hover, rgba(255, 255, 255, 0.1));
+}
+
+.left {
+  left: 0;
+}
+
+.right {
+  right: 0;
+}

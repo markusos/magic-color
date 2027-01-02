@@ -1,11 +1,13 @@
 import { useId, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Info } from 'lucide-react';
+import { Info, X } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { useSettings } from '../../store/settings';
 import { InspectorPanel } from '../Debug/InspectorPanel';
 import { MECHANIC_INFO } from '../mechanicInfo';
 import { useModalDialog } from '../useModalDialog';
+import { useOpeningMechanics } from '../useOpeningMechanics';
+import corner from '../CornerButton.module.css';
 import styles from './InfoButton.module.css';
 
 /** Spring used by both popovers so the inspector matches the how-to-play feel exactly. */
@@ -24,12 +26,16 @@ const POP_VARIANTS = {
  */
 export function InfoButton() {
   const [open, setOpen] = useState(false);
-  // The mechanics active on the current board — listed under the base rules so re-opening help
-  // always explains what's actually in play (U1), not just the base game.
-  const mechanics = useGameStore((s) => s.mechanics);
+  // The mechanics on the board — listed under the base rules so re-opening help always explains
+  // what's actually in play (U1), not just the base game. During a load, the store still holds the
+  // previous board, which says nothing about the next one.
+  const opening = useOpeningMechanics();
+  const loading = useGameStore((s) => s.loading);
+  const mechanics = loading ? [] : opening;
   const inspectorEnabled = useSettings((s) => s.inspector);
   const inspectorOpen = useSettings((s) => s.inspectorOpen);
   const toggleInspectorOpen = useSettings((s) => s.toggleInspectorOpen);
+  const closeInspector = useSettings((s) => s.closeInspector);
 
   // While the inspector is enabled the button drives it; otherwise it's the how-to-play toggle.
   const onClick = () => (inspectorEnabled ? toggleInspectorOpen() : setOpen((o) => !o));
@@ -45,14 +51,14 @@ export function InfoButton() {
   // stays in, Escape closes (as tapping the backdrop already did), and focus returns to the ⓘ button.
   const howToId = useId();
   const howToRef = useModalDialog({ open: showHowTo, onDismiss: () => setOpen(false) });
-  const inspectorRef = useModalDialog({ open: showInspector, onDismiss: toggleInspectorOpen });
+  const inspectorRef = useModalDialog({ open: showInspector, onDismiss: closeInspector });
 
   return (
     <>
       <button
         type="button"
         // Tint while the inspector feature is on, so it reads as the inspector toggle rather than help.
-        className={inspectorEnabled ? `${styles.info} ${styles.active}` : styles.info}
+        className={`${corner.button} ${corner.right} ${inspectorEnabled ? styles.active : ''}`}
         onClick={onClick}
         aria-label={label}
         aria-pressed={inspectorEnabled ? inspectorOpen : undefined}
@@ -76,6 +82,14 @@ export function InfoButton() {
               exit={POP_VARIANTS.exit}
               transition={POP_SPRING}
             >
+              <button
+                type="button"
+                className={styles.close}
+                onClick={() => setOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} strokeWidth={2.5} aria-hidden />
+              </button>
               <h2 className={styles.title} id={howToId}>
                 How to play
               </h2>
@@ -107,7 +121,7 @@ export function InfoButton() {
         {showInspector && (
           <>
             {/* Tap anywhere outside the popover to dismiss, exactly like how-to-play. */}
-            <div className={styles.backdrop} onClick={toggleInspectorOpen} />
+            <div className={styles.backdrop} onClick={closeInspector} />
             <motion.div
               className={`${styles.popover} ${styles.inspectorPopover}`}
               role="dialog"

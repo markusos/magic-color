@@ -37,9 +37,8 @@ interface Persisted {
   /** Debug (Track E1): overlay the active board's difficulty metrics. Hidden behind the admin hatch, off by default. */
   inspector: boolean;
   /**
-   * Chapter indices whose one-time mechanic-intro card the player has dismissed (U1). "Start Over"
-   * clears this (via {@link SettingsStore.resetAll}, alongside a full storage wipe) so a reset
-   * re-teaches every mechanic from scratch, just like a fresh install.
+   * Chapters whose card the player closed in an older version. `store/onboarding.ts` takes them over and
+   * holds the new ones. This list gets no new values. It stays, so that an older version can read it.
    */
   seenChapters: number[];
 }
@@ -125,19 +124,19 @@ interface SettingsStore extends Persisted {
   togglePatterns: () => void;
   /** Retire the one-time "try Color Patterns" nudge without changing the setting. */
   dismissPatternsNudge: () => void;
-  /** Record that the player has dismissed a chapter's mechanic-intro card (idempotent). */
-  markChapterSeen: (chapter: number) => void;
   /**
    * Factory-reset every setting to its default — the in-memory half of "Start Over"'s clean-slate
-   * wipe (the storage half is a full `localStorage.clear()` in the caller). Re-syncs the feedback
+   * wipe (the storage half is `clearOwnedStorage` in the caller). Re-syncs the feedback
    * modules to the default volumes/haptics and drops the ephemeral debug cheats so nothing lingers.
    * Does NOT persist: storage has just been cleared, and these defaults are exactly what a fresh
    * load would produce, so the site is left indistinguishable from a first-ever launch.
    */
   resetAll: () => void;
   toggleInspector: () => void;
-  /** Expand/collapse the inspector overlay without disabling it (the ⓘ button + the panel's ✕). */
+  /** Open or close the inspector popover without disabling it (the ⓘ button). */
   toggleInspectorOpen: () => void;
+  /** Close the inspector popover. Safe to call again while it animates out. */
+  closeInspector: () => void;
   toggleRevealHidden: () => void;
   toggleFreePour: () => void;
 }
@@ -198,11 +197,6 @@ export const useSettings = create<SettingsStore>((set, get) => {
       set({ patternsNudged: true });
       save(persistedOf(get()));
     },
-    markChapterSeen: (chapter) => {
-      if (get().seenChapters.includes(chapter)) return; // idempotent — no needless write
-      set({ seenChapters: [...get().seenChapters, chapter] });
-      save(persistedOf(get()));
-    },
     resetAll: () => {
       const d = defaults();
       // Push the defaults into the feedback modules (they self-gate on these) before flipping state.
@@ -226,6 +220,7 @@ export const useSettings = create<SettingsStore>((set, get) => {
       save(persistedOf(get())); // inspectorOpen + the cheats are ephemeral, excluded from persistedOf
     },
     toggleInspectorOpen: () => set({ inspectorOpen: !get().inspectorOpen }),
+    closeInspector: () => set({ inspectorOpen: false }),
     toggleRevealHidden: () => set({ revealHidden: !get().revealHidden }),
     toggleFreePour: () => set({ freePour: !get().freePour }),
   };

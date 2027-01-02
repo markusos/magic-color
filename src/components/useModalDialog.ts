@@ -1,7 +1,7 @@
 /**
  * Turns a rendered overlay into a real modal dialog for keyboard and screen-reader players.
  *
- * The app's overlays (the end-of-attempt panel, the chapter intro, the how-to/inspector popovers)
+ * The app's overlays (the end-of-attempt panel, the mechanic card, the how-to/inspector popovers)
  * were plain `<div>`s over a backdrop: visually modal, but focus stayed on whatever was behind them,
  * Tab walked straight out into the board, and Escape did nothing. `aria-modal` on the markup asserts
  * that focus is contained — this hook is what makes that assertion true:
@@ -11,9 +11,10 @@
  *   - keeps Tab / Shift+Tab cycling inside it;
  *   - closes on Escape when the dialog is dismissable at all (`onDismiss`); a terminal panel that
  *     demands a choice simply omits it;
- *   - hands focus back to whatever opened it on close, so the keyboard doesn't lose its place.
+ *   - hands focus back to whatever opened it on close, so the keyboard doesn't lose its place. When
+ *     that element is gone (a restart or a new level remounts each tube), `fallbackFocusRef` gets it.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 /** Everything focusable we render inside a panel. */
 const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -21,10 +22,13 @@ const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tab
 export function useModalDialog<T extends HTMLElement = HTMLDivElement>({
   open,
   onDismiss,
+  fallbackFocusRef,
 }: {
   open: boolean;
   /** Dismiss action, or omitted when the dialog must be answered rather than escaped. */
   onDismiss?: () => void;
+  /** Gets focus on close when the element that had it before the dialog is no longer on the page. */
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const panelRef = useRef<T>(null);
   // Read through a ref so a caller's inline arrow doesn't re-run (and so re-steal focus) every render.
@@ -37,6 +41,7 @@ export function useModalDialog<T extends HTMLElement = HTMLDivElement>({
     if (!panel) return;
 
     const restoreTo = document.activeElement as HTMLElement | null;
+    const fallback = fallbackFocusRef?.current ?? null;
     const focusable = () => Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
     (focusable()[0] ?? panel).focus();
 
@@ -69,9 +74,13 @@ export function useModalDialog<T extends HTMLElement = HTMLDivElement>({
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       // Only take focus back if the dialog still holds it — otherwise something else has moved on.
-      if (panel.contains(document.activeElement)) restoreTo?.focus?.();
+      // Focus on <body> means that nothing holds it (a tap on the backdrop does this).
+      const active = document.activeElement;
+      if (active !== document.body && !panel.contains(active)) return;
+      const canRestore = restoreTo?.isConnected && restoreTo !== document.body;
+      (canRestore ? restoreTo : fallback)?.focus();
     };
-  }, [open]);
+  }, [open, fallbackFocusRef]);
 
   return panelRef;
 }

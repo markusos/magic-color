@@ -17,12 +17,15 @@ export const storageKey = (name: string): string => `${STORAGE_NAMESPACE}${name}
 
 /**
  * Remove every key in the app's namespace — the storage half of "Start Over"'s clean slate. Leaves
- * anything outside the namespace untouched, so a shared origin's other tenants survive.
+ * anything outside the namespace untouched, so a shared origin's other tenants survive. `keep` names a
+ * key that its owner has already reset and that must stay.
  */
-export function clearOwnedStorage(): void {
+export function clearOwnedStorage(keep: string): void {
   try {
     // Snapshot first: removing while enumerating a live Storage object skips entries.
-    const owned = Object.keys(localStorage).filter((key) => key.startsWith(STORAGE_NAMESPACE));
+    const owned = Object.keys(localStorage).filter(
+      (key) => key.startsWith(STORAGE_NAMESPACE) && key !== keep,
+    );
     for (const key of owned) localStorage.removeItem(key);
   } catch {
     // Storage unavailable (private mode) — nothing was persisted, so there is nothing to wipe.

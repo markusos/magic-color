@@ -1,66 +1,68 @@
-import { useId } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { useGameStore } from '../../store/gameStore';
-import { starsFor } from '../../game/stars';
-import { useModalDialog } from '../useModalDialog';
+import { useId, type ComponentProps, type ComponentType, type RefObject } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { type GameMode, useGameStore } from '../../store/gameStore';
+import { CAMPAIGN_LENGTH } from '../../game/progression';
+import { rateAttempt } from '../../game/stars';
+import { Modal } from '../Modal';
+import { campaignEnd } from './campaignEnd';
+import { GuideWinPanel } from './GuideWinPanel';
 import { WinPanel } from './WinPanel';
 import { DeadEndPanel } from './DeadEndPanel';
-import styles from './Overlay.module.css';
+
+const WIN_PANELS: Record<GameMode, ComponentType<ComponentProps<typeof WinPanel>>> = {
+  campaign: WinPanel,
+  endless: WinPanel,
+  daily: WinPanel,
+  guide: GuideWinPanel,
+};
 
 /**
- * The end-of-attempt modal: the shell both end states share — the backdrop, the dialog itself, and
- * when it is up — plus the attempt's final score, which is the one thing both panels need. The two
- * outcomes then render their own contents ({@link WinPanel} / {@link DeadEndPanel}); they have
- * almost nothing in common beyond sitting in this frame.
+ * The end-of-attempt modal: when it is up, and the attempt's final score. The two outcomes render
+ * their own contents ({@link WinPanel} / {@link DeadEndPanel}); they have almost nothing in common
+ * beyond sitting in this frame.
  */
-export function Overlay() {
+export function Overlay({ boardRef }: { boardRef?: RefObject<HTMLElement | null> }) {
   const status = useGameStore((s) => s.status);
-  const moves = useGameStore((s) => s.moves);
+  const mode = useGameStore((s) => s.mode);
+  const WinContents = WIN_PANELS[mode];
+  const lastLevel = useGameStore((s) => s.level >= CAMPAIGN_LENGTH);
+  const moves = useGameStore((s) => s.moves.length);
   const undos = useGameStore((s) => s.undos);
   const optimal = useGameStore((s) => s.optimal);
   const twoStarMax = useGameStore((s) => s.twoStarMax);
   const hintUsed = useGameStore((s) => s.hintUsed);
+  const rescuing = useGameStore((s) => s.rescuing);
+  const rescueTimedOut = useGameStore((s) => s.rescueResult === 'timeout');
+  const ending = useGameStore(useShallow(campaignEnd));
   const titleId = useId();
+  const { score, stars } = rateAttempt({ moves, undos, hintUsed, optimal, twoStarMax });
+
   // No `onDismiss`: the attempt is over and the panel exists to make the player choose what happens
-  // next (Next Level / Restart / Share), so there is nothing sensible for Escape to do.
-  const panelRef = useModalDialog({ open: status !== 'playing' });
-
-  const visible = status === 'won' || status === 'deadlocked' || status === 'stuck';
-  // The score (and thus the rating) counts undos used; a hinted solve is capped to 1 star — both
-  // mirror the live Stats preview and the recorded result.
-  const score = moves.length + undos;
-  const stars = hintUsed ? 1 : starsFor(score, optimal, twoStarMax);
-
+  // next (Next Level / Restart / Go Back / Share), so there is nothing sensible for Escape to do.
+  // The win panel gets its board as props: they keep their values during the exit animation, when the store
+  // already holds the next board.
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          className={styles.backdrop}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-        >
-          <motion.div
-            className={styles.panel}
-            // A real dialog: focus moves in, Tab stays in, and the heading names it. See useModalDialog.
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            tabIndex={-1}
-            ref={panelRef}
-            initial={{ scale: 0.8, y: 20 }}
-            animate={{ scale: 1, y: 0 }}
-            exit={{ scale: 0.8, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 24 }}
-          >
-            {status === 'won' ? (
-              <WinPanel stars={stars} score={score} titleId={titleId} />
-            ) : (
-              <DeadEndPanel stuck={status === 'stuck'} titleId={titleId} />
-            )}
-          </motion.div>
-        </motion.div>
+    <Modal open={status !== 'playing'} titleId={titleId} fallbackFocusRef={boardRef}>
+      {status === 'won' ? (
+        <WinContents
+          mode={mode}
+          stars={stars}
+          score={score}
+          optimal={optimal}
+          lastLevel={lastLevel}
+          ending={ending}
+          titleId={titleId}
+        />
+      ) : (
+        <DeadEndPanel
+          stuck={status === 'stuck'}
+          canGoBack={moves >= 2}
+          starsCapped={hintUsed}
+          searching={rescuing}
+          timedOut={rescueTimedOut}
+          titleId={titleId}
+        />
       )}
-    </AnimatePresence>
+    </Modal>
   );
 }

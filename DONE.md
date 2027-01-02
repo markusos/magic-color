@@ -32,7 +32,7 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   hidden `?` stays plain. Pure render-layer (`patterns` flag threaded GameBoard→Bottle→LiquidSegment);
   no engine/bake touch. Dark-only app, palette already ΔE-tuned, so the contrast pass was a no-op.
 - **Track B1 — real stats screen** (2026-06-24) — `StatsScreen` at route `stats` (linked from Home,
-  shown once past level 1). Aggregation is a pure, tested fold `aggregateProgress(progress)` in
+  shown once there is progress, which can be a daily win). Aggregation is a pure, tested fold `aggregateProgress(progress)` in
   `store/progressStats.ts`, exposed via `campaign.stats()` → `gameStore.campaignStats()` so the
   component never touches localStorage directly. Shows levels cleared, stars earned, 3-star clears,
   current position, per-chapter breakdown, **lifetime hints used**, and the random best streak (B3).
@@ -45,19 +45,29 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
 - **Track B2 — daily challenge** (2026-06-24) — a date-seeded showcase board, fully backendless. Pure
   date↔seed↔streak↔share logic in `game/daily.ts` (`dailyKey`/`dailySeed`/`dailyStreak`/`dailyShareText`,
   UTC so the board is identical across devices with no server); `generateDailyLevel(key)` in
-  `levelLoader.ts` picks a mid/hard shape best-of-N with the FULL mechanic set + balanced density,
-  memoized per date. New `'daily'` `GameMode` in the store (`playDaily`/`applyDaily`; win records via
+  `levelLoader.ts` picks a mid/hard shape best-of-N with the FULL mechanic set, memoized per date. New `'daily'` `GameMode` in the store (`playDaily`/`applyDaily`; win records via
   `campaign.recordDaily`, refreshes `dailyStreak`/`dailyResult`; `nextLevel` no-ops). Additive
-  `daily: Record<date, {stars,moves}>` on the progress blob (no version bump; older saves default `{}`).
-  UI: Home "Daily Challenge" button with streak/done chip, GameScreen "Daily · date" header, win overlay
-  with copy-to-clipboard "Share Result" + "Home", and a daily-streak row on the stats screen. Completes
+  `daily: Record<date, {stars,moves,late}>` on the progress blob (no version bump; older saves default `{}`).
+  UI: Home "Daily Challenge" button with a done chip, GameScreen "Daily" header with the date, win overlay
+  with "Share Result" + "Home", and a daily-streak row on the stats screen. Completes
   Track B. See `track-b-engagement` memo.
+  - **Calendar** (2027-01-01) — the screen `#/daily` (`components/DailyCalendar/`) shows one month with the
+    stars of each day, and plays each day from 2026-06-24 until today. Home opens it from the button that
+    carries the streak. The dates are in `game/calendar.ts`, all in UTC. `playDaily(key)` decides at the
+    start if the board is `late`. An on-time board stays on time after Restart, also after midnight.
+    The streak counts on-time results only. A late replay can improve a result, but it never makes an
+    on-time day late. A record without `late` is on time. An app version from before this field drops it
+    when it writes.
+  - **Fixed boards** (2027-01-01) — `dailyPlan(key)` in `levelLoader.ts` has its own shapes, mechanics and
+    densities, because a change to the campaign tables must not change the boards of past dates.
+    `levelLoader.test.ts` compares one date per shape with fixed values.
   - **Sharing** — `dailyShareText` (daily.ts) appends the deployed game URL (`GAME_URL`) on its own line
     so a paste links back to play. A UI-agnostic `shareOrCopy` helper (`src/share.ts`, unit-tested)
     prefers the native Web Share API (system share sheet on phones), falls back to a clipboard copy
-    elsewhere, and respects a user-cancelled share (AbortError → no silent copy). A share button in
-    Home's top-left corner (mirroring the Settings cog) shares the game itself; it flips to a check
-    ("Link copied") for 2s on the copy fallback.
+    elsewhere, and respects a user-cancelled share (AbortError → `cancelled`: no silent copy, no text). A
+    share button in Home's top-left corner (mirroring the Settings cog) shares the game itself. Home and
+    the daily win panel both use `useShare()` (2027-01-01): "Copied!" for 2s on the copy fallback, and
+    "Could not share. Try again." when the copy fails too.
 - **Track E1 — Level Inspector + importable provenance** (2026-06-26) — a floating debug overlay
   (`components/Debug/InspectorPanel.tsx`) toggled from the Settings admin hatch (new `inspector` flag in
   `store/settings.ts`) that surfaces the active board's live `PlayableLevel` metadata (source baked/live,
@@ -65,13 +75,13 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   curve target, family, the six difficulty metrics). Provenance is mirrored from the committed
   `scripts/levels.provenance.json` into a generated, tree-shakeable `src/game/levels.provenance.ts` by a
   standalone `scripts/emit-provenance.ts` (kept out of the hash-tracked `build-levels.ts` to avoid forcing
-  a re-bake; wired after the bake in `build:levels`), and loaded only behind `import.meta.env.DEV` via
-  `game/provenance.ts` — verified dead-code-eliminated from the production bundle. The spine (importable
+  a re-bake; wired after the bake in `build:levels`), and loaded on demand via `game/provenance.ts` as its
+  own lazy chunk (first gated by `import.meta.env.DEV`; Track E4 removed that gate). The spine (importable
   provenance) is reused by the rest of Track E. The readout renders as the ⓘ popover (same shell +
   backdrop-dismiss as how-to-play). **Live boards** (random/endless, daily, un-baked tail) show their own
   *approximate* metrics too: `pickBest` already measures every finalist, so the chosen board's metrics are
   retained as `LiveProvenance` on the (non-hashed) `LoadedLevel` → store `liveProvenance` → inspector,
-  marked "live · approx" (proxy optimal, pool-relative score). All metric display is behind `import.meta.env.DEV`.
+  marked "live · approx" (proxy optimal, pool-relative score). The admin inspector setting is the only gate for the metrics.
 - **Track E2 — bake report / diff CLI** (2026-06-26) — `npm run levels:report` over the bake provenance
   sidecar. **Report** (no/one path arg): an ASCII score-distribution histogram plus, per chapter,
   score/optimal stats, exact-optimal rate, family mix, the five metric means, and within-chapter
@@ -99,8 +109,9 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   standalone). Kept out of `build-levels.ts` for the usual reason (it's in the staleness hash — an output
   write there would force a re-bake); it only reads the sidecar the bake already wrote. **Idempotent**: a
   re-bake with unchanged sources is byte-identical, so an existing hash is left untouched (preserving its
-  first-seen `archivedAt`); `--force` overwrites. The report app now loads the whole history via
-  `import.meta.glob` (`report/data.ts`), and its header carries **baseline** + **compare** build pickers
+  first-seen `archivedAt`); `--force` overwrites. (Changed 2027-01: `--force` is gone, and the archive now compares
+  the levels, not the hash, so a new crate hash with the same levels adds no file.) The report app now loads the
+  whole history via `import.meta.glob` (`report/data.ts`), and its header carries **baseline** + **compare** build pickers
   (any archived build, HEAD, or a dropped file) that drive every chart/diff, plus a **Builds overview**
   table ranking all builds by mean/min/max score, mean-optimal, exact-rate, and total monotonicity slips
   (Δmean-score vs. the baseline inline) with per-row `base`/`vs` selectors — so "was this bake an
@@ -162,3 +173,53 @@ and as-built notes live in the memory notes, the README "Architecture" section, 
   runs G1 vector conformance + G3/G4 native `verify` self-check + G5 artifact freshness. Committed `.wasm`
   and `levels.data.ts` are both stamped with the crate-source hash (`levelVersion` delegates to
   `coreVersion`). See the Track F memory notes + git history for phase-by-phase as-built detail.
+- **Progress backup** (2027-01-01) — Settings copies all progress as a text code (`MC1.<payload>.<checksum>`,
+  `store/backup.ts`) and restores one after a preview. The payload is the stored Progress JSON, so an additive
+  progress field travels with no change to the code format. A restore merges (`campaign.restore`): it never lowers
+  or removes a record, and it keeps the LOCAL epoch, because a foreign one would make the tab drop each later win.
+  On iOS, the install card offers the code first, because a Home Screen app may not see the progress of Safari. An
+  installed app with no progress shows a "Restore progress" link on Home (`#/settings/restore`). After the first
+  win of a page load, the app asks the browser to keep its storage (`persistStorage.ts`).
+- **Mechanic cards in each mode** (2027-01-01) — `MechanicCard` replaces the chapter card. It shows when the
+  opening board has an overlay that the player does not know (`mechanicsOnBoard`, not the `mechanics` list of the
+  level, which can name more). Several unknown mechanics share one card. Known means: the card was closed, or the
+  player has stars in the chapter that introduces the mechanic (`knownMechanics`). The record has its own key,
+  `magic-color:onboarding:v1` (`store/onboarding.ts`). It also takes over `settings.seenChapters` at each start.
+  The settings keep that list for an older app version, and it gets no new values.
+- **Guided first board** (2027-01-01) — "Play" on Home starts a tiny board (`game/guideBoard.ts`: three tubes, two
+  colors, three pours) for a player with nothing saved (`isNewPlayer`). `#/play` still opens level 1. `GuideStrip` says
+  what to tap, and the marks come from the core hint for the board in play (`store/guide.ts`), so they stay right after
+  an undo or a different pour. The new `'guide'` `GameMode` keeps no record, no hint count and no streak. A win or "Skip"
+  sets `guideDone` in `store/onboarding.ts`. Start Over clears it and shows the guide at once, in each open tab. Progress that arrives while the guide is open (a
+  restored backup, another tab) replaces it with the frontier level. `continueCampaign()` in the store now owns the rule
+  behind "Play" and "Continue".
+- **Go Back at a dead end** (2027-01-01) — the dead-end panel offers a second way out: `goBack()` searches the
+  attempt for the last board that the solver proves winnable, and puts it back in play (`store/rescue.ts`). It costs
+  the same as the undos and sets `hintUsed`, so the attempt earns 1 star at most and the best score cannot get
+  better. Only a proof counts. A timeout moves the search to an earlier board, and with no proof in 10 s nothing
+  changes. If the first pour is proven to be the mistake, the board restarts for free. The answer can be earlier than
+  the true last board, so no text calls it "the last". Each path that changes the board, and leaving the screen, ends
+  the search.
+- **Resume after a reload** (2027-01-01) — an unfinished board comes back with its moves, undos and hint penalty
+  (`store/savedAttempt.ts`). Four keys, `magic-color:attempt:campaign` (the frontier level), `:replay` (one older
+  level), `:daily` (a daily board that the player started on its own day) and `:archive` (one of a past day), each hold the opening board as it is on the screen, and the pours. A restore plays the pours through the
+  core with `planTap`, so it never commits or records, and it refuses an illegal state. A slot that is damaged, won, from
+  before Start Over, or not the board of its level is deleted, and a fresh board opens. The store saves after each pour,
+  undo, hint and Go Back. An untouched board saves nothing, so a look at a board replaces no attempt. Restart and a win clear the
+  slot. Not saved: random boards, the guided board, a live campaign level past the bake, and undone pours. Without the
+  undone pours, a `stuck` board can come back as `playing`, and its panel then shows later.
+  Two tabs can play the same board. A tab compares each slot with the text that it last read or wrote. Another text is a
+  newer attempt, so the tab shows it and does not write or delete: on a `storage` event, on the return to the tab, and
+  before each action. This includes Restart. Its first tap shows the newer board, and a second one restarts it.
+  A reload shows the board that was last on the screen, also an untouched one (`store/lastBoard.ts`). The key
+  `magic-color:last-board` names it in `sessionStorage`, for this tab, and in `localStorage`, for a new tab or a closed
+  app. After a win it names the frontier level. Without a usable name, and after a random board, the newest attempt shows.
+  An untouched daily board is dealt again only at `#/play`, because the generation blocks the page.
+- **Campaign finale and chapter summaries** (2027-01-01) — the win panel names the end of a chapter (60, 120, 180) and
+  of the campaign (240), with the star totals (`components/Overlay/campaignEnd.ts`). Each level of the chapter, or of
+  the campaign, needs a star. After an admin unlock with gaps, the normal win panel shows. Nothing is stored, so a replay
+  shows it again. Level 240 always offers "Play Random", and the finale also "Home". A dialog that is taller than the
+  screen now scrolls.
+- **"Below 3 stars" filter** (2027-01-01) — a toggle in the level list shows the solved levels with 1 or 2 stars in one
+  list across the chapters. Its address is `#/levels/below-3`, so Back and a reload keep it. The toggle is hidden when
+  nothing is solved. "Next Level" still goes to the next number.

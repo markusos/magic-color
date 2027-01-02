@@ -1,5 +1,6 @@
 {
   "version": "bf5b8758457d1e53",
+  "note": "The boards, the scores and the other metrics come from the original bake (see version). Only optimal, optimalExact and twoStarMax come from the last recheck (LEVELS_CHECKED_VERSION).",
   "count": 240,
   "perShape": 80,
   "levels": [
@@ -3605,7 +3606,7 @@
       "metrics": {
         "optimal": 26,
         "optimalExact": true,
-        "twoStarMax": 28,
+        "twoStarMax": 27,
         "forcedMoveRatio": 0,
         "deadEndDensity": 0.7916666666666666,
         "digDepth": 0.125,
@@ -4277,7 +4278,7 @@
       "metrics": {
         "optimal": 26,
         "optimalExact": true,
-        "twoStarMax": 28,
+        "twoStarMax": 27,
         "forcedMoveRatio": 0.17647058823529413,
         "deadEndDensity": 0.5416666666666666,
         "digDepth": 0.09375,
@@ -4884,9 +4885,9 @@
       "targetPercentile": 1,
       "score": 0.518,
       "metrics": {
-        "optimal": 24,
+        "optimal": 23,
         "optimalExact": true,
-        "twoStarMax": 26,
+        "twoStarMax": 24,
         "forcedMoveRatio": 0.030303030303030304,
         "deadEndDensity": 1,
         "digDepth": 0.0859375,
@@ -4927,7 +4928,7 @@
       "score": 0.503,
       "metrics": {
         "optimal": 40,
-        "optimalExact": true,
+        "optimalExact": false,
         "twoStarMax": 42,
         "forcedMoveRatio": 0.01639344262295082,
         "deadEndDensity": 0.875,
@@ -5010,9 +5011,9 @@
       "targetPercentile": 1,
       "score": 0.5,
       "metrics": {
-        "optimal": 27,
+        "optimal": 26,
         "optimalExact": true,
-        "twoStarMax": 29,
+        "twoStarMax": 28,
         "forcedMoveRatio": 0.0625,
         "deadEndDensity": 0.8333333333333334,
         "digDepth": 0.09375,

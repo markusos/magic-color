@@ -1,5 +1,5 @@
 /* Fills the space between header and toolbar. Overflow is visible so a selected tube's tilt/lift
-   can spill into the side padding instead of being clipped; the app shell's own overflow:hidden
+   can spill into the side padding instead of being clipped; the app shell's own overflow:clip
    still bounds everything to the screen, so this never introduces scrolling. */
 .boardArea {
   flex: 1;
@@ -20,7 +20,7 @@
 }
 
 /* Ambient "stage" glow behind the tubes (U4). Few-row boards (e.g. a 5-tube level) can't grow to
-   fill a tall viewport — the grid is a fixed 5-per-row with no ragged rows — so instead of leaving
+   fill a tall viewport — the grid is 5-per-row there, with no ragged rows — so instead of leaving
    the play area reading as an empty void, a soft spotlight sits under the board and travels with it
    (it's centred on the grid), giving the tubes a stage to rest on. Purely decorative, behind
    everything, and clipped to nothing (it fades to transparent well before any edge). */

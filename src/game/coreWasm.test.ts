@@ -6,13 +6,21 @@
  * end-to-end on real boards.
  */
 import { describe, expect, it } from 'vitest';
-import { coreWasmReady, coreWasmVersion, wasmHintMove, wasmPlanTap, wasmStuck } from './coreWasm';
-import { emptyGrid } from './hidden';
-import { board } from '../test/board';
+import {
+  coreWasmReady,
+  coreWasmVersion,
+  wasmBoardView,
+  wasmHint,
+  wasmHintMove,
+  wasmPlanTap,
+  wasmStuck,
+} from './coreWasm';
+import { emptyOverlays } from './mechanics';
+import type { GameState } from './types';
+import { board, color } from '../test/board';
 import { isWonState, legalPours, reachableClosure, solveViaHints, stateKey } from '../test/core';
 
 const HINT_BUDGET = 200_000;
-const STUCK_BUDGET = 20_000;
 
 // A small solvable board: one pour (1 → 0) finishes it.
 const solvable = () => board([['r', 'r', 'r'], ['r'], []], 4);
@@ -28,6 +36,8 @@ const loop = () =>
     4,
   );
 
+const status = (state: GameState) => wasmBoardView(state, emptyOverlays(state), null, true).status;
+
 describe('coreWasm adapter (committed artifact smoke)', () => {
   it('loads the committed wasm and reports a crate version', () => {
     // Source-hash freshness (crate ↔ committed .wasm) is coreVersion.test.ts's job; here we just
@@ -38,16 +48,16 @@ describe('coreWasm adapter (committed artifact smoke)', () => {
 
   it('hints a legal pour on a solvable board and follows through to the win', () => {
     const state = solvable();
-    const hint = wasmHintMove(state, emptyGrid(state), undefined, HINT_BUDGET);
+    const hint = wasmHintMove(state, emptyOverlays(state), HINT_BUDGET);
     expect(hint).not.toBeNull();
-    const plan = wasmPlanTap(state, emptyGrid(state), undefined, hint!.from, hint!.to);
+    const plan = wasmPlanTap(state, emptyOverlays(state), hint!.from, hint!.to);
     expect(plan.kind).toBe('pour');
     expect(solveViaHints(state)).not.toBeNull();
   });
 
   it('returns no hint for a provably unsolvable board', () => {
     const state = loop();
-    expect(wasmHintMove(state, emptyGrid(state), undefined, HINT_BUDGET)).toBeNull();
+    expect(wasmHintMove(state, emptyOverlays(state), HINT_BUDGET)).toBeNull();
   });
 
   it('stuck registry: fresh boards are not stuck, a fully-visited closure is', () => {
@@ -55,13 +65,13 @@ describe('coreWasm adapter (committed artifact smoke)', () => {
     wasmStuck.reset(start);
     expect(wasmStuck.visitedCount()).toBe(1);
     // Only the start is visited — reachable fresh boards remain, so not "going in circles".
-    expect(wasmStuck.check(start, undefined, STUCK_BUDGET)).toBe(false);
+    expect(status(start)).toBe('playing');
 
     // Visit the whole reachable closure: every continuation has been seen and none wins.
     const closure = reachableClosure(start);
     expect(closure.length).toBeGreaterThan(1);
     for (const s of closure) wasmStuck.visit(s);
-    expect(wasmStuck.check(start, undefined, STUCK_BUDGET)).toBe(true);
+    expect(status(start)).toBe('stuck');
   });
 
   it('reset clears the registry between boards', () => {
@@ -78,5 +88,34 @@ describe('coreWasm adapter (committed artifact smoke)', () => {
   it('a won board reads as won through the view seam', () => {
     const state = board([['r', 'r', 'r', 'r'], []], 4);
     expect(isWonState(state)).toBe(true);
+  });
+
+  it('finds the way forward through a locked empty tube', () => {
+    // Only a pour of the solid fourth tube into the locked second tube leads to the win.
+    const state = board([['r', 'g', 'g', 'g'], [], ['b', 'g'], ['r', 'r', 'r'], ['b', 'b', 'b']]);
+    const overlays = { ...emptyOverlays(state), funnels: [null, color('r'), null, null, color('b')] };
+    wasmStuck.reset(state);
+    // Each board that a player can reach without that pour is already visited.
+    const seen = new Set([stateKey(state)]);
+    const open = [state];
+    for (let cur = open.pop(); cur; cur = open.pop()) {
+      for (const { move, next } of legalPours(cur, overlays)) {
+        const solid = new Set(cur.bottles[move.from]).size === 1;
+        if ((solid && cur.bottles[move.to]?.length === 0) || seen.has(stateKey(next))) continue;
+        seen.add(stateKey(next));
+        wasmStuck.visit(next);
+        open.push(next);
+      }
+    }
+    expect(wasmBoardView(state, overlays, null, true).status).toBe('playing');
+    expect(wasmHint(state, overlays, HINT_BUDGET)?.kind).toBe('move');
+  });
+
+  it('separates a lost board from a search that ran out of budget', () => {
+    const lost = loop();
+    expect(wasmHint(lost, emptyOverlays(lost), HINT_BUDGET)).toEqual({ kind: 'none' });
+    const winnable = solvable();
+    expect(wasmHint(winnable, emptyOverlays(winnable), 0)).toEqual({ kind: 'budget' });
+    expect(wasmHintMove(winnable, emptyOverlays(winnable), 0)).toBeNull();
   });
 });

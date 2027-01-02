@@ -1,11 +1,11 @@
 //! Campaign config — port of `src/game/progression.ts`: the shape menu, chapters, mechanic
-//! densities, level seeds (xmur3), the par floor, and the difficulty curve. These constants
-//! are shared with JS and G5-checked; `seedForLevel` is exact (integer hash), while
-//! `targetPercentile` goes through `pow` and is only tolerance-comparable cross-language
-//! (deterministic across our own targets via libm — see `jsnum`).
+//! densities, level seeds (xmur3), and the difficulty curve. The bake uses
+//! these constants, and live boards use the copy in `progression.ts`, so change both together.
+//! `seedForLevel` is exact (integer hash), while `targetPercentile` goes through `pow` and is only
+//! tolerance-comparable cross-language (deterministic across our own targets via libm — see
+//! `jsnum`).
 
-use crate::generator::DEFAULT_CAPACITY;
-use crate::jsnum::{js_round, pow};
+use crate::jsnum::pow;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Family {
@@ -124,10 +124,6 @@ pub fn chapter_for_level(level: usize) -> usize {
     (idx / CHAPTER_LEN).min(DEFINED_CHAPTERS - 1)
 }
 
-pub fn mechanics_for_level(level: usize) -> &'static [Mechanic] {
-    MECHANIC_SETS[chapter_for_level(level)]
-}
-
 /// Per-mechanic application density (the `prob` fed to each compute*).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MechanicDensity {
@@ -213,13 +209,6 @@ pub fn seed_for_level(level: usize, salt: u32) -> u32 {
     xmur3(&format!("magic-color:L{level}:{salt}"))
 }
 
-/// Par floor: reject trivial boards, ramping mildly across the chapter (`parFloorFor`).
-pub fn par_floor_for(colors: usize, pos_in_chapter: usize) -> u32 {
-    let base = js_round(colors as f64 * 1.3);
-    let ramp = js_round((pos_in_chapter as f64 / CHAPTER_LEN as f64) * colors as f64 * 0.8);
-    (base + ramp) as u32
-}
-
 /// Difficulty-curve knobs (`CURVE`).
 const BASE_FLOOR: f64 = 0.15;
 const CHAPTER_FLOOR_STEP: f64 = 0.12;
@@ -266,11 +255,6 @@ pub fn phase_for_level(level: usize) -> Phase {
     } else {
         Phase::Hard
     }
-}
-
-/// Whether the bake measures exact (BFS) par for a shape (`planForLevel`'s parMode rule).
-pub fn exact_par_shape(bottles: usize, capacity: u8) -> bool {
-    bottles <= 6 && capacity <= DEFAULT_CAPACITY
 }
 
 #[cfg(test)]

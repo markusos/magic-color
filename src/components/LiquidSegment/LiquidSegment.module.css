@@ -233,7 +233,11 @@
 @media (prefers-reduced-motion: reduce) {
   .segment,
   .segment::before,
-  .segment::after {
+  .segment::after,
+  /* The wave-scroll rules have a higher specificity than `.segment`, so match it here. */
+  .waveBottom:not(.waveTop),
+  .waveTop:not(.waveBottom),
+  .waveTop.waveBottom {
     animation: none;
   }
 }

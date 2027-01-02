@@ -7,12 +7,11 @@ use std::collections::HashSet;
 
 use crate::engine::{is_complete, is_won};
 use crate::rng::Mulberry32;
-use crate::solver::{bfs_optimal, canonical, solve, DEFAULT_MAX_NODES};
-use crate::state::{Key, State, Tube};
-use crate::types::Move;
+use crate::solver::{bfs_optimal, key_without_overlays, solve, DEFAULT_MAX_NODES};
+use crate::state::{Key, State, Tube, MAX_CAP, MAX_TUBES};
+use crate::types::{Move, PALETTE};
 
-pub const DEFAULT_CAPACITY: u8 = 4;
-pub const MAX_COLORS: usize = 12; // palette size
+pub const MAX_COLORS: usize = PALETTE.len();
 const MAX_RETRIES: usize = 300;
 const PAR_SAMPLE_CAP: usize = 50;
 
@@ -45,14 +44,20 @@ pub struct GeneratedLevel {
     pub seed: u32,
 }
 
+/// Whether the generator can deal this shape and the searches can store it.
 pub fn is_valid_combo(colors: usize, bottles: usize, capacity: u8) -> bool {
-    if capacity < 2 {
+    if !(2..=MAX_CAP).contains(&(capacity as usize)) {
         return false;
     }
     if !(2..=MAX_COLORS).contains(&colors) {
         return false;
     }
-    bottles > colors // at least one empty tube
+    if !(colors + 1..=MAX_TUBES).contains(&bottles) {
+        return false; // no empty tube, or too many tubes
+    }
+    // The fill profile keeps one segment at least in each tube that it does not empty. With more
+    // spare tubes than this it has nothing left to remove, and its loop never ends.
+    bottles - colors <= colors * (capacity as usize - 1)
 }
 
 /// Fisher–Yates shuffle, one draw per swap from the back — identical to the JS helper.
@@ -257,7 +262,7 @@ pub fn generate_candidates(
         else {
             continue;
         };
-        if !seen.insert(canonical(&state)) {
+        if !seen.insert(key_without_overlays(&state)) {
             continue;
         }
         candidates.push(GeneratedLevel {
@@ -278,6 +283,7 @@ pub fn generate_candidates(
 mod tests {
     use super::*;
     use crate::engine::pour;
+    use crate::progression::SHAPES;
 
     #[test]
     fn generates_a_solvable_board_deterministically() {
@@ -306,7 +312,41 @@ mod tests {
     fn candidates_are_distinct() {
         let out = generate_candidates(3, 5, 4, 999, 5, 200).unwrap();
         assert!(out.len() >= 2);
-        let keys: HashSet<Key> = out.iter().map(|l| canonical(&l.state)).collect();
+        let keys: HashSet<Key> = out.iter().map(|l| key_without_overlays(&l.state)).collect();
         assert_eq!(keys.len(), out.len());
+    }
+
+    #[test]
+    fn a_combo_is_valid_only_if_it_fits_a_tube_and_can_be_dealt() {
+        // Taller than a tube can store, and more tubes than a search can pack.
+        assert!(!is_valid_combo(4, 5, MAX_CAP as u8 + 1));
+        assert!(!is_valid_combo(12, MAX_TUBES + 1, 4));
+        // Each tube keeps one segment at least, so 2 colors at capacity 2 fill 4 tubes at most.
+        assert!(is_valid_combo(2, 4, 2));
+        assert!(!is_valid_combo(2, 5, 2));
+        assert!(is_valid_combo(3, 12, 4));
+        assert!(!is_valid_combo(3, 13, 4));
+
+        for shape in &SHAPES {
+            assert!(is_valid_combo(shape.colors, shape.bottles, shape.capacity));
+        }
+    }
+
+    #[test]
+    fn each_valid_combo_gives_a_fill_profile() {
+        for capacity in 0..=MAX_CAP as u8 + 2 {
+            for colors in 0..=MAX_COLORS + 1 {
+                for bottles in 0..=MAX_TUBES + 2 {
+                    if !is_valid_combo(colors, bottles, capacity) {
+                        continue;
+                    }
+                    for seed in 0..20 {
+                        let mut rng = Mulberry32::new(seed);
+                        let fills = random_fill_profile(colors, bottles, capacity, &mut rng);
+                        assert_eq!(fills.iter().sum::<usize>(), colors * capacity as usize);
+                    }
+                }
+            }
+        }
     }
 }

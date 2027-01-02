@@ -1,20 +1,17 @@
-/* Install card pinned to the bottom of the Home screen. The Home layout centers its content, so
-   this sits in the bottom safe-area without disturbing that. Styled as an iOS-style promo card:
-   app icon + title/subtitle, a circular top-right dismiss, and a full-width action button. */
+/* Install card below the Home content. It is in the normal flow and scrolls with the content, so it
+   never covers the buttons, whatever its height. Styled as an iOS-style promo card: app icon +
+   title/subtitle, a circular top-right dismiss, and the action. */
 .banner {
-  position: absolute;
-  /* Centered and width-capped so it tracks the Home action buttons rather than spanning
-     wide viewports; on small screens it falls back to the full width minus side margins. */
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(360px, calc(100% - 2 * var(--space-3)));
-  bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  position: relative; /* anchor for the dismiss button */
+  flex-shrink: 0;
+  /* Width-capped so it tracks the Home action buttons rather than spanning wide viewports. */
+  width: min(360px, 100%);
+  margin: var(--space-3) 0 env(safe-area-inset-bottom, 0px);
   padding: var(--space-4);
   text-align: left;
   background: var(--panel);
   border: 0.5px solid var(--panel-border);
   border-radius: var(--radius-lg);
-  backdrop-filter: blur(12px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
@@ -58,7 +55,17 @@
   margin: 0;
   font-size: 0.88rem;
   line-height: 1.45;
+  text-wrap: balance;
   color: var(--text-dim);
+}
+
+/* The step that carries the progress over, set apart from the install step. */
+.transfer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 0.5px solid var(--panel-border);
 }
 
 /* Inline glyphs sit on the text baseline so the iOS steps read as a sentence. */
@@ -91,6 +98,7 @@
 
 /* iOS-style filled circular dismiss in the top-right corner. */
 .close {
+  composes: touchTarget from '../TouchTarget.module.css';
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);

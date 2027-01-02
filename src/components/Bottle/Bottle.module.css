@@ -10,6 +10,11 @@
   justify-content: center;
 }
 
+/* The hover color of the other buttons would show as a box behind the round tube. */
+.bottle:hover:not(:disabled) {
+  background: transparent;
+}
+
 /* Holds the tube's tilt as a clean motion value (mirrored by the liquid). Fills the button. */
 .tube {
   width: 100%;
@@ -105,7 +110,10 @@
    scaleY is kept modest there since it shifts the liquid level and a large value reads as the
    liquid jumping when it reverses. The `transition` above animates it. */
 
+/* Motion sets the lift at once under reduced motion. The base button's transform transition would
+   animate it again. */
 @media (prefers-reduced-motion: reduce) {
+  .bottle,
   .liquidColumn {
     transition: none;
   }
@@ -145,12 +153,12 @@
 }
 
 /* Direction chip floating above the tube mouth: a colored badge carrying the in/out arrow icon. Bobs
-   gently to draw the eye toward the suggested move. */
+   gently to draw the eye toward the suggested move. Motion's own `x: -50%` centers it, as on `.cap`:
+   a CSS transform here is lost when motion writes its inline transform. */
 .hintChip {
   position: absolute;
   top: calc(var(--segment-height) * -0.62);
   left: 50%;
-  transform: translateX(-50%);
   width: calc(var(--bottle-width) * 0.46);
   height: calc(var(--bottle-width) * 0.46);
   min-width: 24px;

@@ -4,21 +4,12 @@
 //! structural copy of the JS `MinHeap` so tie-breaking (which can decide *which* optimal hint
 //! is returned) matches too.
 
-use std::collections::HashMap;
-
-use crate::engine::{can_pour, is_won, pour};
-use crate::funnels::{accepts, Funnels};
-use crate::hidden::{any_hidden, is_capped, known_top_run, reveal_exposed};
-use crate::ice::{any_frozen, frozen_masks, Ice};
+use crate::engine::pour;
+use crate::hidden::{pourable_run, reveal_exposed};
+use crate::ice::frozen_masks_under;
+use crate::node_store::{NodeId, NodeStore};
+pub use crate::overlays::Overlays;
 use crate::state::{state_key, Hidden, Key, State};
-
-/// The static mechanic overlays a search honors (JS `Overlays`). `None` fields ⇒ the
-/// un-mechanic'd game.
-#[derive(Clone, Copy, Default)]
-pub struct Overlays<'a> {
-    pub funnels: Option<&'a Funnels>,
-    pub ice: Option<&'a Ice>,
-}
 
 /// Binary min-heap replicated from the JS `MinHeap` (same sift comparisons, same swap order)
 /// so equal-priority pops come out in the same order.
@@ -33,10 +24,6 @@ impl<T> MinHeap<T> {
             items: Vec::new(),
             cmp,
         }
-    }
-
-    fn len(&self) -> usize {
-        self.items.len()
     }
 
     fn push(&mut self, value: T) {
@@ -99,19 +86,27 @@ pub fn runs_heuristic(state: &State) -> i64 {
     runs - colors.count_ones() as i64
 }
 
-struct CappedSuccessor {
-    state: State,
-    hidden: Hidden,
-    mv: (u8, u8),
+pub(crate) struct CappedSuccessor {
+    pub state: State,
+    pub hidden: Hidden,
+    pub mv: (u8, u8),
 }
 
 /// States reachable by one CAPPED player pour — port of `cappedSuccessors`, same enumeration
 /// order (from asc × to asc) and the same prunes (capped tubes, frozen tops, representative
-/// empties, solid-block-to-empty).
-fn capped_successors(state: &State, hidden: &Hidden, overlays: Overlays) -> Vec<CappedSuccessor> {
+/// empties, solid-block-to-empty). The last two hold only between tubes with equal overlays,
+/// where thawed ice does not count.
+pub(crate) fn capped_successors(
+    state: &State,
+    hidden: &Hidden,
+    overlays: Overlays,
+) -> Vec<CappedSuccessor> {
     let n = state.tubes.len();
     let mut out = Vec::new();
-    let frozen = overlays.ice.map(|ice| frozen_masks(state, hidden, ice));
+    let thawed = overlays.thawed_colors(state, hidden);
+    let frozen = overlays
+        .ice
+        .map(|ice| frozen_masks_under(state, ice, thawed));
     let blocked_of = |i: usize| -> u16 {
         match &frozen {
             None => hidden[i],
@@ -121,38 +116,22 @@ fn capped_successors(state: &State, hidden: &Hidden, overlays: Overlays) -> Vec<
     for from in 0..n {
         let src = &state.tubes[from];
         let blocked = blocked_of(from);
-        if src.is_empty() || is_capped(src, state.capacity, blocked) {
+        let cap = pourable_run(src, state.capacity, blocked);
+        if cap == 0 {
             continue;
         }
-        let cap = known_top_run(src, blocked);
-        if cap == 0 {
-            continue; // top is frozen ⇒ nothing pourable until it thaws
-        }
-        let src_color = src.top().unwrap();
         let src_uniform = src.is_uniform();
         let src_concealed = blocked != 0;
-        let first_empty = state
-            .tubes
-            .iter()
-            .enumerate()
-            .position(|(idx, b)| b.is_empty() && accepts(overlays.funnels, idx, src_color));
         for to in 0..n {
-            if from == to {
+            if !overlays.may_pour(state, from, to) {
                 continue;
             }
-            let dst = &state.tubes[to];
-            if !can_pour(state, from, to) {
-                continue;
-            }
-            if !accepts(overlays.funnels, to, src_color) {
-                continue;
-            }
-            if dst.is_empty() {
-                if Some(to) != first_empty {
+            if state.tubes[to].is_empty() {
+                if overlays.repeats_an_empty(state, to, thawed) {
                     continue; // equivalent empties collapse to their representative
                 }
-                if src_uniform && !src_concealed {
-                    continue; // relocating a fully-revealed solid block is never progress
+                if src_uniform && !src_concealed && overlays.same_class(from, to, thawed) {
+                    continue; // the two tubes only swap places
                 }
             }
             let (next, _) = pour(state, from, to, cap);
@@ -167,103 +146,80 @@ fn capped_successors(state: &State, hidden: &Hidden, overlays: Overlays) -> Vec<
     out
 }
 
-/// The capped-successor move set at a state, in canonical order — the G2 trace's payload:
-/// exactly the moves the player-rule searches consider.
-pub fn capped_move_set(state: &State, hidden: &Hidden, overlays: Overlays) -> Vec<(u8, u8)> {
-    capped_successors(state, hidden, overlays)
-        .iter()
-        .map(|s| s.mv)
-        .collect()
+/// A node in the open list. `pours` is its depth when it was pushed, so an entry is stale once
+/// the store knows a shorter way to the same board.
+struct OpenNode {
+    estimate: u16,
+    pours: u16,
+    id: NodeId,
 }
 
-/// Apply one capped player move (as the searches would), or `None` if it isn't in the
-/// capped-successor set. Trace-tool convenience; O(successors) is fine off the hot path.
-pub fn apply_capped_move(
-    state: &State,
-    hidden: &Hidden,
-    overlays: Overlays,
-    mv: (u8, u8),
-) -> Option<(State, Hidden)> {
-    capped_successors(state, hidden, overlays)
-        .into_iter()
-        .find(|s| s.mv == mv)
-        .map(|s| (s.state, s.hidden))
+fn by_estimate(a: &OpenNode, b: &OpenNode) -> i64 {
+    a.estimate as i64 - b.estimate as i64
 }
 
-/// Fully solved, revealed, and thawed — the search goal.
-fn is_solved(state: &State, hidden: &Hidden, overlays: Overlays) -> bool {
-    is_won(state)
-        && !any_hidden(hidden)
-        && !overlays
-            .ice
-            .is_some_and(|ice| any_frozen(state, hidden, ice))
+/// How a bounded search ended.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome<T> {
+    Won(T),
+    /// The search explored each reachable state, and none of them is a win.
+    NoWin,
+    OutOfBudget,
 }
 
-struct AStarNode {
-    state: State,
-    hidden: Hidden,
-    g: u32,
-    f: i64,
-    key: Key,
-    first: Option<(u8, u8)>,
+impl<T> Outcome<T> {
+    fn won(self) -> Option<T> {
+        match self {
+            Outcome::Won(answer) => Some(answer),
+            Outcome::NoWin | Outcome::OutOfBudget => None,
+        }
+    }
 }
 
-fn astar_cmp(a: &AStarNode, b: &AStarNode) -> i64 {
-    a.f - b.f
-}
-
-/// Shared A* core for `optimal_capped_moves` (returns the depth) and `hint_move` (returns the
-/// root move carried along the optimal path). Node budget bites on pop, exactly like JS.
-fn astar(
+/// The A* behind the optimum, the hint and the golden line: the moves of a shortest win.
+/// `max_nodes` bounds the number of expanded boards.
+pub fn astar(
     state0: &State,
     hidden0: &Hidden,
     max_nodes: usize,
     overlays: Overlays,
-) -> Option<(u32, Option<(u8, u8)>)> {
-    let key0 = state_key(state0, Some(hidden0));
-    let mut best_g: HashMap<Key, u32> = HashMap::from([(key0.clone(), 0)]);
-    let mut heap: MinHeap<AStarNode> = MinHeap::new(astar_cmp);
-    heap.push(AStarNode {
-        state: state0.clone(),
-        hidden: hidden0.clone(),
-        g: 0,
-        f: runs_heuristic(state0),
-        key: key0,
-        first: None,
-    });
+) -> Outcome<Vec<(u8, u8)>> {
+    let mut store = NodeStore::new(state0, overlays);
+    let mut open = MinHeap::new(by_estimate);
+    if let Some(id) = store.reach(state0, hidden0, 0, None) {
+        open.push(OpenNode {
+            estimate: runs_heuristic(state0) as u16,
+            pours: 0,
+            id,
+        });
+    }
 
     let mut nodes = 0usize;
-    while heap.len() > 0 {
-        let cur = heap.pop().unwrap();
-        if best_g.get(&cur.key).copied().unwrap_or(u32::MAX) < cur.g {
-            continue; // stale heap entry
+    while let Some(OpenNode { pours, id, .. }) = open.pop() {
+        if store.pours(id) < pours {
+            continue; // stale entry
         }
-        if is_solved(&cur.state, &cur.hidden, overlays) {
-            return Some((cur.g, cur.first));
+        let (state, hidden) = store.board(id);
+        if overlays.is_solved(&state, &hidden) {
+            return Outcome::Won(store.line(id));
         }
         nodes += 1;
         if nodes > max_nodes {
-            return None;
+            return Outcome::OutOfBudget;
         }
 
-        for succ in capped_successors(&cur.state, &cur.hidden, overlays) {
-            let next_key = state_key(&succ.state, Some(&succ.hidden));
-            let ng = cur.g + 1;
-            if ng < best_g.get(&next_key).copied().unwrap_or(u32::MAX) {
-                best_g.insert(next_key.clone(), ng);
-                let f = ng as i64 + runs_heuristic(&succ.state);
-                heap.push(AStarNode {
-                    state: succ.state,
-                    hidden: succ.hidden,
-                    g: ng,
-                    f,
-                    key: next_key,
-                    first: cur.first.or(Some(succ.mv)),
+        let pours = pours + 1;
+        for next in capped_successors(&state, &hidden, overlays) {
+            if let Some(id) = store.reach(&next.state, &next.hidden, pours, Some((id, next.mv))) {
+                open.push(OpenNode {
+                    estimate: pours + runs_heuristic(&next.state) as u16,
+                    pours,
+                    id,
                 });
             }
         }
     }
-    None
+    Outcome::NoWin
 }
 
 /// Exact minimum player pours (capped/reveal/overlay-aware A*), or `None` on budget
@@ -275,86 +231,43 @@ pub fn optimal_capped_moves(
     overlays: Overlays,
 ) -> Option<u32> {
     // The JS A* does not early-return on an already-solved root (it pops it as g=0).
-    astar(state0, hidden0, max_nodes, overlays).map(|(g, _)| g)
+    astar(state0, hidden0, max_nodes, overlays)
+        .won()
+        .map(|line| line.len() as u32)
 }
 
-/// First move of an optimal continuation, or `None` (solved / stuck / budget) — port of
-/// `hintMove`.
-pub fn hint_move(
-    state0: &State,
-    hidden0: &Hidden,
-    overlays: Overlays,
-    max_nodes: usize,
-) -> Option<(u8, u8)> {
-    if is_solved(state0, hidden0, overlays) {
-        return None;
+/// The answer to a hint request.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Hint {
+    /// The first move `(from, to)` of a shortest win.
+    Move(u8, u8),
+    /// No move helps: the board is solved, or the search proved that no win is reachable.
+    NoMove,
+    /// The search used its node budget. The board can still be winnable.
+    OutOfBudget,
+}
+
+/// First move of a shortest win from this board.
+pub fn hint_move(state0: &State, hidden0: &Hidden, overlays: Overlays, max_nodes: usize) -> Hint {
+    match astar(state0, hidden0, max_nodes, overlays) {
+        Outcome::Won(line) => match line.first() {
+            Some(&(from, to)) => Hint::Move(from, to),
+            None => Hint::NoMove, // already solved
+        },
+        Outcome::NoWin => Hint::NoMove,
+        Outcome::OutOfBudget => Hint::OutOfBudget,
     }
-    astar(state0, hidden0, max_nodes, overlays).and_then(|(_, first)| first)
 }
 
 /// The full optimal line (every pour of an optimal capped solve), for the bake's golden
-/// winning-line artifact (gate G3: JS replays this and must win in exactly `optimal` pours).
-/// Same A* as `optimal_capped_moves` plus a parent map for path reconstruction — bake-only,
-/// so the extra memory never ships to the runtime paths.
+/// winning-line artifact (gate G3: a replay of it must win in exactly `optimal` pours).
 pub fn optimal_capped_line(
     state0: &State,
     hidden0: &Hidden,
     max_nodes: usize,
     overlays: Overlays,
 ) -> Option<Vec<(u8, u8)>> {
-    let key0 = state_key(state0, Some(hidden0));
-    let mut best_g: HashMap<Key, u32> = HashMap::from([(key0.clone(), 0)]);
-    let mut came_from: HashMap<Key, (Key, (u8, u8))> = HashMap::new();
-    let mut heap: MinHeap<AStarNode> = MinHeap::new(astar_cmp);
-    heap.push(AStarNode {
-        state: state0.clone(),
-        hidden: hidden0.clone(),
-        g: 0,
-        f: runs_heuristic(state0),
-        key: key0,
-        first: None,
-    });
-
-    let mut nodes = 0usize;
-    while heap.len() > 0 {
-        let cur = heap.pop().unwrap();
-        if best_g.get(&cur.key).copied().unwrap_or(u32::MAX) < cur.g {
-            continue;
-        }
-        if is_solved(&cur.state, &cur.hidden, overlays) {
-            let mut line = Vec::with_capacity(cur.g as usize);
-            let mut key = cur.key;
-            while let Some((parent, mv)) = came_from.get(&key) {
-                line.push(*mv);
-                key = parent.clone();
-            }
-            line.reverse();
-            return Some(line);
-        }
-        nodes += 1;
-        if nodes > max_nodes {
-            return None;
-        }
-
-        for succ in capped_successors(&cur.state, &cur.hidden, overlays) {
-            let next_key = state_key(&succ.state, Some(&succ.hidden));
-            let ng = cur.g + 1;
-            if ng < best_g.get(&next_key).copied().unwrap_or(u32::MAX) {
-                best_g.insert(next_key.clone(), ng);
-                came_from.insert(next_key.clone(), (cur.key.clone(), succ.mv));
-                let f = ng as i64 + runs_heuristic(&succ.state);
-                heap.push(AStarNode {
-                    state: succ.state,
-                    hidden: succ.hidden,
-                    g: ng,
-                    f,
-                    key: next_key,
-                    first: None,
-                });
-            }
-        }
-    }
-    None
+    astar(state0, hidden0, max_nodes, overlays).won()
 }
 
 pub struct StarCutoffs {
@@ -399,7 +312,7 @@ pub fn near_optimal_cutoffs(
     while !layer.is_empty() {
         if layer
             .iter()
-            .any(|e| is_solved(&e.state, &e.hidden, overlays))
+            .any(|e| overlays.is_solved(&e.state, &e.hidden))
         {
             goal_depths.push(depth);
             if goal_depths.len() >= 3 {
@@ -410,7 +323,7 @@ pub fn near_optimal_cutoffs(
         let mut next: Vec<Entry> = Vec::new();
         let mut next_keys: std::collections::HashSet<Key> = std::collections::HashSet::new();
         for e in &layer {
-            if is_solved(&e.state, &e.hidden, overlays) {
+            if overlays.is_solved(&e.state, &e.hidden) {
                 continue; // solved boards have no useful successors
             }
             for succ in capped_successors(&e.state, &e.hidden, overlays) {
@@ -418,7 +331,7 @@ pub fn near_optimal_cutoffs(
                 if nodes > max_nodes {
                     return finalize(&goal_depths);
                 }
-                let key = state_key(&succ.state, Some(&succ.hidden));
+                let key = state_key(&succ.state, Some(&succ.hidden), overlays);
                 if next_keys.insert(key) {
                     next.push(Entry {
                         state: succ.state,
@@ -437,6 +350,7 @@ pub fn near_optimal_cutoffs(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::can_pour;
     use crate::state::{empty_hidden, Tube};
 
     fn state(tubes: Vec<&[u8]>, capacity: u8) -> State {
@@ -469,8 +383,25 @@ mod tests {
     fn hint_returns_a_legal_first_move() {
         let s = state(vec![&[1, 1, 1], &[1], &[]], 4);
         let hidden = empty_hidden(&s);
-        let hint = hint_move(&s, &hidden, Overlays::default(), 10_000).expect("hint");
-        assert!(can_pour(&s, hint.0 as usize, hint.1 as usize));
+        let Hint::Move(from, to) = hint_move(&s, &hidden, Overlays::default(), 10_000) else {
+            panic!("a winnable board has a hint");
+        };
+        assert!(can_pour(&s, from as usize, to as usize));
+    }
+
+    #[test]
+    fn hint_separates_a_lost_board_from_a_search_that_ran_out() {
+        let hint = |s: &State, budget| hint_move(s, &empty_hidden(s), Overlays::default(), budget);
+        let solved = state(vec![&[1, 1, 1, 1], &[]], 4);
+        assert_eq!(hint(&solved, 10_000), Hint::NoMove);
+
+        // Moves remain, but the one free half tube never separates the colors.
+        let lost = state(vec![&[0, 1, 0, 1], &[1, 0, 1, 0], &[0, 1]], 4);
+        assert_eq!(hint(&lost, 10_000), Hint::NoMove);
+
+        let winnable = state(vec![&[2, 1, 1, 1], &[1, 2, 2, 2], &[]], 4);
+        assert!(matches!(hint(&winnable, 10_000), Hint::Move(..)));
+        assert_eq!(hint(&winnable, 1), Hint::OutOfBudget);
     }
 
     #[test]

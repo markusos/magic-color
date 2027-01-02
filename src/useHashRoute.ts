@@ -6,15 +6,26 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type Screen = 'home' | 'play' | 'settings' | 'levels' | 'stats';
+/**
+ * Each screen except Home, by its path. `settings/restore` is the Settings screen with the restore field open.
+ * `levels/below-3` is the level list with only the solved levels below 3 stars.
+ */
+const SCREENS = [
+  'play',
+  'daily',
+  'settings',
+  'settings/restore',
+  'levels',
+  'levels/below-3',
+  'stats',
+] as const;
 
+export type Screen = 'home' | (typeof SCREENS)[number];
+
+/** An unknown path is Home. */
 function parse(hash: string): Screen {
   const path = hash.replace(/^#\/?/, '');
-  if (path === 'play') return 'play';
-  if (path === 'settings') return 'settings';
-  if (path === 'levels') return 'levels';
-  if (path === 'stats') return 'stats';
-  return 'home';
+  return SCREENS.find((screen) => screen === path) ?? 'home';
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -22,13 +33,12 @@ function subscribe(onChange: () => void): () => void {
   return () => window.removeEventListener('hashchange', onChange);
 }
 
+/** The current screen, for code outside React. */
+export const currentScreen = (): Screen => parse(window.location.hash);
+
 /** The current screen, re-rendering on hash changes. */
 export function useScreen(): Screen {
-  return useSyncExternalStore(
-    subscribe,
-    () => parse(window.location.hash),
-    () => 'home',
-  );
+  return useSyncExternalStore(subscribe, currentScreen, () => 'home');
 }
 
 /** Navigate to a screen by setting the hash (adds a history entry, so Back works). */

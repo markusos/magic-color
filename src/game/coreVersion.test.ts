@@ -9,7 +9,7 @@ import { currentCoreVersion } from '../../scripts/coreVersion';
 import { CORE_SOURCE_HASH } from './core-pkg/core.version';
 
 describe('committed wasm freshness (G5)', () => {
-  it('crate sources match the stamp the committed .wasm was built from', () => {
+  it('has a .wasm from the current crate (run `npm run core:wasm` if this fails)', () => {
     expect(currentCoreVersion()).toBe(CORE_SOURCE_HASH);
   });
 });

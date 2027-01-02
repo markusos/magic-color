@@ -1,24 +1,3 @@
-.backdrop {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(10, 6, 26, 0.6);
-  backdrop-filter: blur(4px);
-  z-index: 10;
-}
-
-.panel {
-  background: linear-gradient(180deg, #34245c, #221a40);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-5);
-  text-align: center;
-  width: min(90vw, 360px);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-}
-
 .starsRow {
   display: flex;
   justify-content: center;
@@ -64,34 +43,27 @@
 
 .sub {
   color: var(--text-dim);
+  text-wrap: balance;
   margin: 0 0 var(--space-4);
 }
 
-.dim {
-  opacity: 0.7;
+/* The title at the end of a chapter or of the campaign. It is the name of the dialog. */
+.endTitle {
+  margin: 0 0 var(--space-1);
+  font-size: 1.3rem;
+  color: var(--accent);
 }
 
-/* Stack the daily win actions (Share + Home) full-width. */
+/* Stack two win actions full-width: Share and Home, or Play Random and Home. */
 .actions {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
 
-.primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  background: var(--accent);
-  color: #2a1a4a;
-  border-color: var(--accent-strong);
-  font-weight: 600;
-}
-
-.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-strong-hover);
+.actions button,
+.onlyButton {
+  min-height: 44px;
 }
 
 .secondary {
@@ -107,4 +79,46 @@
 
 .secondary:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.14);
+}
+
+.secondary[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.note,
+.shareStatus,
+.searchStatus {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  text-wrap: balance;
+}
+
+/* One line stays free, so the panel does not jump when the text comes. It is the last line of the panel, and
+   most of it uses the padding below, so that the empty line leaves no gap. The padding does not grow with
+   the text size, so the margin has a limit. */
+.shareStatus,
+.searchStatus {
+  min-height: 1.5em;
+  margin-bottom: max(-1.25em, -20px);
+  line-height: 1.5;
+  color: var(--text);
+}
+
+/* Ring + spin come from the shared global `.spinner-ring` (tokens.css). */
+.spinner {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  --spinner-width: 2px;
+  --spinner-track: rgba(255, 255, 255, 0.25);
+  --spinner-speed: 0.8s;
+}
+
+/* The text beside it already says that the search runs, so this ring can stand still. */
+@media (prefers-reduced-motion: reduce) {
+  .secondary .spinner {
+    animation: none;
+  }
 }

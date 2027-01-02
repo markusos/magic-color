@@ -29,9 +29,9 @@ export class Board {
         return TapResult.__wrap(ret);
     }
     /**
-     * First move of an optimal continuation (the in-game hint / auto-solve step), or `-1` when
-     * there is nothing to suggest (solved, stuck, or node budget exhausted). Encoded as
-     * `(from << 8) | to` — bottle counts are ≤ 15, so a byte each is generous.
+     * First move of a shortest win (the in-game hint / auto-solve step), encoded as
+     * `(from << 8) | to`. `-1` means that no move helps: the board is solved, or no win is
+     * reachable. `-2` means that the search used its node budget, so there is no verdict.
      * @param {number} max_nodes
      * @returns {number}
      */
@@ -710,7 +710,7 @@ export function core_version() {
 /**
  * Run the live selection loop (`pickBest`) core-side. `mechanics_mask`: 1 = hidden,
  * 2 = funnel, 4 = ice (registry order is fixed internally). Returns `undefined` when every
- * salted pool comes up empty — the JS side then falls back to its light generator.
+ * salted pool comes up empty. There is no other generator, so the JS side then reports an error.
  * @param {number} level
  * @param {number} colors
  * @param {number} bottles
@@ -743,26 +743,6 @@ export function rng_sample(seed, n) {
     var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
     return v1;
-}
-
-/**
- * Whether the player is provably circling (every reachable state already visited this
- * attempt) — the core-side `isStuckInLoop`, same conservative semantics (budget-inconclusive
- * ⇒ false).
- * @param {Uint8Array} cells
- * @param {number} bottles
- * @param {number} capacity
- * @param {Uint8Array} funnels
- * @param {number} max_nodes
- * @returns {boolean}
- */
-export function stuck_check(cells, bottles, capacity, funnels, max_nodes) {
-    const ptr0 = passArray8ToWasm0(cells, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray8ToWasm0(funnels, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.stuck_check(ptr0, len0, bottles, capacity, ptr1, len1, max_nodes);
-    return ret !== 0;
 }
 
 /**

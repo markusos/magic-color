@@ -33,6 +33,12 @@ impl IceTube {
     fn active(&self) -> bool {
         self.trigger != NO_COLOR && self.height > 0
     }
+
+    /// Whether this ice still blocks cells while the colors in the mask `capped` are finished.
+    #[inline]
+    pub fn is_frozen(&self, capped: u16) -> bool {
+        self.active() && capped & (1 << self.trigger) == 0
+    }
 }
 
 pub type Ice = Vec<IceTube>;
@@ -48,7 +54,7 @@ pub fn any_ice(ice: &Ice) -> bool {
 /// Colors currently CAPPED, as a bitmask over color ids — the bounded thaw-cascade fixpoint
 /// of `cappedColors`. A tube isn't finished while it still holds a frozen cell of its own
 /// (present cells only, i.e. indices below the current fill).
-pub fn capped_colors(state: &State, hidden: &Hidden, ice: &Ice) -> u16 {
+pub fn capped_colors(state: &State, hidden: &Hidden, ice: Option<&Ice>) -> u16 {
     let mut capped: u16 = 0;
     let mut changed = true;
     while changed {
@@ -64,11 +70,7 @@ pub fn capped_colors(state: &State, hidden: &Hidden, ice: &Ice) -> u16 {
             if !is_capped(t, state.capacity, hidden[b]) {
                 continue;
             }
-            let it = ice[b];
-            let frozen_self = it.trigger != NO_COLOR
-                && (it.height as usize).min(t.len()) > 0
-                && capped & (1 << it.trigger) == 0;
-            if frozen_self {
+            if ice.is_some_and(|ice| ice[b].is_frozen(capped)) {
                 continue;
             }
             capped |= 1 << c;
@@ -81,14 +83,18 @@ pub fn capped_colors(state: &State, hidden: &Hidden, ice: &Ice) -> u16 {
 /// Live frozen cells as per-tube bitmasks, shaped to the CURRENT fills (ice on cells already
 /// poured away is ignored) — the mask analogue of `frozenCells`.
 pub fn frozen_masks(state: &State, hidden: &Hidden, ice: &Ice) -> Vec<u16> {
-    let capped = capped_colors(state, hidden, ice);
+    frozen_masks_under(state, ice, capped_colors(state, hidden, Some(ice)))
+}
+
+/// [`frozen_masks`] for a caller that already has the capped colors.
+pub fn frozen_masks_under(state: &State, ice: &Ice, capped: u16) -> Vec<u16> {
     state
         .tubes
         .iter()
         .enumerate()
         .map(|(b, t)| {
             let it = ice[b];
-            if it.trigger == NO_COLOR || capped & (1 << it.trigger) != 0 {
+            if !it.is_frozen(capped) {
                 return 0;
             }
             let h = (it.height as usize).min(t.len());
@@ -338,9 +344,20 @@ mod tests {
                 height: 2,
             },
         ];
-        let capped = capped_colors(&s, &hidden, &ice);
+        let capped = capped_colors(&s, &hidden, Some(&ice));
         assert_eq!(capped, (1 << 1) | (1 << 2));
         assert!(!any_frozen(&s, &hidden, &ice));
+    }
+
+    #[test]
+    fn ice_is_frozen_until_its_trigger_is_capped() {
+        let ice = |trigger, height| IceTube { trigger, height };
+        assert!(ice(1, 2).is_frozen(0));
+        assert!(ice(1, 2).is_frozen(0b1101)); // other colors do not thaw it
+        assert!(!ice(1, 2).is_frozen(0b0010));
+        assert!(!ice(1, 0).is_frozen(0)); // no cell
+        assert!(!IceTube::NONE.is_frozen(0));
+        assert!(!ice(NO_COLOR, 2).is_frozen(0));
     }
 
     #[test]

@@ -15,27 +15,11 @@
   margin-bottom: var(--space-3);
 }
 
-.back {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: var(--text-dim);
-  display: grid;
-  place-items: center;
-}
-
-.back:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-}
-
 .title {
-  margin: 0;
+  /* Keep clear of the Back button in the corner. */
+  margin: 0 36px;
+  text-align: center;
+  text-wrap: balance;
   font-size: 1.3rem;
   font-weight: 700;
   color: var(--text);
@@ -45,6 +29,31 @@
   margin-top: 2px;
   font-size: 0.8rem;
   font-weight: 600;
+  color: var(--text-dim);
+}
+
+/* The toggle that shows only the levels below 3 stars. */
+.filter {
+  flex-shrink: 0;
+  align-self: center;
+  min-height: 44px;
+  margin-bottom: var(--space-2);
+  padding: var(--space-1) var(--space-4);
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.filter[aria-pressed='true'],
+.filter[aria-pressed='true']:hover {
+  color: #2a1a4a;
+  background: var(--accent);
+  border-color: var(--accent-strong);
+}
+
+.empty {
+  margin: var(--space-4) 0;
+  text-align: center;
   color: var(--text-dim);
 }
 
@@ -58,7 +67,9 @@
   /* Pack rows at the top with just the gap — don't stretch tracks to fill the tall container. */
   align-content: start;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-1) calc(var(--space-5) + env(safe-area-inset-bottom));
+  /* A column of 720 px at most, so a short chapter does not stick to the left on a wide screen. */
+  padding: var(--space-2) max(var(--space-1), (100% - 720px) / 2)
+    calc(var(--space-5) + env(safe-area-inset-bottom));
   -webkit-overflow-scrolling: touch;
 }
 

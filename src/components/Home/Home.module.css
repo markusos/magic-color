@@ -1,53 +1,49 @@
 .home {
   position: relative;
   flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The corner buttons stay in place while the content scrolls on a short screen. */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  padding: 0 var(--space-4) var(--space-5);
+}
+
+/* Auto margins center the content, and they become zero when it is taller than the screen.
+   `justify-content: center` would push the title above the scroll range instead. */
+.content {
+  width: 100%;
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: var(--space-3);
   text-align: center;
-  padding: var(--space-5) var(--space-4);
 }
 
-/* Cogwheel in the top-right corner, linking to Settings. */
-.settingsLink {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: var(--text-dim);
-  display: grid;
-  place-items: center;
+/* Share and Settings are the only links in their corners, so they are larger than a Back button. */
+.cornerLink {
+  --corner-size: 40px;
 }
 
-.settingsLink:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-/* Share button, mirroring the settings cog in the opposite (top-left) corner. */
-.shareLink {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: var(--text-dim);
-  display: grid;
-  place-items: center;
-}
-
-.shareLink:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
+/* The result of a share, between the two corner buttons. Its row stays free, so one line of text moves
+   nothing. Large text takes more lines, and then the content below makes room. */
+.shareStatus {
+  flex: none;
+  min-height: 40px;
+  margin: 0 48px;
+  display: flex;
+  align-items: center;
+  font-size: 0.9rem;
 }
 
 .title {
@@ -135,14 +131,32 @@
   border-radius: var(--radius-md);
 }
 
-/* The daily-challenge button: same weight as a secondary action, with the icon + a trailing
-   streak/done chip laid out in a row. */
+/* The daily-challenge button and its calendar: the same weight as a secondary action. The button has a
+   trailing done chip, and the calendar has the streak chip. */
+.dailyRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
 .daily {
+  flex: 1;
+  gap: var(--space-1);
+  padding: var(--space-3);
+}
+
+/* The streak goes below the icon, because the row is only 256 px wide on the smallest phone. */
+.calendar {
+  flex-direction: column;
+  min-width: 56px;
+  padding: var(--space-1) var(--space-2);
+}
+
+.daily,
+.calendar {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
+  min-height: 48px;
   font-size: 1rem;
   font-weight: 500;
   color: var(--text);
@@ -152,7 +166,7 @@
 }
 
 .dailyLabel {
-  /* Push the streak/done chip to the trailing edge while the label + icon stay centered as a group. */
+  /* Push the done chip to the trailing edge while the label stays centered. */
   margin-inline: var(--space-1);
 }
 
@@ -168,3 +182,23 @@
   background: rgba(255, 183, 3, 0.15);
 }
 
+.streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+}
+
+/* A text link for the few players who need it. It must not compete with Play. */
+.quiet {
+  min-height: 44px;
+  font-size: 0.95rem;
+  color: var(--text-dim);
+  background: transparent;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

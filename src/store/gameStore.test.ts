@@ -1,10 +1,13 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { useGameStore } from './gameStore';
+import { useOnboarding } from './onboarding';
 import { useSettings } from './settings';
 import { BAKED_LEVEL_COUNT, getLevel } from '../game/levelLoader';
 import { wasmStuck } from '../game/coreWasm';
+import { emptyGrid } from '../game/hidden';
 import { board, color } from '../test/board';
 import { legalPours, reachableClosure, solveViaHints } from '../test/core';
+import { flushLoad, playBoard, resetStore } from '../test/store';
 import { todayKey } from '../game/daily';
 
 const store = () => useGameStore.getState();
@@ -19,15 +22,6 @@ const LEVEL = 1;
 const reference = getLevel(LEVEL);
 const referenceSolution = solveViaHints(reference.state)!;
 if (referenceSolution == null) throw new Error('expected the level-1 board to be hint-solvable');
-
-/**
- * Live (un-baked) levels generate asynchronously: `loadLevel` flips on `loading` and defers the
- * blocking generation until after the spinner paints (two nested rAFs — see `deferAfterPaint`). Tests
- * that load such a level await this to let that deferred work run, mirroring the same double-rAF so it
- * resolves after the generation has committed. Baked levels load synchronously and need no flush.
- */
-const flushLoad = () =>
-  new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
 // Live (un-baked) levels past the campaign: generated on demand, so they carry a stored solution and
 // drive the loading spinner. The plateau clamps to the last chapter, whose SIGNATURE mechanic is ice —
@@ -63,10 +57,10 @@ function sameLayout(a: string[][], b: string[][]): boolean {
   return true;
 }
 
-beforeEach(() => {
-  localStorage.clear();
-  store().loadLevel(LEVEL);
-});
+beforeEach(resetStore);
+
+/** Three rubies and a loose one: pour tube 1 onto tube 0 to win in one move. */
+const onePourFromWin = () => board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4);
 
 /** Drive a list of engine moves through the tap interface (select source, tap target). */
 function playSolution() {
@@ -115,7 +109,8 @@ describe('progression', () => {
   it('startOver is a clean-slate reset — wipes ALL storage and resets every in-memory store', () => {
     // Seed a thoroughly played-through, customized state across every storage key.
     store().loadLevel(5);
-    useSettings.getState().markChapterSeen(1);
+    useSettings.setState({ seenChapters: [1] });
+    useOnboarding.getState().markSeen(['hidden']);
     useSettings.getState().dismissPatternsNudge();
     useSettings.getState().setSoundVolume(0.2);
     useSettings.getState().setMusicVolume(0.5);
@@ -124,7 +119,6 @@ describe('progression', () => {
     // can be served from a shared origin, and resetting OUR progress must not take a co-tenant's
     // data with it.
     localStorage.setItem('some-other-key', 'x');
-    expect(useSettings.getState().seenChapters).toContain(1);
 
     store().startOver();
 
@@ -135,6 +129,7 @@ describe('progression', () => {
     // loads); every other key we own — settings, install dismissal — is gone, while the foreign key
     // is untouched.
     expect(localStorage.getItem('magic-color:settings:v1')).toBeNull();
+    expect(localStorage.getItem('magic-color:onboarding:v1')).toBeNull();
     expect(localStorage.getItem('magic-color:install-dismissed:v1')).toBeNull();
     expect(localStorage.getItem('some-other-key')).toBe('x');
     const progress = JSON.parse(localStorage.getItem('magic-color:v1') ?? '{}') as {
@@ -146,6 +141,7 @@ describe('progression', () => {
     // ...and every in-memory setting is back to its factory default, preferences included.
     const s = useSettings.getState();
     expect(s.seenChapters).toEqual([]);
+    expect(useOnboarding.getState().seenMechanics).toEqual([]);
     expect(s.patternsNudged).toBe(false);
     expect(s.soundVolume).toBeCloseTo(0.8);
     expect(s.musicVolume).toBe(0);
@@ -158,25 +154,7 @@ describe('illegal-tap shake signal (U7)', () => {
   // picked up as a source); tube 2 is empty. Pouring 0 → 1 is illegal AND tube 1 isn't selectable, so
   // the core returns the "invalid" deselect. 0 → 2 is legal; tapping 0 again just deselects.
   const full = ['sapphire', 'sapphire', 'sapphire', 'sapphire'];
-  const setup = () =>
-    useGameStore.setState({
-      mode: 'campaign',
-      current: board([['ruby', 'ruby'], full, []], 4),
-      initial: board([['ruby', 'ruby'], full, []], 4),
-      hidden: [[false, false], [false, false, false, false], []],
-      initialHidden: [[false, false], [false, false, false, false], []],
-      funnels: [null, null, null],
-      initialFunnels: [null, null, null],
-      ice: [[null, null], [null, null, null, null], []],
-      initialIce: [[null, null], [null, null, null, null], []],
-      history: [],
-      hiddenHistory: [],
-      moves: [],
-      selected: null,
-      status: 'playing',
-      rejectedTube: null,
-      rejectedNonce: 0,
-    });
+  const setup = () => playBoard(board([['ruby', 'ruby'], full, []], 4));
 
   it('flags the rejected tube and bumps the nonce on an illegal pour', () => {
     setup();
@@ -218,29 +196,7 @@ describe('win: new-best flag (U2)', () => {
   // Put the store one pour from a win in campaign mode, with a given prior best mirrored in. The
   // winning pour scores 1 move; `prevBest` is read from the mirrored `best` field before the record.
   const oneFromWin = (best: number | null) =>
-    useGameStore.setState({
-      mode: 'campaign',
-      level: 1,
-      best,
-      current: board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4),
-      initial: board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4),
-      hidden: [[false, false, false], [false], []],
-      initialHidden: [[false, false, false], [false], []],
-      funnels: [null, null, null],
-      initialFunnels: [null, null, null],
-      ice: [[null, null, null], [null], []],
-      initialIce: [[null, null, null], [null], []],
-      history: [],
-      hiddenHistory: [],
-      moves: [],
-      undos: 0,
-      selected: null,
-      status: 'playing',
-      optimal: 1,
-      twoStarMax: 2,
-      hintUsed: false,
-      newBest: false,
-    });
+    playBoard(onePourFromWin(), { best, optimal: 1, twoStarMax: 2 });
 
   it('flags newBest when the run beats a prior (suboptimal) best', () => {
     oneFromWin(5);
@@ -370,23 +326,10 @@ describe('post-campaign "Play Random" mode', () => {
 
   it('counts an endless win toward the streak and persists the best', () => {
     // Put the store in endless mode one pour from a win (a plain, fully-revealed board).
-    useGameStore.setState({
+    playBoard(onePourFromWin(), {
       mode: 'endless',
       endlessStreak: 2,
       endlessBestStreak: 2,
-      current: board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4),
-      initial: board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4),
-      hidden: [[false, false, false], [false], []],
-      initialHidden: [[false, false, false], [false], []],
-      funnels: [null, null, null],
-      initialFunnels: [null, null, null],
-      ice: [[null, null, null], [null], []],
-      initialIce: [[null, null, null], [null], []],
-      history: [],
-      hiddenHistory: [],
-      moves: [],
-      selected: null,
-      status: 'playing',
       optimal: 1,
     });
     store().tapBottle(1); // pour the lone ruby onto the stack → completes the board
@@ -417,34 +360,11 @@ describe('daily challenge mode', () => {
   });
 
   it('records a daily win (result + streak) and does not touch campaign records', () => {
-    const key = todayKey();
-    useGameStore.setState({
-      mode: 'daily',
-      dailyKey: key,
-      dailyResult: null,
-      dailyStreak: 0,
-      current: board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4),
-      initial: board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4),
-      hidden: [[false, false, false], [false], []],
-      initialHidden: [[false, false, false], [false], []],
-      funnels: [null, null, null],
-      initialFunnels: [null, null, null],
-      ice: [[null, null, null], [null], []],
-      initialIce: [[null, null, null], [null], []],
-      history: [],
-      hiddenHistory: [],
-      moves: [],
-      undos: 0,
-      selected: null,
-      status: 'playing',
-      hintUsed: false,
-      optimal: 1,
-      twoStarMax: 3,
-    });
+    playBoard(onePourFromWin(), { mode: 'daily', dailyKey: todayKey(), optimal: 1, twoStarMax: 3 });
     store().tapBottle(1); // pour the lone ruby onto the stack → completes the board in 1 move
     store().tapBottle(0);
     expect(store().status).toBe('won');
-    expect(store().dailyResult).toEqual({ stars: 3, moves: 1 });
+    expect(store().dailyResult).toEqual({ stars: 3, moves: 1, late: false });
     expect(store().dailyStreak).toBe(1);
   });
 
@@ -456,31 +376,12 @@ describe('daily challenge mode', () => {
     try {
       vi.setSystemTime(new Date('2025-03-14T12:00:00Z'));
       const solvedKey = todayKey();
-      useGameStore.setState({
-        mode: 'daily',
-        dailyKey: solvedKey,
-        dailyResult: null,
-        dailyStreak: 0,
-        current: board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4),
-        hidden: [[false, false, false], [false], []],
-        funnels: [null, null, null],
-        ice: [[null, null, null], [null], []],
-        history: [],
-        hiddenHistory: [],
-        moves: [],
-        undos: 0,
-        selected: null,
-        status: 'playing',
-        hintUsed: false,
-        optimal: 1,
-        twoStarMax: 3,
-      });
+      playBoard(onePourFromWin(), { mode: 'daily', dailyKey: solvedKey, optimal: 1, twoStarMax: 3 });
       store().tapBottle(1);
       store().tapBottle(0);
-      expect(store().dailyResult).toEqual({ stars: 3, moves: 1 }); // solved on the 27th
+      expect(store().dailyResult).toEqual({ stars: 3, moves: 1, late: false }); // solved on the 27th
 
-      // Midnight UTC passes with the app still open: the 15th's daily is untouched. (Dates well
-      // away from the real "today", so a sibling spec's real-dated daily win can't collide.)
+      // Midnight UTC passes with the app still open: the 15th's daily is untouched.
       vi.setSystemTime(new Date('2025-03-15T00:30:00Z'));
       expect(todayKey()).not.toBe(solvedKey);
       store().refreshDaily();
@@ -489,6 +390,114 @@ describe('daily challenge mode', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("a win on yesterday's board after the UTC rollover does not count as solved today", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2025-03-15T00:30:00Z'));
+      playBoard(onePourFromWin(), { mode: 'daily', dailyKey: '2025-03-14', optimal: 1, twoStarMax: 3 });
+      store().tapBottle(1);
+      store().tapBottle(0);
+      expect(store().status).toBe('won');
+      expect(store().dailyResult).toBeNull();
+      expect(store().dailyStreak).toBe(1); // the win still counts for the day of its board
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe('a board of a past day', () => {
+    const today = '2026-07-10';
+    const yesterday = '2026-07-09';
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(`${today}T12:00:00Z`));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    /** Open the daily of `key`, or today's as the Home button does. */
+    const open = async (key?: string) => {
+      store().playDaily(key);
+      await flushLoad();
+      expect(store()).toMatchObject({ loading: false, mode: 'daily' });
+    };
+    /** Win the open daily with a score of `moves`. */
+    const win = (moves = 1) => {
+      playBoard(onePourFromWin(), { optimal: 1, twoStarMax: 3, undos: moves - 1 });
+      store().tapBottle(1);
+      store().tapBottle(0);
+      expect(store().status).toBe('won');
+    };
+
+    it('records the win for its own day, and leaves today and the streak alone', async () => {
+      await open();
+      win();
+      expect(store().dailyStreak).toBe(1);
+
+      await open(yesterday);
+      expect(store()).toMatchObject({ dailyKey: yesterday, dailyLate: true });
+      win(2);
+      expect(store()).toMatchObject({
+        dailyStreak: 1,
+        dailyResult: { stars: 3, moves: 1, late: false },
+        dailyResults: {
+          [today]: { stars: 3, moves: 1, late: false },
+          [yesterday]: { stars: 2, moves: 2, late: true },
+        },
+      });
+    });
+
+    it('is on time when it started before midnight UTC and ends after it', async () => {
+      vi.setSystemTime(new Date(`${yesterday}T23:58:00Z`));
+      await open();
+      vi.setSystemTime(new Date(`${today}T00:03:00Z`));
+      store().restart(); // the same board, so still the same start
+      win();
+      expect(store().dailyResults).toEqual({ [yesterday]: { stars: 3, moves: 1, late: false } });
+      expect(store()).toMatchObject({ dailyStreak: 1, dailyResult: null });
+    });
+
+    it('stays on time when the player taps its day after midnight UTC without a pour before', async () => {
+      vi.setSystemTime(new Date(`${yesterday}T23:58:00Z`));
+      await open();
+      const { current } = store();
+      vi.setSystemTime(new Date(`${today}T00:03:00Z`));
+      await open(yesterday);
+      expect(store()).toMatchObject({ dailyKey: yesterday, dailyLate: false });
+      expect(store().current).toBe(current);
+      await open(); // "Daily Challenge" still opens the board of today
+      expect(store()).toMatchObject({ dailyKey: today, dailyLate: false });
+    });
+
+    it('is late when the tap comes after midnight UTC, also from a calendar that is out of date', async () => {
+      vi.setSystemTime(new Date(`${today}T00:00:00Z`));
+      await open(yesterday);
+      win();
+      expect(store()).toMatchObject({ dailyStreak: 0, dailyResults: { [yesterday]: { late: true } } });
+    });
+
+    it('a replay improves an on-time result, and the day stays on time', async () => {
+      vi.setSystemTime(new Date(`${yesterday}T12:00:00Z`));
+      await open();
+      win(3);
+      vi.setSystemTime(new Date(`${today}T12:00:00Z`));
+      await open(yesterday);
+      win(4); // worse
+      expect(store().dailyResults[yesterday]).toEqual({ stars: 2, moves: 3, late: false });
+      await open(yesterday);
+      win(1);
+      expect(store().dailyResults[yesterday]).toEqual({ stars: 3, moves: 1, late: false });
+      expect(store().dailyStreak).toBe(1);
+    });
+
+    it("does not make today's board late after it", async () => {
+      await open(yesterday);
+      await open();
+      win();
+      expect(store()).toMatchObject({ dailyKey: today, dailyStreak: 1 });
+    });
   });
 
   it('nextLevel is a no-op in daily mode (the win overlay offers Share/Home instead)', () => {
@@ -503,22 +512,7 @@ describe('daily challenge mode', () => {
   it('flows into the random mode (not a campaign level 61) after the last baked level', async () => {
     // Land on the final baked level and clear it the cheap way: set a trivially-winnable board.
     store().loadLevel(BAKED_LEVEL_COUNT);
-    useGameStore.setState({
-      current: board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4),
-      initial: board([['ruby', 'ruby', 'ruby'], ['ruby'], []], 4),
-      hidden: [[false, false, false], [false], []],
-      initialHidden: [[false, false, false], [false], []],
-      funnels: [null, null, null],
-      initialFunnels: [null, null, null],
-      ice: [[null, null, null], [null], []],
-      initialIce: [[null, null, null], [null], []],
-      history: [],
-      hiddenHistory: [],
-      moves: [],
-      selected: null,
-      status: 'playing',
-      optimal: 1,
-    });
+    playBoard(onePourFromWin(), { optimal: 1 });
     store().tapBottle(1);
     store().tapBottle(0);
     expect(store().status).toBe('won');
@@ -536,72 +530,39 @@ describe('daily challenge mode', () => {
 });
 
 describe('cap-aware deadlock detection', () => {
-  const commitBoard = (current: { bottles: string[][]; capacity: number }, hidden: boolean[][]) => {
-    useGameStore.setState({
-      initial: board(current.bottles, current.capacity),
-      initialHidden: hidden,
-      hidden,
-      history: [],
-      hiddenHistory: [],
-      moves: [],
-      selected: null,
-    });
+  const commitBoard = (bottles: string[][]) => {
+    playBoard(board(bottles, 2));
     store().restart(); // commits `initial` and recomputes status
   };
 
   it('flags deadlock when only capped tubes could "move" (no real player move)', () => {
     // ruby tube is capped; the other two are full, mismatched, and there is no empty — so the
     // player is stuck even though a naive check might count the capped tube as movable.
-    commitBoard(
-      {
-        bottles: [
-          ['ruby', 'ruby'], // capped
-          ['amber', 'teal'],
-          ['teal', 'amber'],
-        ],
-        capacity: 2,
-      },
-      [
-        [false, false],
-        [false, false],
-        [false, false],
-      ],
-    );
+    commitBoard([
+      ['ruby', 'ruby'], // capped
+      ['amber', 'teal'],
+      ['teal', 'amber'],
+    ]);
     expect(store().status).toBe('deadlocked');
   });
 
   it('stays playing when a non-capped tube can still pour (capped tube ignored, not counted)', () => {
-    commitBoard(
-      {
-        bottles: [['ruby', 'ruby'], ['emerald', 'sapphire'], ['sapphire', 'emerald'], []],
-        capacity: 2,
-      },
-      [[false, false], [false, false], [false, false], []],
-    );
+    commitBoard([['ruby', 'ruby'], ['emerald', 'sapphire'], ['sapphire', 'emerald'], []]);
     expect(store().status).toBe('playing');
   });
 });
 
 describe('capped (finished) tubes', () => {
   it('cannot be selected, poured out of, or poured into', () => {
-    useGameStore.setState({
-      current: board(
+    playBoard(
+      board(
         [
           ['ruby', 'ruby', 'ruby', 'ruby'], // full single color -> capped
           ['amber', 'amber'],
         ],
         4,
       ),
-      hidden: [
-        [false, false, false, false],
-        [false, false],
-      ],
-      hiddenHistory: [],
-      history: [],
-      moves: [],
-      selected: null,
-      status: 'playing',
-    });
+    );
 
     // Tapping the capped tube selects nothing.
     store().tapBottle(0);
@@ -621,22 +582,7 @@ describe('frozen tubes (chapter 3)', () => {
     // Tube 0 is full ruby but frozen with trigger teal; teal is not yet capped, so tube 0 is inert.
     // Capping teal (pouring the two loose teal cells together) thaws tube 0 and completes the board.
     const ice = [[color('teal'), color('teal')], [null], [null]];
-    useGameStore.setState({
-      current: board([['ruby', 'ruby'], ['teal'], ['teal']], 2),
-      initial: board([['ruby', 'ruby'], ['teal'], ['teal']], 2),
-      hidden: [[false, false], [false], [false]],
-      initialHidden: [[false, false], [false], [false]],
-      funnels: [null, null, null],
-      initialFunnels: [null, null, null],
-      ice,
-      initialIce: ice,
-      history: [],
-      hiddenHistory: [],
-      moves: [],
-      selected: null,
-      status: 'playing',
-      optimal: 1,
-    });
+    playBoard(board([['ruby', 'ruby'], ['teal'], ['teal']], 2), { ice, optimal: 1 });
 
     // The frozen tube has nothing pourable → tapping it selects nothing.
     store().tapBottle(0);
@@ -666,31 +612,11 @@ describe('frozen tubes (chapter 3)', () => {
       [color('amber'), color('amber')],
       [null, null],
     ];
-    useGameStore.setState({
-      current: frozen,
-      initial: frozen,
-      hidden: [
-        [false, false],
-        [false, false],
-      ],
-      initialHidden: [
-        [false, false],
-        [false, false],
-      ],
-      funnels: [null, null],
-      initialFunnels: [null, null],
+    playBoard(frozen, {
       ice,
-      initialIce: ice,
       history: [frozen], // undo target: the same sorted-but-frozen board
-      hiddenHistory: [
-        [
-          [false, false],
-          [false, false],
-        ],
-      ],
+      hiddenHistory: [emptyGrid(frozen)],
       moves: [{ from: 0, to: 1, count: 1, color: color('ruby') }],
-      selected: null,
-      status: 'playing',
       optimal: 1,
     });
     store().undo(); // recomputes status from the committed board, without recoloring
@@ -824,7 +750,28 @@ describe('undo / restart', () => {
     // puzzle and stays winnable (recolor is a color bijection and shuffle a tube permutation —
     // structure preservation is pinned by recolor.test/shuffle.test; the store's `optimal`
     // metadata is untouched by restart, asserted above via loadLevel).
-    expect(solveViaHints(store().current, store().hidden)).not.toBeNull();
+    expect(solveViaHints(store().current, store())).not.toBeNull();
+  });
+
+  it('restart forgets the boards that the last attempt visited', () => {
+    const first = referenceSolution[0]!;
+    store().tapBottle(first.from);
+    store().tapBottle(first.to);
+    expect(wasmStuck.visitedCount()).toBe(2);
+    store().restart();
+    expect(wasmStuck.visitedCount()).toBe(1); // only the new start board
+  });
+
+  it('restart moves the tubes', () => {
+    const r = 'ruby';
+    playBoard(board([[r], [r, r], [r, r, r], ['teal', r], []], 4));
+    vi.spyOn(Math, 'random').mockReturnValue(0); // the shuffle then moves the first tube to the end
+    try {
+      store().restart();
+      expect(store().current.bottles.map((b) => b.length)).toEqual([2, 3, 2, 0, 1]);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   // Restart bumps `boardNonce`, which remounts every tube — and a tube mounts shaking if it's still
@@ -863,7 +810,6 @@ describe('hint', () => {
   });
 
   it('caps a hinted solve to 1 star', () => {
-    store().startOver(); // isolate level 1's recorded result from other tests' wins
     store().requestHint();
     playSolution();
     expect(store().status).toBe('won');
@@ -880,16 +826,7 @@ describe('hint', () => {
 
 describe('deadlock detection (genuine walls only)', () => {
   const seed = (bottles: string[][], capacity: number) => {
-    const grid = bottles.map((b) => b.map(() => false));
-    useGameStore.setState({
-      initial: board(bottles, capacity),
-      initialHidden: grid,
-      hidden: grid,
-      hiddenHistory: [],
-      history: [],
-      moves: [],
-      selected: null,
-    });
+    playBoard(board(bottles, capacity));
     store().restart(); // commits the seeded board and recomputes status
   };
 
@@ -940,17 +877,7 @@ describe('"going in circles" detection (soft loop)', () => {
 
   it('stays playing while fresh boards are still reachable (a mistake does not end the game)', () => {
     // Only the start has been seen, so the player still has somewhere new to go.
-    const grid = loop().bottles.map((b) => b.map(() => false));
-    useGameStore.setState({
-      current: loop(),
-      initial: loop(),
-      hidden: grid,
-      initialHidden: grid,
-      history: [],
-      hiddenHistory: [],
-      moves: [],
-      selected: null,
-    });
+    playBoard(loop());
     store().restart(); // recomputes status with a fresh single-entry visited set
     expect(store().status).toBe('playing');
   });
@@ -960,23 +887,11 @@ describe('"going in circles" detection (soft loop)', () => {
     const first = legalPours(A)[0]!;
     const B = first.next;
     const move = first.move;
-    const gridA = A.bottles.map((b) => b.map(() => false));
-    const gridB = B.bottles.map((b) => b.map(() => false));
     // Sit on B with A as the prior board and the WHOLE closure already in the core-side
     // registry; undoing back to A recomputes status — every board reachable from A has been
     // visited and none wins → going in circles.
+    playBoard(B, { initial: A, history: [A], hiddenHistory: [emptyGrid(A)], moves: [move] });
     visitAll(reachableClosure(A));
-    useGameStore.setState({
-      current: B,
-      initial: A,
-      hidden: gridB,
-      initialHidden: gridA,
-      history: [A],
-      hiddenHistory: [gridA],
-      moves: [move],
-      undos: 0,
-      selected: null,
-    });
     store().undo();
     expect(store().status).toBe('stuck');
   });
@@ -996,8 +911,6 @@ describe('undos count toward the star rating', () => {
   });
 
   it('records best = real moves + undos used (undoing costs rating)', () => {
-    // Reset the (singleton) campaign so an earlier test's level-1 best can't min-out this score.
-    store().startOver();
     // A throwaway pour then undo (undos = 1), then a clean optimal solve.
     const t = referenceSolution[0]!;
     store().tapBottle(t.from);
@@ -1037,39 +950,19 @@ describe('color-locked funnels (chapter 2)', () => {
     }
   });
 
-  it('rejects a pour into a funnel tube whose tint does not match the poured color', async () => {
-    let target: { store: ReturnType<typeof store>; from: number; to: number } | null = null;
-    for (let k = 1; k <= 12 && !target; k++) {
-      store().loadLevel(BAKED_LEVEL_COUNT + k);
-      await flushLoad();
-      const s = store();
-      // Look for an immediately-available pour the engine allows but a funnel should block: source
-      // top color X, destination is a funnel tube tinted to some other color, with room.
-      for (let from = 0; from < s.current.bottles.length && !target; from++) {
-        const src = s.current.bottles[from]!;
-        if (src.length === 0) continue;
-        const top = src[src.length - 1]!;
-        for (let to = 0; to < s.current.bottles.length; to++) {
-          if (to === from) continue;
-          const tint = s.funnels[to];
-          const dst = s.current.bottles[to]!;
-          const hasRoom = dst.length < s.current.capacity;
-          const colorOk = dst.length === 0 || dst[dst.length - 1] === top;
-          if (tint != null && tint !== top && hasRoom && colorOk) {
-            target = { store: s, from, to };
-            break;
-          }
-        }
-      }
-    }
-    // Some seeds may not surface such a pour on the opening board; only assert when one exists.
-    if (target) {
-      const before = target.store.moves.length;
-      target.store.tapBottle(target.from);
-      target.store.tapBottle(target.to);
-      // The funnel rejected the pour: no move recorded (the second tap just re-selected/cleared).
-      expect(store().moves.length).toBe(before);
-    }
+  it('a funnel tube accepts its own color and rejects every other one', () => {
+    playBoard(board([['ruby', 'emerald'], [], ['emerald', 'ruby']], 4), {
+      funnels: [null, color('ruby'), null],
+    });
+    store().tapBottle(0); // emerald on top
+    store().tapBottle(1);
+    expect(store().moves).toHaveLength(0);
+    expect(store().rejectedTube).toBe(1);
+
+    store().tapBottle(2); // ruby on top
+    store().tapBottle(1);
+    expect(store().moves).toHaveLength(1);
+    expect(store().current.bottles[1]).toEqual([color('ruby')]);
   });
 });
 
@@ -1131,20 +1024,7 @@ describe('admin navigation seams', () => {
 describe('debug cheats (E4)', () => {
   it('free pour moves a mismatched colour onto any tube with room', () => {
     useSettings.setState({ freePour: true });
-    useGameStore.setState({
-      current: board([['r', 'r'], ['g']], 4),
-      initial: board([['r', 'r'], ['g']], 4),
-      hidden: [[], []],
-      funnels: [null, null],
-      ice: [[], []],
-      status: 'playing',
-      selected: null,
-      history: [],
-      hiddenHistory: [],
-      moves: [],
-      undos: 0,
-      mode: 'campaign',
-    });
+    playBoard(board([['r', 'r'], ['g']], 4));
 
     store().tapBottle(0); // select the red tube
     store().tapBottle(1); // normally illegal (red onto green), but free pour allows it

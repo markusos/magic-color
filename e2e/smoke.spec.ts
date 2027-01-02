@@ -7,6 +7,11 @@ import { test, expect } from '@playwright/test';
  * remaining follow-ups (PWA offline, layout-fit, visual regression) layer on top of this scaffold.
  */
 
+test('runs with reduced motion, unless a test asks for movement', async ({ page }) => {
+  await page.goto('/');
+  expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+});
+
 test('boots to the start screen', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Magic Color' })).toBeVisible();
@@ -38,4 +43,11 @@ test('starts a level and renders a playable board', async ({ page }) => {
   // The in-game Home control returns to the start screen.
   await page.getByRole('button', { name: 'Home' }).click();
   await expect(page.getByRole('heading', { name: 'Magic Color' })).toBeVisible();
+});
+
+test('precaches what a player needs offline, and not the admin-only data', async ({ request }) => {
+  const worker = await (await request.get('/sw.js')).text();
+  expect(worker).toContain('.wasm');
+  expect(worker).toMatch(/assets\/levels\.data-/);
+  expect(worker).not.toContain('levels.provenance');
 });

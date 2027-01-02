@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { CalendarDays, ChevronLeft, Star, Trophy, Flag, Flame, Lightbulb } from 'lucide-react';
+import { CalendarDays, Star, Trophy, Flag, Flame, Lightbulb } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
-import { navigate } from '../../useHashRoute';
+import { ScreenHeader } from '../ScreenHeader/ScreenHeader';
 import styles from './StatsScreen.module.css';
 
 /**
@@ -19,12 +19,7 @@ export function StatsScreen() {
 
   return (
     <div className={styles.screen}>
-      <header className={styles.header}>
-        <button className={styles.back} onClick={() => navigate('home')} aria-label="Back">
-          <ChevronLeft size={26} strokeWidth={2} aria-hidden />
-        </button>
-        <h1 className={styles.title}>Stats</h1>
-      </header>
+      <ScreenHeader title="Stats" />
 
       <div className={styles.body}>
         <div className={styles.cards}>
@@ -60,9 +55,17 @@ export function StatsScreen() {
           <strong>{stats.hintsUsed}</strong>
         </div>
 
-        {dailyStreak > 0 && (
+        {stats.dailiesSolved > 0 && (
           <div className={styles.row}>
             <CalendarDays size={18} aria-hidden />
+            <span>Daily boards solved</span>
+            <strong>{stats.dailiesSolved}</strong>
+          </div>
+        )}
+
+        {dailyStreak > 0 && (
+          <div className={styles.row}>
+            <Flame size={18} aria-hidden />
             <span>Daily streak</span>
             <strong>{dailyStreak}</strong>
           </div>

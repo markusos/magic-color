@@ -7,6 +7,7 @@
 use crate::funnels::{any_funnel, compute_funnels, eligible_tubes, Funnels};
 use crate::hidden::{compute_hidden, exposable_cells};
 use crate::ice::{any_ice, build_ice, no_ice, Ice};
+use crate::overlays::Overlays;
 use crate::progression::{Mechanic, MechanicDensity};
 use crate::state::{empty_hidden, Hidden, State};
 use crate::types::{Move, NO_COLOR};
@@ -17,6 +18,16 @@ pub struct OverlaySet {
     pub hidden: Hidden,
     pub funnels: Funnels,
     pub ice: Ice,
+}
+
+impl OverlaySet {
+    /// The static overlays in the form that the rules and the searches take.
+    pub fn overlays(&self) -> Overlays<'_> {
+        Overlays {
+            funnels: Some(&self.funnels),
+            ice: Some(&self.ice),
+        }
+    }
 }
 
 /// All-clear overlays shaped to a board.

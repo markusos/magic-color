@@ -22,18 +22,26 @@ export function todayKey(): string {
   return dailyKey(new Date());
 }
 
+/** True for a date that exists, written as `YYYY-MM-DD`. */
+export function isDateKey(key: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  const date = new Date(`${key}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(key);
+}
+
 /** A player's stored result for one daily. Presence in the results map means "solved that day". */
 export interface DailyRecord {
   /** Best star rating earned that day. */
   stars: Stars;
   /** Fewest moves used that day (the score that earned `stars`). */
   moves: number;
+  /** The player started the board after its UTC day. Such a result does not count for the streak. */
+  late: boolean;
 }
 
 /**
  * A 32-bit seed from a daily key — xmur3, mirroring `progression.seedForLevel` but date-keyed and
- * self-contained (no import from the bake-hashed `progression.ts`, so the daily can't accidentally
- * force a re-bake).
+ * self-contained, so a change to the level seeds cannot change a daily board.
  */
 export function dailySeed(key: string): number {
   const str = `magic-color:daily:${key}`;
@@ -57,15 +65,16 @@ function previousKey(key: string): string {
 }
 
 /**
- * Consecutive solved days ending at `today` (inclusive). Counts back day-by-day while each prior
- * date has a recorded result; the first missed day ends the streak. If today isn't solved yet the
+ * Consecutive days solved on time, ending at `today` (inclusive). Counts back day-by-day while each prior
+ * date has an on-time result; the first missed day ends the streak. If today isn't solved yet the
  * count starts from yesterday — an unfinished today shouldn't read as a broken streak, only a missed
- * one does.
+ * one does. A late result fills no gap: the streak means "I came every day".
  */
 export function dailyStreak(results: Record<string, DailyRecord>, today: string): number {
+  const onTime = (key: string) => results[key]?.late === false;
   let streak = 0;
-  let key = results[today] ? today : previousKey(today);
-  while (results[key]) {
+  let key = onTime(today) ? today : previousKey(today);
+  while (onTime(key)) {
     streak += 1;
     key = previousKey(key);
   }
@@ -79,7 +88,7 @@ export const GAME_URL = 'https://magic-color.ostberg.dev/';
  * The copyable share text — a result line plus the game URL on its own line so it stays clickable
  * when pasted, e.g. `Magic Color · 2026-06-23 · ⭐⭐ · 14 moves` then `https://magic-color.ostberg.dev/`.
  */
-export function dailyShareText(key: string, record: DailyRecord): string {
+export function dailyShareText(key: string, record: Pick<DailyRecord, 'stars' | 'moves'>): string {
   const stars = '⭐'.repeat(record.stars);
   const moves = `${record.moves} move${record.moves === 1 ? '' : 's'}`;
   return `Magic Color · ${key} · ${stars} · ${moves}\n${GAME_URL}`;

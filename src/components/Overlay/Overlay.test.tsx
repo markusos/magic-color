@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import App from '../../App';
 import { Overlay } from './Overlay';
 import { useGameStore } from '../../store/gameStore';
+import { color } from '../../test/board';
+import { passDoubleTap, stopTapClock } from '../../test/taps';
 
 /**
  * The end-of-attempt modal. `score = moves.length + undos`, so these specs drive the rating by
@@ -16,9 +19,12 @@ function setState(overrides: Partial<Parameters<typeof useGameStore.setState>[0]
     optimal: 16,
     twoStarMax: 18,
     hintUsed: false,
+    rescuing: false,
+    rescueResult: null,
     mode: 'campaign',
     endlessStreak: 0,
     dailyKey: null,
+    dailyLate: false,
     dailyStreak: 0,
     nextLevel: vi.fn(),
     restart: vi.fn(),
@@ -111,6 +117,30 @@ describe('win — star rating and praise', () => {
   });
 });
 
+// The panel stays on the page for its exit animation. A second tap used to skip a level.
+describe('exit animation', () => {
+  it('a second tap on "Next Level" does nothing while the panel leaves', () => {
+    const nextLevel = vi.fn(() => useGameStore.setState({ status: 'playing' }));
+    setState({ nextLevel });
+    render(<Overlay />);
+    const button = screen.getByRole('button', { name: 'Next Level' });
+    fireEvent.click(button);
+    expect(button).toBeInTheDocument(); // still on the page: the exit animation runs
+    fireEvent.click(button);
+    expect(nextLevel).toHaveBeenCalledOnce();
+  });
+
+  it('a second tap on "Restart Level" does nothing while the panel leaves', () => {
+    const restart = vi.fn(() => useGameStore.setState({ status: 'playing' }));
+    setState({ status: 'deadlocked', restart });
+    render(<Overlay />);
+    const button = screen.getByRole('button', { name: 'Restart Level' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(restart).toHaveBeenCalledOnce();
+  });
+});
+
 describe('win — endless mode', () => {
   it('shows the streak and a "Next Board" button', () => {
     setState({ mode: 'endless', endlessStreak: 7 });
@@ -130,16 +160,110 @@ describe('win — daily mode', () => {
     }
   });
 
-  it('copies a shareable result and flips the button to "Copied!"', async () => {
-    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    setState({ mode: 'daily', dailyKey: '2026-07-13', dailyStreak: 3 });
+  const FAILED = 'Could not share. Try again.';
+  const TEXT = 'Magic Color · 2026-07-13 · ⭐⭐⭐ · 5 moves\nhttps://magic-color.ostberg.dev/';
+
+  /** Fakes the share sheet. `undefined` is a browser without one. */
+  function setShare(share: (() => Promise<void>) | undefined) {
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+  }
+
+  async function shareResult() {
+    setState({ mode: 'daily', dailyKey: '2026-07-13', dailyStreak: 3, undos: 5 });
     render(<Overlay />);
-
-    expect(screen.getByText('3 days in a row')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Share Result' }));
+  }
 
-    expect(write).toHaveBeenCalledOnce();
+  afterEach(() => {
+    delete (navigator as { share?: unknown }).share;
+  });
+
+  it('opens the share sheet with the result, and shows no text after it', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const share = vi.fn().mockResolvedValue(undefined);
+    setShare(share);
+    await shareResult();
+
+    // No url of its own: the text has the address, and a second one would show it twice.
+    expect(share).toHaveBeenCalledWith({ title: 'Magic Color', text: TEXT });
+    expect(write).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Share Result' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it.each([
+    ['is missing', undefined],
+    ['fails', () => Promise.reject(new Error('boom'))],
+  ])('copies the result when the share sheet %s', async (_, share) => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    setShare(share);
+    await shareResult();
+
+    expect(write).toHaveBeenCalledWith(TEXT);
     expect(screen.getByRole('button', { name: 'Copied!' })).toBeInTheDocument();
+    expect(screen.getByText('3 days in a row')).toBeInTheDocument();
+  });
+
+  it('shows and copies nothing when the player closes the share sheet', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    setShare(() => Promise.reject(new DOMException('closed', 'AbortError')));
+    await shareResult();
+
+    expect(write).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Share Result' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('asks the player to try again when the share and the copy both fail', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+    setShare(undefined);
+    await shareResult();
+    expect(screen.getByRole('status')).toHaveTextContent(FAILED);
+
+    write.mockResolvedValue();
+    await userEvent.click(screen.getByRole('button', { name: 'Share Result' }));
+    expect(screen.getByRole('button', { name: 'Copied!' })).toBeInTheDocument();
+    expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
+  });
+
+  it('takes the failure text away as soon as the player tries again', async () => {
+    vi.spyOn(navigator.clipboard, 'writeText')
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockReturnValue(new Promise(() => {})); // the second try has no result yet
+    setShare(undefined);
+    await shareResult();
+    expect(screen.getByRole('status')).toHaveTextContent(FAILED);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Share Result' }));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+});
+
+describe('leaving the win panel for another screen', () => {
+  beforeEach(() => {
+    stopTapClock();
+    // jsdom has no ResizeObserver, and the board behind the panel measures itself with one.
+    vi.stubGlobal(
+      'ResizeObserver',
+      vi.fn(() => ({ observe: vi.fn(), disconnect: vi.fn() })),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The panel goes away at once, so the second tap of a double tap lands on a button of the next screen.
+  it.each([
+    ['Home', false, 'Settings', '#/', '#/settings'],
+    ['Calendar', true, 'Back', '#/daily', '#/'],
+  ])('a double tap on "%s" presses nothing there', async (leave, dailyLate, next, at, after) => {
+    window.location.hash = '#/play';
+    setState({ mode: 'daily', dailyKey: '2026-07-13', dailyLate });
+    render(<App />);
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: leave }));
+    await userEvent.click(screen.getByRole('button', { name: next }));
+    expect(window.location.hash).toBe(at);
+    passDoubleTap();
+    await userEvent.click(screen.getByRole('button', { name: next }));
+    expect(window.location.hash).toBe(after);
   });
 
   it('the Home button routes home', async () => {
@@ -147,6 +271,16 @@ describe('win — daily mode', () => {
     render(<Overlay />);
     await userEvent.click(screen.getByRole('button', { name: 'Home' }));
     expect(window.location.hash).toBe('#/');
+  });
+
+  it('after a past day, goes back to the calendar and shows no streak', async () => {
+    setState({ mode: 'daily', dailyKey: '2026-07-13', dailyLate: true, dailyStreak: 3 });
+    render(<Overlay />);
+    expect(screen.getByText('Daily Complete!')).toBeInTheDocument();
+    expect(screen.queryByText(/in a row/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Home' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Calendar' }));
+    expect(window.location.hash).toBe('#/daily');
   });
 });
 
@@ -164,6 +298,79 @@ describe('game over', () => {
     setState({ status: 'stuck' });
     render(<Overlay />);
     expect(screen.getByText('No way forward')).toBeInTheDocument();
+    expect(screen.getByText('Every move just loops back.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /undo/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('going back from a dead end', () => {
+  const pour = { from: 0, to: 1, count: 1, color: color('r') };
+  const deadEnd = (overrides: Parameters<typeof setState>[0] = {}) =>
+    setState({
+      status: 'deadlocked',
+      moves: [pour, pour],
+      goBack: vi.fn(),
+      cancelGoBack: vi.fn(),
+      ...overrides,
+    });
+
+  const goBackButton = () => screen.getByRole('button', { name: 'Go Back' });
+
+  it.each(['deadlocked', 'stuck'] as const)(
+    'is the second choice when %s, with its price',
+    async (status) => {
+      const goBack = vi.fn();
+      deadEnd({ status, goBack });
+      render(<Overlay />);
+      expect(screen.getByRole('button', { name: 'Restart Level' })).toHaveFocus();
+      expect(goBackButton()).toHaveAccessibleDescription(
+        'Return to a board that you can still win. This attempt then earns 1 star at most.',
+      );
+      await userEvent.tab();
+      expect(goBackButton()).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      expect(goBack).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('names no price when the attempt already earns 1 star at most', () => {
+    deadEnd({ hintUsed: true });
+    render(<Overlay />);
+    expect(goBackButton()).toHaveAccessibleDescription('Return to a board that you can still win.');
+  });
+
+  it('is not offered after one pour', () => {
+    deadEnd({ moves: [pour] });
+    render(<Overlay />);
+    expect(screen.queryByRole('button', { name: 'Go Back' })).not.toBeInTheDocument();
+  });
+
+  it('says that it searches, and then that it found nothing in time', () => {
+    deadEnd();
+    render(<Overlay />);
+    act(() => useGameStore.setState({ rescuing: true }));
+    expect(screen.getByRole('status')).toHaveTextContent('Looking for a way back…');
+    expect(goBackButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Restart Level' })).toBeEnabled();
+
+    act(() => useGameStore.setState({ rescuing: false, rescueResult: 'timeout' }));
+    expect(screen.getByRole('status')).toHaveTextContent('No way back was found in time.');
+    expect(goBackButton()).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  it('keeps the focus while it searches', async () => {
+    deadEnd({ goBack: () => useGameStore.setState({ rescuing: true }) });
+    render(<Overlay />);
+    await userEvent.click(goBackButton());
+    expect(goBackButton()).toHaveFocus();
+  });
+
+  it('ends the search when the player leaves the screen', () => {
+    const cancelGoBack = vi.fn();
+    deadEnd({ rescuing: true, cancelGoBack });
+    const { unmount } = render(<Overlay />);
+    expect(cancelGoBack).not.toHaveBeenCalled();
+    unmount();
+    expect(cancelGoBack).toHaveBeenCalledOnce();
   });
 });

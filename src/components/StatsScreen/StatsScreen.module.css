@@ -5,46 +5,13 @@
   flex-direction: column;
 }
 
-.header {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  margin-bottom: var(--space-3);
-}
-
-.back {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: var(--text-dim);
-  display: grid;
-  place-items: center;
-}
-
-.back:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.title {
-  margin: 0;
-  font-size: 1.3rem;
-  font-weight: 700;
-  color: var(--text);
-}
-
 .body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-1) var(--space-1) calc(var(--space-5) + env(safe-area-inset-bottom));
+  /* A column of 560 px at most, so the numbers stay near their labels on a wide screen. */
+  padding: var(--space-1) max(var(--space-1), (100% - 560px) / 2)
+    calc(var(--space-5) + env(safe-area-inset-bottom));
   -webkit-overflow-scrolling: touch;
 }
 
@@ -58,7 +25,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: var(--space-3);
+  padding: var(--space-3) 10px;
   border-radius: var(--radius-md);
   border: 0.5px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.06);

@@ -1,13 +1,13 @@
 import { useGameStore } from '../../store/gameStore';
-import { starsFor } from '../../game/stars';
+import { rateAttempt } from '../../game/stars';
 import { Stars } from '../Stars/Stars';
 import styles from './Stats.module.css';
 
 /**
  * Live star rating for the current attempt, shown under the level header. Starts at three stars
  * and dims as the score crosses each threshold — a running preview of the rating you're heading
- * for. The score counts undos too (`moves + undos`), so the stars visibly drop when you undo. Taking
- * a hint caps the preview (and the recorded result) to 1 star for the rest of the attempt.
+ * for. The score counts undos too (`moves + undos`), so the stars visibly drop when you undo. A hint
+ * or a "Go Back" caps the preview (and the recorded result) to 1 star for the rest of the attempt.
  */
 export function Stats() {
   const moves = useGameStore((s) => s.moves.length);
@@ -18,7 +18,7 @@ export function Stats() {
 
   return (
     <div className={styles.stats}>
-      <Stars value={hintUsed ? 1 : starsFor(moves + undos, optimal, twoStarMax)} size={20} />
+      <Stars value={rateAttempt({ moves, undos, hintUsed, optimal, twoStarMax }).stars} size={20} />
     </div>
   );
 }

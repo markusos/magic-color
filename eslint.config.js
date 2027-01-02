@@ -19,10 +19,6 @@ export default tseslint.config(
       'dist',
       'dev-dist',
       'coverage',
-      // Playwright E2E + its config run under Playwright's own runner (its esbuild transpiles them),
-      // so — like `scripts/` — they live outside the app's tsconfig and the type-aware linter.
-      'e2e',
-      'playwright.config.ts',
       'playwright-report',
       'test-results',
       'src/game/levels.data.ts',
@@ -65,12 +61,12 @@ export default tseslint.config(
       globals: { ...globals.node },
     },
   },
-  // `scripts/` are standalone Node dev tools run via tsx (the gate, bake pipeline, dev launchers).
-  // They live outside the app's `tsconfig.json`, so the default project service can't resolve them;
-  // point the type-aware parser at `tsconfig.scripts.json` explicitly and run them under Node
-  // globals, not the browser.
+  // `scripts/` are standalone Node dev tools run via tsx (the gate, bake pipeline, dev launchers), and
+  // the Playwright specs and their config run in Node too. They live outside the app's
+  // `tsconfig.json`, so the default project service can't resolve them; point the type-aware parser at
+  // `tsconfig.scripts.json` explicitly and run them under Node globals, not the browser.
   {
-    files: ['scripts/**/*.ts'],
+    files: ['scripts/**/*.ts', 'e2e/**/*.ts', 'playwright.config.ts'],
     languageOptions: {
       globals: { ...globals.node },
       parserOptions: {

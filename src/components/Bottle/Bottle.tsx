@@ -70,10 +70,26 @@ function coverScaleX(capacity: number): number {
 }
 
 /**
+ * The tube's bands from the top down, with equal neighbors merged: "2 emerald, ruby, 3 hidden". A
+ * concealed cell reads only as "hidden", and it never merges with a visible band, so the text does
+ * not leak what the hidden-colors mechanic withholds.
+ */
+function bandsTopDown(bottle: BottleData, hidden?: boolean[]): string {
+  const bands: { name: string; count: number }[] = [];
+  bottle.forEach((color, i) => {
+    const name = hidden?.[i] ? 'hidden' : color;
+    const above = bands[0];
+    if (above?.name === name) above.count += 1;
+    else bands.unshift({ name, count: 1 });
+  });
+  return bands.map(({ name, count }) => (count > 1 ? `${count} ${name}` : name)).join(', ');
+}
+
+/**
  * The tube's accessible description. A sighted player reads a tube's state straight off the glass —
  * the cap, the collar tint, the ice block, the highlight — so a label that only counts filled
- * segments leaves a screen-reader player unable to plan a single pour. Name the tube, what is on top
- * (the only thing that can be poured out), and every modifier that changes what is legal.
+ * segments leaves a screen-reader player unable to plan a single pour. Name the tube, its bands from
+ * top to bottom, and every modifier that changes what is legal.
  */
 function bottleLabel({
   index,
@@ -85,7 +101,8 @@ function bottleLabel({
   iceTint,
   capped,
   isTarget,
-}: Pick<Props, 'index' | 'bottle' | 'capacity' | 'hidden' | 'funnel' | 'capped' | 'isTarget'> & {
+  hintRole,
+}: Pick<Props, 'index' | 'bottle' | 'capacity' | 'hidden' | 'funnel' | 'capped' | 'isTarget' | 'hintRole'> & {
   frozenCount: number;
   iceTint: Color | null;
 }): string {
@@ -96,15 +113,14 @@ function bottleLabel({
     parts.push('empty');
   } else {
     parts.push(`${bottle.length} of ${capacity} filled`);
-    // The top band is the pourable one — concealed cells stay concealed here too, or the label
-    // would hand out exactly the information the hidden-colors mechanic exists to withhold.
-    parts.push(hidden?.[bottle.length - 1] ? 'top hidden' : `top ${bottle[bottle.length - 1]}`);
+    parts.push(`top to bottom: ${bandsTopDown(bottle, hidden)}`);
   }
   if (funnel != null) parts.push(`only accepts ${funnel}`);
   if (frozenCount > 0 && iceTint != null) {
     parts.push(`${frozenCount} frozen, thaws when ${iceTint} is complete`);
   }
   if (isTarget) parts.push('valid target');
+  if (hintRole) parts.push(hintRole === 'from' ? 'hint: pour from here' : 'hint: pour into here');
   return parts.join(', ');
 }
 
@@ -143,22 +159,29 @@ export function Bottle({
   // One spring drives the tube's tilt; the liquid reads the exact negation every frame, so the
   // counter-rotation cancels the tilt perfectly throughout the animation (two independent springs
   // drift apart mid-transition and make the surface wobble). The liquid stays world-level.
+  // MotionConfig does not cover `animate()` on a motion value, so reduced motion is handled here: the
+  // tilt still marks the selected tube, but it is set at once.
+  const reduceMotion = useReducedMotion();
   const tubeRotate = useMotionValue(0);
   const liquidRotate = useTransform(tubeRotate, (r) => -r);
   useEffect(() => {
-    const controls = animate(tubeRotate, selected ? -TILT_DEG : 0, {
+    const target = selected ? -TILT_DEG : 0;
+    if (reduceMotion) {
+      tubeRotate.set(target);
+      return;
+    }
+    const controls = animate(tubeRotate, target, {
       type: 'spring',
       stiffness: 420,
       damping: 26,
     });
     return () => controls.stop();
-  }, [selected, tubeRotate]);
+  }, [selected, tubeRotate, reduceMotion]);
 
   // Reject shake (U7): a quick side-to-side jitter of the whole tube when it was tapped as an illegal
   // pour target. Driven by `shakeToken` changing to a non-zero value; the amplitude scales with the
   // tube so tiny boards don't over-swing. Skipped under reduced-motion. `shakeX` translates the tube
   // (glass + liquid together), independent of the tilt rotation, so the two never fight.
-  const reduceMotion = useReducedMotion();
   const shakeX = useMotionValue(0);
   // Only a token that CHANGES while mounted is a fresh rejection. A tube that MOUNTS already holding
   // a non-zero token is re-entering a board that was left mid-rejection (Home → Continue remounts the
@@ -193,6 +216,7 @@ export function Bottle({
         iceTint,
         capped,
         isTarget,
+        hintRole,
       })}
       // A tube is a toggle: tap to pick it up as the pour source, tap again to put it down.
       aria-pressed={selected}
@@ -427,9 +451,9 @@ export function Bottle({
             key="hintChip"
             className={`${styles.hintChip} ${hintRole === 'from' ? styles.hintChipFrom : styles.hintChipTo}`}
             aria-hidden
-            initial={{ opacity: 0, y: 6, scale: 0.8 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.8 }}
+            initial={{ x: '-50%', opacity: 0, y: 6, scale: 0.8 }}
+            animate={{ x: '-50%', opacity: 1, y: 0, scale: 1 }}
+            exit={{ x: '-50%', opacity: 0, y: 6, scale: 0.8 }}
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
           >
             {hintRole === 'from' ? (
